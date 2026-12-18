@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
-"""safety_monitor_node - lidar based slow / stop gate between /cmd_vel and the motor bridge.
+"""safety_monitor_node - lidar + PLC hardware interlock gate between /cmd_vel and motor bridge.
 
     /cmd_vel (Nav2, HMI joystick, ...)  ->  [ safety_monitor ]  ->  /cmd_vel_safe  ->  KEYA / ESP32 bridge
 
 * Reads the robot profile (size, lidar pose, stop / slow zones) from the HMI's
   robot_profile.json at start-up and live from /safety_config (JSON, latched).
 * Points of /scan inside the SLOW rectangle limit the speed, points inside the
-  STOP rectangle block motion towards them.  Returns from the robot's own body
+  STOP rectangle block motion towards them. Returns from the robot's own body
   are ignored.
-* One merged scan (mode "merged") or TWO lidars (mode "dual": each on its own topic with its own pose; the
-  points of both are combined, and a lost lidar means "no_scan").
-* Engineer override: the HMI can switch the zones off for teleop with a short-lived, refreshed request on
-  /safety_override (it expires by itself after at most 2 s).
-* Fail safe: no /scan (when require_scan) or a stale scan => output is zero.
-  If this node dies the bridge stops receiving /cmd_vel_safe and stops the robot.
-* Publishes /safety_state (JSON, 10 Hz) for the HMI, /safety_points (the points it classifies, 5 Hz) and
-  /robot_profile (latched).
-* Optionally pushes the footprint to the Nav2 costmaps (dynamic parameter).
+* One merged scan (mode "merged") or TWO lidars (mode "dual").
+* PLC hardware interlocks (higher priority than LiDAR override):
+    - /emergency_stop (Bool): hard stop on True.
+    - /stop_button (Bool): hard stop on True.
+    - /bumper_states (String JSON {"side":"left"|"right","triggered":bool}): hard stop while
+      triggered plus ``bumper_hold_s`` release hold.
+    - /plc_connection_status (String "online"|"offline"): hard stop when offline or stale
+      (> ``plc_timeout_s``) if ``require_plc_online`` is True OR once PLC has been seen online
+      (when ``stop_if_plc_lost_after_seen`` is True).
+* Engineer override (/safety_override) only bypasses LiDAR zones — it NEVER bypasses
+  physical E-stop, stop button, bumper, or PLC-offline interlocks.
 
 This is a SOFTWARE layer. It does not replace a safety-rated lidar / PLC e-stop.
 """
 import json
 import math
 import time
-from typing import Optional
 
 import numpy as np
 import rclpy
@@ -31,10 +32,10 @@ from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
 from rclpy.node import Node
-from rclpy.time import Time
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
 from hiep_robot2.safety_logic import (
     BypassManager, Debouncer, OverrideManager, Profile, cap_speed, classify, gate, load_active_profile,
@@ -60,10 +61,19 @@ class SafetyMonitorNode(Node):
         self.declare_parameter("hold_s", 0.3)
         self.declare_parameter("block_rotation_in_stop", True)
         self.declare_parameter("apply_nav2_footprint", True)
-        # Where the lidar is: by default asked from TF (scan frame -> base_frame), so a merged scan or a moved
-        # lidar cannot be wrong because of a number typed in the HMI. The profile lidar pose is the fallback.
         self.declare_parameter("use_tf", True)
         self.declare_parameter("base_frame", "base_footprint")
+
+        # PLC hardware interlock parameters.
+        self.declare_parameter("bumper_topic", "/bumper_states")
+        self.declare_parameter("estop_topic", "/emergency_stop")
+        self.declare_parameter("stop_button_topic", "/stop_button")
+        self.declare_parameter("plc_connection_topic", "/plc_connection_status")
+        # Default False in code for test/model compatibility; enable True in safety_monitor.yaml on real AGVs.
+        self.declare_parameter("require_plc_online", False)
+        self.declare_parameter("stop_if_plc_lost_after_seen", True)
+        self.declare_parameter("plc_timeout_s", 2.5)
+        self.declare_parameter("bumper_hold_s", 0.5)
 
         gp = lambda n: self.get_parameter(n).value
         self.profile: Profile = load_active_profile(str(gp("profile_file")))
@@ -73,6 +83,12 @@ class SafetyMonitorNode(Node):
         self.apply_footprint = bool(gp("apply_nav2_footprint"))
         self.base_frame = str(gp("base_frame"))
         self.input_topic, self.output_topic = str(gp("input_topic")), str(gp("output_topic"))
+
+        self.require_plc_online = bool(gp("require_plc_online"))
+        self.stop_if_plc_lost_after_seen = bool(gp("stop_if_plc_lost_after_seen"))
+        self.plc_timeout_s = max(0.5, float(gp("plc_timeout_s")))
+        self.bumper_hold_s = max(0.0, float(gp("bumper_hold_s")))
+
         self._tf_buffer = None
         self._tf_error = None
         if bool(gp("use_tf")):
@@ -80,7 +96,7 @@ class SafetyMonitorNode(Node):
                 from tf2_ros import Buffer, TransformListener
                 self._tf_buffer = Buffer()
                 self._tf_listener = TransformListener(self._tf_buffer, self)
-            except Exception as exc:                    # no tf2: use the manual lidar pose
+            except Exception as exc:
                 self._tf_error = f"tf2 unavailable: {exc}"
         self._scan_frame = ""
         self._pose_info = (self.profile.lidar_x_m, self.profile.lidar_y_m, self.profile.lidar_yaw_deg, "profile")
@@ -93,11 +109,21 @@ class SafetyMonitorNode(Node):
         self._last_scan = None
         self._bypass_seen = False
         self.override = OverrideManager()
-        self._scans = {}              # lidar index -> (time, Nx2 points in the base frame)
-        self._lidar_meta = {}         # lidar index -> {frame, source, pose}
-        self._scan_subs = {}          # lidar index -> (topic, subscription)
+        self._scans = {}
+        self._lidar_meta = {}
+        self._scan_subs = {}
         self._tf_err_by = {}
         self._merged_topic = str(gp("scan_topic"))
+
+        # PLC interlock runtime state.
+        self._estop_active = False
+        self._stop_button_active = False
+        self._bumper = {"left": False, "right": False}
+        self._bumper_hold_until = 0.0
+        self._plc_seen = False
+        self._plc_online = False
+        self._plc_last_t = None
+        self._last_interlock = None
 
         self._cmd = (0.0, 0.0)
         self._cmd_t = 0.0
@@ -116,6 +142,16 @@ class SafetyMonitorNode(Node):
         self.create_subscription(String, str(gp("config_topic")), self._config_cb, latched)
         self.create_subscription(String, str(gp("bypass_topic")), self._bypass_cb, 10)
         self.create_subscription(String, str(gp("override_topic")), self._override_cb, 10)
+
+        if str(gp("bumper_topic")).strip():
+            self.create_subscription(String, str(gp("bumper_topic")).strip(), self._bumper_cb, 10)
+        if str(gp("estop_topic")).strip():
+            self.create_subscription(Bool, str(gp("estop_topic")).strip(), self._estop_cb, 10)
+        if str(gp("stop_button_topic")).strip():
+            self.create_subscription(Bool, str(gp("stop_button_topic")).strip(), self._stop_button_cb, 10)
+        if str(gp("plc_connection_topic")).strip():
+            self.create_subscription(String, str(gp("plc_connection_topic")).strip(), self._plc_connection_cb, 10)
+
         self.out_pub = self.create_publisher(Twist, str(gp("output_topic")), 10)
         self.state_pub = self.create_publisher(String, "/safety_state", 10)
         self.points_pub = self.create_publisher(String, str(gp("points_topic")), 1)
@@ -130,7 +166,8 @@ class SafetyMonitorNode(Node):
         self._publish_profile()
         self.get_logger().info(
             f"Safety monitor ready: {gp('input_topic')} -> {gp('output_topic')}, profile='{self.profile.name}' "
-            f"{self.profile.length_m:.2f}x{self.profile.width_m:.2f} m, enabled={self.profile.safety_enabled}")
+            f"{self.profile.length_m:.2f}x{self.profile.width_m:.2f} m, enabled={self.profile.safety_enabled}, "
+            f"require_plc_online={self.require_plc_online}")
 
     # -- inputs ---------------------------------------------------------------
     def _cmd_cb(self, msg: Twist) -> None:
@@ -170,12 +207,84 @@ class SafetyMonitorNode(Node):
             self.get_logger().warning("Safety zones OVERRIDDEN by the HMI (teleop)" if now_on
                                       else "Safety zones active again (override ended)")
 
-    # -- lidar subscriptions ----------------------------------------------------
+    # -- PLC interlock inputs -------------------------------------------------
+    def _bumper_cb(self, msg: String) -> None:
+        try:
+            data = json.loads(msg.data)
+            side = str(data.get("side", "")).strip().lower()
+            triggered = bool(data.get("triggered", False))
+        except Exception:
+            self.get_logger().warning("Ignoring invalid /bumper_states JSON")
+            return
+        if side not in ("left", "right"):
+            return
+        was_any = any(self._bumper.values())
+        self._bumper[side] = triggered
+        now = time.monotonic()
+        if triggered:
+            self._bumper_hold_until = now + self.bumper_hold_s
+            if not was_any:
+                self.get_logger().warning(f"Bumper triggered ({side}): motion blocked")
+        elif was_any and not any(self._bumper.values()):
+            self._bumper_hold_until = max(self._bumper_hold_until, now + self.bumper_hold_s)
+            self.get_logger().info("Bumpers cleared")
+
+    def _estop_cb(self, msg: Bool) -> None:
+        active = bool(msg.data)
+        if active != self._estop_active:
+            self._estop_active = active
+            if active:
+                self.get_logger().warning("PLC Emergency Stop active: /cmd_vel_safe forced to zero")
+            else:
+                self.get_logger().info("PLC Emergency Stop cleared")
+
+    def _stop_button_cb(self, msg: Bool) -> None:
+        active = bool(msg.data)
+        if active != self._stop_button_active:
+            self._stop_button_active = active
+            if active:
+                self.get_logger().warning("PLC physical STOP button active: /cmd_vel_safe forced to zero")
+            else:
+                self.get_logger().info("PLC physical STOP button cleared")
+
+    def _plc_connection_cb(self, msg: String) -> None:
+        state = str(msg.data or "").strip().lower()
+        now = time.monotonic()
+        self._plc_last_t = now
+        online = (state == "online")
+        if online:
+            self._plc_seen = True
+        if online != self._plc_online:
+            self._plc_online = online
+            if online:
+                self.get_logger().info("PLC connection online")
+            else:
+                self.get_logger().warning("PLC connection offline")
+
+    def _plc_age(self, now: float) -> float:
+        return float("inf") if self._plc_last_t is None else (now - self._plc_last_t)
+
+    def _plc_is_online(self, now: float) -> bool:
+        return self._plc_online and self._plc_age(now) <= self.plc_timeout_s
+
+    def _hardware_interlock_reason(self, now: float):
+        """Return active hardware interlock reason (cannot be bypassed by LiDAR override)."""
+        if self._estop_active:
+            return "estop"
+        if self._stop_button_active:
+            return "stop_button"
+        if any(self._bumper.values()) or now < self._bumper_hold_until:
+            return "bumper"
+        enforce_plc = self.require_plc_online or (self.stop_if_plc_lost_after_seen and self._plc_seen)
+        if enforce_plc and not self._plc_is_online(now):
+            return "plc_offline"
+        return None
+
+    # -- lidar subscriptions --------------------------------------------------
     def _active_idx(self):
         return sorted(self.profile.lidar_topics(self._merged_topic))
 
     def _sync_scan_subs(self) -> None:
-        """Listen to the scan topic(s) of the current lidar mode; re-subscribe when the profile changes them."""
         want = self.profile.lidar_topics(self._merged_topic)
         for idx in list(self._scan_subs):
             topic, sub = self._scan_subs[idx]
@@ -199,7 +308,6 @@ class SafetyMonitorNode(Node):
                 "slow_front": res.slow_front, "slow_rear": res.slow_rear, "slow_side": res.slow_side}
 
     def _scan_pose(self, frame: str, idx: int = 0):
-        """(x, y, yaw_rad, source): pose of the scan frame in the base frame."""
         if self._tf_buffer is not None:
             if frame == self.base_frame:
                 return 0.0, 0.0, 0.0, "same_frame"
@@ -217,7 +325,6 @@ class SafetyMonitorNode(Node):
         return x, y, yaw, "profile"
 
     def _refresh_graph(self) -> None:
-        """Who listens to what: is anything still driving the motors straight from /cmd_vel?"""
         try:
             infos = self.get_subscriptions_info_by_topic(self.input_topic)
             self._direct_consumers = sorted({i.node_name for i in infos if i.node_name != "safety_monitor"})
@@ -254,7 +361,6 @@ class SafetyMonitorNode(Node):
         self._nearest = res
 
     def _rebuild_points(self, now: float) -> None:
-        """Combine the points of every lidar that is still delivering scans."""
         parts = [it[1] for idx in self._active_idx()
                  for it in [self._scans.get(idx)] if it is not None and now - it[0] <= self.scan_timeout]
         self._last_scan = np.concatenate(parts) if parts else None
@@ -265,23 +371,25 @@ class SafetyMonitorNode(Node):
         return [float("inf") if self._scans.get(i) is None else now - self._scans[i][0] for i in self._active_idx()]
 
     def _scan_age(self) -> float:
-        """Age of the OLDEST lidar: with two lidars, losing one counts as losing the scan."""
         return max(self._lidar_ages())
 
     def _scan_age_min(self) -> float:
         return min(self._lidar_ages())
 
     def _mode(self) -> str:
+        now = time.monotonic()
+        interlock = self._hardware_interlock_reason(now)
+        if interlock is not None:
+            return interlock
         if not self.profile.safety_enabled:
             return "disabled"
-        if self.override.is_active(time.monotonic()):
+        if self.override.is_active(now):
             return "override"
         if self.profile.require_scan and self._scan_age() > self.scan_timeout:
             return "no_scan"
         return state_name(self._flags)
 
     def _reclassify(self) -> None:
-        """Zones depend on the bypass rectangles, which can change between scans."""
         now = time.monotonic()
         self._rebuild_points(now)
         if self._last_scan is None:
@@ -291,32 +399,45 @@ class SafetyMonitorNode(Node):
         self._counts = counts
         self._nearest = res
         if self.bypass.rects(now):
-            # while bypassing, do not keep a zone 'held' by the debouncer from before the bypass began
             self.debounce = Debouncer(self.debounce.hold_s) if not self._bypass_seen else self.debounce
         self._bypass_seen = bool(self.bypass.rects(now))
         self._flags = self.debounce.update(now, counts, self.profile.min_points)
 
     def _tick(self) -> None:
+        now = time.monotonic()
         self._reclassify()
         lin, ang = self._cmd
-        if time.monotonic() - self._cmd_t > self.cmd_timeout:
+        if now - self._cmd_t > self.cmd_timeout:
             lin, ang = 0.0, 0.0
         self._cmd_in = (lin, ang)
+
+        interlock = self._hardware_interlock_reason(now)
+        if interlock != self._last_interlock:
+            self._last_interlock = interlock
+            if interlock is not None:
+                self.get_logger().warning(f"Hardware safety interlock engaged: {interlock}")
+            else:
+                self.get_logger().info("Hardware safety interlock cleared")
+
         mode = self._mode()
-        if mode == "no_scan":
+        if interlock is not None or mode in ("estop", "stop_button", "bumper", "plc_offline", "no_scan"):
             lin, ang = 0.0, 0.0
         elif mode not in ("disabled", "override"):
             flags = self._flags if self._scan_age_min() <= self.scan_timeout else {}
             lin, ang = gate(lin, ang, flags, self.profile, self.block_rot)
-            lin, ang = cap_speed(lin, ang, self.bypass.speed_caps(time.monotonic()))
+            lin, ang = cap_speed(lin, ang, self.bypass.speed_caps(now))
+
         out = Twist()
         out.linear.x, out.angular.z = float(lin), float(ang)
         self._cmd_out = (float(lin), float(ang))
         self.out_pub.publish(out)
 
     def _publish_state(self) -> None:
+        now = time.monotonic()
         near = self._nearest
         age = self._scan_age()
+        plc_age = self._plc_age(now)
+        interlock = self._hardware_interlock_reason(now)
         state = {
             "state": self._mode(),
             "profile": self.profile.name,
@@ -325,8 +446,16 @@ class SafetyMonitorNode(Node):
             "counts": self._counts,
             "scan_age_s": None if math.isinf(age) else round(age, 2),
             "enabled": self.profile.safety_enabled,
-            "bypass": sorted(self.bypass.active(time.monotonic()).keys()),
-            # --- chain diagnostics (shown by the HMI "Robot & Safety" page) ---
+            "bypass": sorted(self.bypass.active(now).keys()),
+            # --- PLC hardware interlock diagnostics ---
+            "interlock_reason": interlock,
+            "estop": self._estop_active,
+            "stop_button": self._stop_button_active,
+            "bumper": dict(self._bumper),
+            "plc_online": self._plc_is_online(now),
+            "plc_age_s": None if math.isinf(plc_age) else round(plc_age, 2),
+            "require_plc_online": self.require_plc_online,
+            # --- chain diagnostics ---
             "profile_sig": self.profile.signature(),
             "cmd_in": [round(self._cmd_in[0], 3), round(self._cmd_in[1], 3)],
             "cmd_out": [round(self._cmd_out[0], 3), round(self._cmd_out[1], 3)],
@@ -339,7 +468,7 @@ class SafetyMonitorNode(Node):
             "output_topic": self.output_topic,
             "out_subscribers": self._out_subs,
             "direct_consumers": self._direct_consumers,
-            "override": self.override.active(time.monotonic()),
+            "override": self.override.active(now),
             "lidar_mode": self.profile.lidar_mode,
             "lidars": self._lidar_report(),
         }
@@ -357,7 +486,6 @@ class SafetyMonitorNode(Node):
         return out
 
     def _publish_points(self) -> None:
-        """The points the node really classifies (base frame), so the HMI draws what the safety layer sees."""
         now = time.monotonic()
         flat, counts = [], []
         for idx in range(2):
@@ -391,7 +519,7 @@ class SafetyMonitorNode(Node):
     def _footprint_done(self, name: str, fp: str, fut) -> None:
         try:
             res = fut.result().results[0]
-        except Exception as exc:                      # service vanished, etc.
+        except Exception as exc:
             self.get_logger().warning(f"Footprint update on {name} failed: {exc}")
             return
         if res.successful:

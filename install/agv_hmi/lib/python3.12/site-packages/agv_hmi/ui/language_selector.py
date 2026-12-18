@@ -30,12 +30,12 @@ from agv_hmi.ui.i18n import (
     SUPPORTED_LANGS,
     get_lang,
     set_lang,
-)
+) 
 
 
 def _star_points(cx: float, cy: float, r_outer: float, r_inner: float):
     points = []
-    start = -math.pi / 2
+    start = -math.pi / 2      
     for i in range(10):
         radius = r_outer if i % 2 == 0 else r_inner
         angle = start + i * math.pi / 5

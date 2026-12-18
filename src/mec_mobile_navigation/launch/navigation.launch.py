@@ -1,20 +1,22 @@
 """
-navigation.launch.py — mec_mobile_navigation v4.2.6
+navigation.launch.py — mec_mobile_navigation v4.2.8
 
 Fix:
-  - Thêm launch argument 'map'.
-  - Nếu HMI app truyền map:=/path/to/map.yaml thì Nav2 map_server/AMCL
-    dùng đúng map app đang chọn trong Navigation/Routes.
-  - Nếu không truyền map:=... thì dùng map mặc định maps/my_map.yaml.
+  - Them launch argument 'map'.
+  - Them launch argument 'require_plc_online' (mac dinh false cho mo phong, truyen true tren xe that).
+  - Doi ten tham so thanh 'nav_params_file' va boc localization_launch / navigation_launch trong
+    GroupAction(scoped=True) de tranh localization_launch ghi de LaunchConfiguration('params_file')
+    cua navigation_launch thanh amcl_localization_ekf.yaml.
 """
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -27,6 +29,12 @@ def generate_launch_description():
         pkg_mec_mobile_navigation,
         'maps',
         'my_map.yaml'
+    )
+
+    default_nav_params_path = os.path.join(
+        pkg_mec_mobile_navigation,
+        'config',
+        'navigation_ekf.yaml'
     )
 
     rviz_launch_arg = DeclareLaunchArgument(
@@ -43,7 +51,7 @@ def generate_launch_description():
 
     sim_time_arg = DeclareLaunchArgument(
         'use_sim_time',
-        default_value='True',
+        default_value='true',
         description='Flag to enable use_sim_time'
     )
 
@@ -51,6 +59,24 @@ def generate_launch_description():
         'safety',
         default_value='true',
         description='Run hiep_robot2 safety_monitor (/cmd_vel -> /cmd_vel_safe)'
+    )
+
+    require_plc_arg = DeclareLaunchArgument(
+        'require_plc_online',
+        default_value='false',
+        description='Require Mega2560 PLC online (false for Gazebo sim, true on real AGV)'
+    )
+
+    nav_params_file_arg = DeclareLaunchArgument(
+        'nav_params_file',
+        default_value=default_nav_params_path,
+        description='Full path to Nav2 parameters YAML (default: navigation_ekf.yaml)'
+    )
+
+    map_arg = DeclareLaunchArgument(
+        'map',
+        default_value=default_map_path,
+        description='Full path to map yaml file for Nav2 map_server/AMCL'
     )
 
     safety_monitor = Node(
@@ -63,15 +89,16 @@ def generate_launch_description():
                 get_package_share_directory('hiep_robot2'),
                 'config', 'safety_monitor.yaml'
             ),
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
+            {
+                'use_sim_time': ParameterValue(
+                    LaunchConfiguration('use_sim_time'), value_type=bool
+                ),
+                'require_plc_online': ParameterValue(
+                    LaunchConfiguration('require_plc_online'), value_type=bool
+                ),
+            },
         ],
         condition=IfCondition(LaunchConfiguration('safety')),
-    )
-
-    map_arg = DeclareLaunchArgument(
-        'map',
-        default_value=default_map_path,
-        description='Full path to map yaml file for Nav2 map_server/AMCL'
     )
 
     nav2_localization_launch_path = os.path.join(
@@ -98,12 +125,6 @@ def generate_launch_description():
         'amcl_localization_ekf.yaml'
     )
 
-    navigation_params_path = os.path.join(
-        pkg_mec_mobile_navigation,
-        'config',
-        'navigation_ekf.yaml'
-    )
-
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -111,7 +132,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             ekf_config_path,
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
+            {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)},
         ]
     )
 
@@ -121,7 +142,7 @@ def generate_launch_description():
         name='laser_merger',
         output='screen',
         parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
+            {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)},
         ]
     )
 
@@ -138,25 +159,37 @@ def generate_launch_description():
         ],
         condition=IfCondition(LaunchConfiguration('rviz')),
         parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
+            {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)},
         ]
     )
 
-    localization_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(nav2_localization_launch_path),
-        launch_arguments={
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'params_file': localization_params_path,
-            'map': LaunchConfiguration('map'),
-        }.items()
+    # Boc trong GroupAction(scoped=True) de launch_arguments ('params_file') khong bi ro ri
+    # tu localization_launch sang navigation_launch.
+    localization_launch = GroupAction(
+        scoped=True,
+        actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(nav2_localization_launch_path),
+                launch_arguments={
+                    'use_sim_time': LaunchConfiguration('use_sim_time'),
+                    'params_file': localization_params_path,
+                    'map': LaunchConfiguration('map'),
+                }.items()
+            )
+        ]
     )
 
-    navigation_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(nav2_navigation_launch_path),
-        launch_arguments={
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'params_file': navigation_params_path,
-        }.items()
+    navigation_launch = GroupAction(
+        scoped=True,
+        actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(nav2_navigation_launch_path),
+                launch_arguments={
+                    'use_sim_time': LaunchConfiguration('use_sim_time'),
+                    'params_file': LaunchConfiguration('nav_params_file'),
+                }.items()
+            )
+        ]
     )
 
     ld = LaunchDescription()
@@ -165,6 +198,8 @@ def generate_launch_description():
     ld.add_action(sim_time_arg)
     ld.add_action(map_arg)
     ld.add_action(safety_arg)
+    ld.add_action(require_plc_arg)
+    ld.add_action(nav_params_file_arg)
     ld.add_action(laser_merger)
     ld.add_action(ekf_node)
     ld.add_action(rviz_node)

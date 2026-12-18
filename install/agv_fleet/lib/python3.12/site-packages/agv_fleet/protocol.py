@@ -7,8 +7,20 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-MAP_ID_RE = re.compile(r"^M\d{5}$")
+# Two accepted map-id formats:
+#   legacy : M + 5 digits                      e.g. M02101
+#   shared : <AGV CODE>_<YYYYMMDD>_<DESCRIPTION> e.g. AGV001_20261126_KHO-A-TANG-1
+MAP_ID_RE = re.compile(
+    r"^(?:M\d{5}|[A-Z][A-Z0-9_-]{2,31}_\d{8}_[A-Z0-9][A-Z0-9-]{0,39})$"
+)
 ROBOT_ID_RE = re.compile(r"^[A-Z][A-Z0-9_-]{2,31}$")
+
+# Map-sharing topics (std_msgs/String carrying JSON, like every other fleet topic).
+TOPIC_MAP_CATALOG = "/fleet/map_catalog"   # server -> robots   (transient_local: late joiners get the latest)
+TOPIC_MAP_REQUEST = "/fleet/map_request"   # robot  -> server
+TOPIC_MAP_CHUNK = "/fleet/map_chunk"       # server -> robots
+MAP_SYNC_STATES = {"", "synced", "downloading", "error"}
+MAX_REPORTED_SHARED_MAPS = 12
 
 
 def validate_map_id(value: str, *, allow_empty: bool = False) -> str:
@@ -16,7 +28,10 @@ def validate_map_id(value: str, *, allow_empty: bool = False) -> str:
     if allow_empty and not map_id:
         return ""
     if not MAP_ID_RE.fullmatch(map_id):
-        raise ValueError("map_id must use format M + 5 digits, for example M02101")
+        raise ValueError(
+            "map_id must be M + 5 digits (M02101) or AGV_CODE_YYYYMMDD_DESCRIPTION "
+            "(AGV001_20261126_KHO-A)"
+        )
     return map_id
 
 
@@ -53,6 +68,11 @@ class RobotState:
     error_message: str = ""
     emergency_stop: bool = False
     cargo_count: int = 0
+    # Shared-map synchronisation status (filled by the Fleet Agent, see map_share.MapSyncClient).
+    map_sync_state: str = ""            # "" (no catalog yet) | synced | downloading | error
+    map_sync_percent: int = 0
+    shared_latest: str = ""             # newest map in the server catalog
+    shared_maps: list = field(default_factory=list)   # shared map ids installed on this robot (newest first)
     sequence: int = 0
     stamp: float = field(default_factory=time.time)
 
@@ -74,6 +94,20 @@ class RobotState:
         self.waypoint_current = max(0, int(self.waypoint_current or 0))
         self.waypoint_total = max(0, int(self.waypoint_total or 0))
         self.stamp = float(self.stamp or time.time())
+        state = str(self.map_sync_state or "").strip().lower()
+        self.map_sync_state = state if state in MAP_SYNC_STATES else ""
+        self.map_sync_percent = max(0, min(100, int(self.map_sync_percent or 0)))
+        try:
+            self.shared_latest = validate_map_id(self.shared_latest, allow_empty=True)
+        except ValueError:
+            self.shared_latest = ""
+        clean: list[str] = []
+        for item in list(self.shared_maps or [])[:MAX_REPORTED_SHARED_MAPS]:
+            try:
+                clean.append(validate_map_id(item))
+            except ValueError:
+                continue
+        self.shared_maps = clean
         return self
 
     def to_dict(self) -> dict[str, Any]:

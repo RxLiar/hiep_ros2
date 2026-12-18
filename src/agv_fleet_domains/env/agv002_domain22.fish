@@ -11,6 +11,10 @@ end
 set -gx ROS_AUTOMATIC_DISCOVERY_RANGE SUBNET
 set -gx RMW_IMPLEMENTATION rmw_fastrtps_cpp
 set -e ROS_LOCALHOST_ONLY
+# Multicast blocked on your network?  set -gx FLEET_SERVER_IP <server ip> before sourcing this file.
+if set -q FLEET_SERVER_IP
+    set -gx ROS_STATIC_PEERS $FLEET_SERVER_IP
+end
 
 set -gx ROS_DOMAIN_ID 22
 set -gx AGV_ROBOT_ID AGV002

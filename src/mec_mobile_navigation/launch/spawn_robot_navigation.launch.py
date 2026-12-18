@@ -6,7 +6,6 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
-    #TimerAction
 )
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -36,6 +35,9 @@ def generate_launch_description():
     merger_arg = DeclareLaunchArgument(
         'merger', default_value='false',
         description='Chay laser_merger tai day (de false neu navigation/mapping launch da chay no)')
+    require_plc_arg = DeclareLaunchArgument(
+        'require_plc_online', default_value='false',
+        description='Yeu cau PLC Mega2560 online (false cho mo phong Gazebo)')
 
     urdf_file = os.path.join(
         pkg_description, 'urdf', 'robots', 'robot_3d_agv.urdf.xacro'
@@ -87,11 +89,6 @@ def generate_launch_description():
         }]
     )
 
-    # robot_state_publisher_delayed = TimerAction(
-    #     period=2.0,    # doi 2s cho /clock tu Gazebo san sang
-    #     actions=[robot_state_publisher]
-    # )
-
     # ==================================================
     # SPAWN ROBOT
     # ==================================================
@@ -109,28 +106,10 @@ def generate_launch_description():
         output='screen'
     )
 
-    # spawn_robot_delayed = TimerAction(
-    #     period=4.0,    # doi 4s cho robot_state_publisher publish robot_description
-    #     actions=[spawn_robot]
-    # )
-
-    # ==================================================
-    # LASER MERGER
-    # ==================================================
-    laser_merger = Node(
-        package='mec_mobile_navigation',
-        executable='laser_merger_node.py',
-        name='laser_merger',
-        output='screen',
-        parameters=[{'use_sim_time': True}]
-    )
-
-
-
     # ==================================================
     # SAFETY MONITOR  (/cmd_vel -> /cmd_vel_safe)
     # Gazebo chi nghe /cmd_vel_safe (xem gz_bridge.yaml), nen node nay
-    # PHAI chay thi robot moi di chuyen.
+    # PHAI chay thi robot moi di chuyen. Mac dinh tat require_plc_online cho mo phong.
     # ==================================================
     pkg_hiep = get_package_share_directory('hiep_robot2')
     safety_monitor = Node(
@@ -140,7 +119,12 @@ def generate_launch_description():
         output='screen',
         parameters=[
             os.path.join(pkg_hiep, 'config', 'safety_monitor.yaml'),
-            {'use_sim_time': True},
+            {
+                'use_sim_time': True,
+                'require_plc_online': ParameterValue(
+                    LaunchConfiguration('require_plc_online'), value_type=bool
+                ),
+            },
         ],
         condition=IfCondition(LaunchConfiguration('safety'))
     )
@@ -154,34 +138,17 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('merger'))
     )
 
-    # ==================================================
-    # RVIZ
-    # ==================================================
-    rviz_node = Node(
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', os.path.join(pkg_navigation, 'rviz', 'mapping.rviz')],
-        parameters=[{'use_sim_time': True}],
-        condition=IfCondition(LaunchConfiguration('rviz'))
-    )
-
     return LaunchDescription([
         rviz_arg,
         world_arg,
         safety_arg,
         merger_arg,
+        require_plc_arg,
 
-        world_launch,               
-
-        bridge,                     
-
-        robot_state_publisher,  
-
-        spawn_robot,            
-
+        world_launch,
+        bridge,
+        robot_state_publisher,
+        spawn_robot,
         laser_merger_opt,
-
         safety_monitor,
-
-        #rviz_node,                 
     ])

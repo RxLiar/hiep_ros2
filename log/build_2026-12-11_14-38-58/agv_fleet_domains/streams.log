@@ -1,0 +1,55 @@
+[1.676s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_fleet_domains': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_fleet:${AMENT_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_fleet_domains/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_fleet_domains build --build-base /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build install --record /home/hiep0247/hiep_ros2/build/agv_fleet_domains/install.log --install-scripts $base/lib/agv_fleet_domains --single-version-externally-managed install_data
+[1.935s] running egg_info
+[1.935s] creating ../../build/agv_fleet_domains/agv_fleet_domains.egg-info
+[1.958s] writing ../../build/agv_fleet_domains/agv_fleet_domains.egg-info/PKG-INFO
+[1.958s] writing dependency_links to ../../build/agv_fleet_domains/agv_fleet_domains.egg-info/dependency_links.txt
+[1.958s] writing requirements to ../../build/agv_fleet_domains/agv_fleet_domains.egg-info/requires.txt
+[1.958s] writing top-level names to ../../build/agv_fleet_domains/agv_fleet_domains.egg-info/top_level.txt
+[1.958s] writing manifest file '../../build/agv_fleet_domains/agv_fleet_domains.egg-info/SOURCES.txt'
+[1.996s] reading manifest file '../../build/agv_fleet_domains/agv_fleet_domains.egg-info/SOURCES.txt'
+[1.997s] writing manifest file '../../build/agv_fleet_domains/agv_fleet_domains.egg-info/SOURCES.txt'
+[1.997s] running build
+[1.997s] running build_py
+[1.997s] creating /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build
+[1.997s] creating /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib
+[1.997s] creating /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains
+[1.997s] copying agv_fleet_domains/launch_helpers.py -> /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains
+[1.998s] copying agv_fleet_domains/bridge_config.py -> /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains
+[1.998s] copying agv_fleet_domains/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains
+[1.998s] running install
+[2.005s] running install_lib
+[2.025s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains
+[2.025s] copying /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains/launch_helpers.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains
+[2.025s] copying /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains/bridge_config.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains
+[2.025s] copying /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build/lib/agv_fleet_domains/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains
+[2.026s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains/launch_helpers.py to launch_helpers.cpython-312.pyc
+[2.027s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains/bridge_config.py to bridge_config.cpython-312.pyc
+[2.029s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains/__init__.py to __init__.cpython-312.pyc
+[2.029s] running install_data
+[2.029s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/ament_index
+[2.029s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/ament_index/resource_index
+[2.029s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/ament_index/resource_index/packages
+[2.029s] copying resource/agv_fleet_domains -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/ament_index/resource_index/packages
+[2.029s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains
+[2.029s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.029s] copying launch/agv002_fleet_side.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] copying launch/agv001_bridge_only.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] copying launch/fleet_server_domain20.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] copying launch/agv001_fleet_side.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] copying launch/agv002_bridge_only.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] copying launch/robot_fleet_side.launch.py -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/launch
+[2.030s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/config
+[2.030s] copying config/agv001_fleet_bridge.yaml -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/config
+[2.030s] copying config/agv002_fleet_bridge.yaml -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/config
+[2.030s] creating /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.030s] copying env/agv001_domain21.fish -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.030s] copying env/agv002_domain22.fish -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.030s] copying env/agv002_domain22.bash -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.030s] copying env/fleet_domain20.fish -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.030s] copying env/agv001_domain21.bash -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.031s] copying env/fleet_domain20.bash -> /home/hiep0247/hiep_ros2/install/agv_fleet_domains/share/agv_fleet_domains/env
+[2.031s] running install_egg_info
+[2.049s] Copying ../../build/agv_fleet_domains/agv_fleet_domains.egg-info to /home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages/agv_fleet_domains-1.1.0-py3.12.egg-info
+[2.049s] running install_scripts
+[2.173s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_fleet_domains/install.log'
+[2.246s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_fleet_domains' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_fleet:${AMENT_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_fleet_domains/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_fleet_domains build --build-base /home/hiep0247/hiep_ros2/build/agv_fleet_domains/build install --record /home/hiep0247/hiep_ros2/build/agv_fleet_domains/install.log --install-scripts $base/lib/agv_fleet_domains --single-version-externally-managed install_data

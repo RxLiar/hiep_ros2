@@ -13,6 +13,7 @@ agv_fleet/fleet_agent.py
 agv_fleet/fleet_server.py
 agv_fleet/fleet_simulator.py
 agv_fleet/map_registry.py
+agv_fleet/map_share.py
 agv_fleet/protocol.py
 config/pc1_agv001.yaml
 config/pc2_agv002.yaml
@@ -20,3 +21,6 @@ launch/fleet_agent.launch.py
 launch/fleet_server.launch.py
 launch/fleet_simulator.launch.py
 resource/agv_fleet
+test/test_fleet_plc_interlock.py
+test/test_map_share.py
+test/test_nodes_with_stubs.py

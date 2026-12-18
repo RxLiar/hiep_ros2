@@ -1,0 +1,235 @@
+# Danh mục lỗi dùng chung giữa Tầng 1 (ACS + Tablet APK) và Tầng 2 (Robot Edge ROS 2)
+schema_version: 1
+errors:
+  - code: E001
+    class: stop
+    source: front_lidar
+    ack: none
+    debounce_s: 1.0
+    clear_after_s: 3.0
+    name: {vi: Mất liên lạc LiDAR trước, en: Front LiDAR communication lost, ko: 전방 라이다 통신 끊김}
+    cause: {vi: [Dây tín hiệu hoặc nguồn LiDAR lỏng/đứt, Cổng USB/Ethernet lỗi, Node driver LiDAR đã dừng], en: [LiDAR cable or power loose/broken, USB/Ethernet port fault, LiDAR driver node stopped]}
+    fix: {vi: [Kiểm tra nguồn và dây LiDAR, Khởi động lại node driver LiDAR, Thay LiDAR nếu vẫn lỗi], en: [Check LiDAR power and cable, Restart the LiDAR driver node, Replace the LiDAR if it persists]}
+  - code: E002
+    class: stop
+    source: rear_lidar
+    ack: none
+    debounce_s: 1.0
+    clear_after_s: 3.0
+    name: {vi: Mất liên lạc LiDAR sau, en: Rear LiDAR communication lost, ko: 후방 라이다 통신 끊김}
+    cause: {vi: [Dây tín hiệu hoặc nguồn LiDAR lỏng/đứt, Cổng USB/Ethernet lỗi, Node driver LiDAR đã dừng], en: [LiDAR cable or power loose/broken, USB/Ethernet port fault, LiDAR driver node stopped]}
+    fix: {vi: [Kiểm tra nguồn và dây LiDAR, Khởi động lại node driver LiDAR, Thay LiDAR nếu vẫn lỗi], en: [Check LiDAR power and cable, Restart the LiDAR driver node, Replace the LiDAR if it persists]}
+  - code: E003
+    class: stop
+    source: localization
+    blocks: [auto]
+    ack: none
+    debounce_s: 2.0
+    clear_after_s: 3.0
+    name: {vi: Mất định vị, en: Localization failure, ko: 위치 추정 실패}
+    cause: {vi: [Robot bị kéo/di chuyển khi tắt, Môi trường thay đổi nhiều so với bản đồ, Pose ban đầu sai], en: [Robot was moved while off, Environment changed a lot since the map, Wrong initial pose]}
+    fix: {vi: [Đặt lại pose ban đầu trên bản đồ, Lái tay robot qua vùng có nhiều đặc trưng rồi định vị lại, Cập nhật bản đồ], en: [Set the initial pose on the map again, Drive through a feature-rich area, Update the map]}
+  - code: E004
+    class: warning
+    source: navigation
+    ack: none
+    debounce_s: 0.0
+    clear_after_s: 5.0
+    name: {vi: Dẫn đường thất bại, en: Navigation failure, ko: 내비게이션 실패}
+    cause: {vi: [Đường đi bị vật cản chặn, Không tìm được đường tới đích, Robot bị kẹt], en: [Path blocked by an obstacle, No route to the goal, Robot is stuck]}
+    fix: {vi: [Dọn vật cản rồi thử lại, Chọn Bỏ qua điểm hoặc Hủy nhiệm vụ, Kiểm tra bản đồ và vùng cấm], en: [Clear the obstacle and retry, Skip waypoint or cancel mission, Check map and keep-out zones]}
+  - code: E005
+    class: stop
+    source: left_motor
+    ack: physical
+    debounce_s: 0.2
+    clear_after_s: 2.0
+    name: {vi: Lỗi motor trái, en: Left motor fault, ko: 좌측 모터 오류}
+    cause: {vi: [Driver báo lỗi motor, Quá nhiệt hoặc kẹt cơ khí, Mất pha hoặc cảm biến Hall lỗi], en: [Driver reports a motor fault, Overheating or mechanical jam, Phase loss or Hall sensor fault]}
+    fix: {vi: [Đọc mã lỗi trên driver Keya, Kiểm tra cơ khí và dây motor, Reset tại xe sau khi xử lý], en: [Read fault code on Keya driver, Check mechanics and wiring, Reset at the robot]}
+  - code: E006
+    class: stop
+    source: right_motor
+    ack: physical
+    debounce_s: 0.2
+    clear_after_s: 2.0
+    name: {vi: Lỗi motor phải, en: Right motor fault, ko: 우측 모터 오류}
+    cause: {vi: [Driver báo lỗi motor, Quá nhiệt hoặc kẹt cơ khí, Mất pha hoặc cảm biến Hall lỗi], en: [Driver reports a motor fault, Overheating or mechanical jam, Phase loss or Hall sensor fault]}
+    fix: {vi: [Đọc mã lỗi trên driver Keya, Kiểm tra cơ khí và dây motor, Reset tại xe sau khi xử lý], en: [Read fault code on Keya driver, Check mechanics and wiring, Reset at the robot]}
+  - code: E007
+    class: warning
+    source: battery
+    ack: none
+    debounce_s: 1.0
+    clear_after_s: 3.0
+    escalation: {after_s: 120.0, to: stop, blocks: [auto]}
+    name: {vi: Mất liên lạc BMS (CAN), en: Battery (BMS) communication lost, ko: BMS 통신 끊김}
+    cause: {vi: [Dây giao tiếp CAN BMS lỏng, BMS tắt hoặc lỗi, Adapter agv_bms_can đã dừng], en: [BMS CAN cable loose, BMS off or faulty, agv_bms_can adapter stopped]}
+    fix: {vi: [Kiểm tra dây CAN_H/CAN_L và nguồn BMS, Kiểm tra giao diện can0, Khởi động lại agv_bms_can], en: [Check CAN wiring and BMS power, Check can0 interface, Restart agv_bms_can]}
+  - code: E008
+    class: safety
+    source: emergency_stop
+    blocks: [auto, manual]
+    ack: physical
+    debounce_s: 0.0
+    clear_after_s: 0.5
+    name: {vi: Đã nhấn E-stop cứng, en: Hardware Emergency stop activated, ko: 비상 정지 작동}
+    cause: {vi: [Nút E-stop trên xe được nhấn, Mạch E-stop bị hở (dây, rơ-le an toàn)], en: [The robot E-stop button was pressed, E-stop circuit is open]}
+    fix: {vi: [Kiểm tra khu vực quanh xe an toàn, Nhả nút E-stop, Xác nhận reset bằng nút tại xe], en: [Verify area is safe, Release E-stop button, Reset on robot]}
+  - code: E009
+    class: stop
+    source: driver
+    ack: operator
+    debounce_s: 0.5
+    clear_after_s: 2.0
+    name: {vi: Mất liên lạc driver KEYA (timeout), en: Driver communication timeout, ko: 드라이버 통신 시간 초과}
+    cause: {vi: [Dây RS485/RS232 lỏng, Driver mất nguồn, Nhiễu trên bus], en: [Serial cable loose, Driver lost power, Bus noise]}
+    fix: {vi: [Kiểm tra dây và trở đầu cuối, Kiểm tra nguồn driver, Xác nhận để cho phép chạy lại], en: [Check cable and termination, Check driver power, Acknowledge to resume]}
+  - code: E010
+    class: stop
+    source: driver
+    ack: physical
+    debounce_s: 0.2
+    clear_after_s: 2.0
+    name: {vi: Phát hiện quá dòng motor, en: Overcurrent detected, ko: 과전류 감지}
+    cause: {vi: [Tải quá nặng hoặc bánh bị kẹt, Ngắn mạch dây motor, Ngưỡng dòng đặt quá thấp], en: [Load too heavy or wheel jammed, Motor wiring short circuit, Current limit set too low]}
+    fix: {vi: [Giảm tải và kiểm tra bánh xe, Kiểm tra dây motor, Reset tại xe sau khi xử lý], en: [Reduce load and inspect wheels, Check motor wiring, Reset at robot]}
+  - code: E011
+    class: stop
+    source: can
+    ack: none
+    debounce_s: 0.0
+    clear_after_s: 5.0
+    name: {vi: CAN bus-off (BMS/thiết bị CAN), en: CAN bus-off, ko: CAN 버스 오프}
+    cause: {vi: [Thiếu trở đầu cuối 120 Ω, Sai tốc độ bus giữa các thiết bị, Ngắn mạch CAN_H/CAN_L], en: [Missing 120 ohm termination, Bitrate mismatch, CAN_H/CAN_L short]}
+    fix: {vi: [Đo trở giữa CAN_H và CAN_L (~60 Ω), Kiểm tra bitrate can0 (250k/500k), Kiểm tra dây], en: [Measure CAN_H/CAN_L (~60 ohm), Verify bitrate, Check wiring]}
+  - code: E012
+    class: warning
+    source: imu
+    ack: none
+    debounce_s: 1.0
+    clear_after_s: 3.0
+    name: {vi: Mất liên lạc IMU, en: IMU communication lost, ko: IMU 통신 끊김}
+    cause: {vi: [Dây hoặc nguồn IMU, Adapter IMU đã dừng], en: [IMU cable or power, IMU adapter stopped]}
+    fix: {vi: [Kiểm tra dây và nguồn IMU, Khởi động lại adapter IMU], en: [Check IMU cable and power, Restart IMU adapter]}
+  - code: E013
+    class: warning
+    source: opcua
+    ack: none
+    debounce_s: 1.0
+    clear_after_s: 3.0
+    name: {vi: Mất liên lạc PLC băng tải Mitsubishi (OPC UA), en: Conveyor PLC (OPC UA) communication lost, ko: 컨베이어 PLC 통신 끊김}
+    cause: {vi: [Mạng giữa xe và PLC bị gián đoạn, PLC tắt hoặc OPC UA server dừng, Sai chứng chỉ hoặc tài khoản], en: [Network interrupted, PLC off or OPC UA stopped, Wrong certificate/credentials]}
+    fix: {vi: [Kiểm tra Wi-Fi và địa chỉ PLC Mitsubishi, Kiểm tra OPC UA server, Xem log agv_conveyor_opcua], en: [Check Wi-Fi and PLC IP, Check OPC UA server, Inspect node logs]}
+  - code: E014
+    class: warning
+    source: handshake
+    ack: none
+    debounce_s: 0.0
+    clear_after_s: 5.0
+    name: {vi: Timeout bắt tay băng tải (PIO/OPC UA), en: Conveyor handshake timeout, ko: 컨베이어 핸드셰이크 시간 초과}
+    cause: {vi: [PLC không trả lời READY/COMPT, Băng tải chưa sẵn sàng, Sai ánh xạ tag/chân PIO], en: [PLC did not reply READY/COMPT, Conveyor not ready, Wrong tag/PIO mapping]}
+    fix: {vi: [Kiểm tra trạng thái băng tải của trạm, Kiểm tra ánh xạ NodeId và chân PIO, Thử lại hoặc hủy đơn], en: [Check station conveyor status, Check NodeId and PIO pins, Retry or cancel]}
+  - code: E015
+    class: warning
+    source: mqtt
+    ack: none
+    debounce_s: 2.0
+    clear_after_s: 3.0
+    name: {vi: Mất liên lạc broker MQTT (ACS), en: MQTT broker connection lost, ko: MQTT 브로커 연결 끊김}
+    cause: {vi: [Wi-Fi mất hoặc yếu, Broker ACS tắt, Sai chứng chỉ TLS RSA-2048], en: [Wi-Fi lost, Broker down, Invalid RSA-2048 TLS cert]}
+    fix: {vi: [Kiểm tra Wi-Fi, Kiểm tra broker ACS cổng 8883, Robot hoàn tất bước hiện tại và tự nối lại], en: [Check Wi-Fi, Check ACS broker port 8883, Robot reconnects automatically]}
+  - code: E016
+    class: stop
+    source: teleop
+    blocks: [manual]
+    ack: operator
+    debounce_s: 0.0
+    clear_after_s: 1.0
+    name: {vi: Mất heartbeat điều khiển tay, en: Teleoperation heartbeat lost, ko: 원격 조종 하트비트 끊김}
+    cause: {vi: [Wi-Fi của tablet mất hoặc yếu, Ứng dụng bị treo], en: [Tablet Wi-Fi weak/lost, App frozen]}
+    fix: {vi: [Kiểm tra Wi-Fi, Mở lại ứng dụng, Xác nhận để điều khiển tiếp], en: [Check Wi-Fi, Reopen app, Acknowledge]}
+  - code: E017
+    class: stop
+    source: config
+    ack: engineer
+    debounce_s: 0.0
+    clear_after_s: 1.0
+    name: {vi: Cấu hình không hợp lệ hoặc sai hash, en: Invalid configuration or hash mismatch, ko: 설정 오류 또는 해시 불일치}
+    cause: {vi: [File cấu hình bị sửa sau khi sinh file đầu ra], en: [Config edited after generation]}
+    fix: {vi: [Chạy agv_config validate && agv_config generate rồi khởi động lại node], en: [Run agv_config generate and restart]}
+  - code: E018
+    class: safety
+    source: soft_estop
+    blocks: [auto, manual]
+    ack: none
+    debounce_s: 0.0
+    clear_after_s: 0.2
+    name: {vi: E-stop mềm đang bật, en: Software E-stop engaged, ko: 소프트웨어 비상 정지}
+    cause: {vi: [Vận hành viên hoặc ACS kích hoạt Soft E-Stop], en: [Operator or ACS triggered Soft E-Stop]}
+    fix: {vi: [Kiểm tra an toàn rồi nhả E-stop mềm trên HMI/ACS], en: [Verify safety and release soft E-stop]}
+  - code: E019
+    class: stop
+    source: watchdog
+    ack: operator
+    debounce_s: 0.0
+    clear_after_s: 3.0
+    name: {vi: Node quan trọng không phản hồi, en: Critical node unresponsive, ko: 핵심 노드 응답 없음}
+    cause: {vi: [Node crash hoặc treo, Quá tải CPU], en: [Node crashed or hung, CPU overload]}
+    fix: {vi: [Xem tên node trong chi tiết lỗi và khởi động lại], en: [Check node name and restart]}
+  - code: E020
+    class: stop
+    source: plc_rs232
+    ack: none
+    debounce_s: 0.5
+    clear_after_s: 2.0
+    name: {vi: Mất liên lạc PLC IO (RS232), en: PLC IO (RS232) communication lost, ko: PLC IO 통신 끊김}
+    cause: {vi: [Dây RS232 lỏng hoặc đứt, Mạch PLC IO mất nguồn, Sai cổng /dev/agv_plc_rs232], en: [RS232 cable loose/broken, PLC IO power lost, Wrong /dev/agv_plc_rs232 port]}
+    fix: {vi: [Kiểm tra cáp RS232 và nguồn PLC IO, Kiểm tra rule udev /dev/agv_plc_rs232, Khởi động lại agv_plc_rs232], en: [Check RS232 cable and power, Verify udev rule, Restart agv_plc_rs232]}
+  - code: E021
+    class: safety
+    source: bumper
+    blocks: [auto, manual]
+    ack: physical
+    debounce_s: 0.0
+    clear_after_s: 0.5
+    name: {vi: Kích hoạt cảm biến va chạm (Bumper), en: Bumper collision sensor triggered, ko: 범퍼 충돌 감지}
+    cause: {vi: [Robot chạm vật cản vào thanh cản, Công tắc bumper bị kẹt], en: [Robot hit obstacle on bumper, Bumper switch stuck]}
+    fix: {vi: [Giải phóng vật cản, Kiểm tra thanh cản không kẹt, Xác nhận reset tại xe], en: [Clear obstacle, Verify bumper released, Reset at robot]}
+  - code: E022
+    class: stop
+    source: pio
+    ack: operator
+    debounce_s: 0.0
+    clear_after_s: 2.0
+    name: {vi: Ngắt an toàn PIO khi giao nhận hàng, en: PIO safety interlock broken during transfer, ko: 이송 중 PIO 안전 인터록 차단}
+    cause: {vi: [Tín hiệu ES_OK/HO_AVBL từ băng tải bị ngắt giữa chừng, Lệch cảm biến quang PIO], en: [ES_OK/HO_AVBL dropped mid-transfer, Optical PIO misaligned]}
+    fix: {vi: [Kiểm tra an toàn trạm băng tải và pallet, Căn chỉnh lại xe, Xác nhận để tiếp tục], en: [Check station safety and pallet, Re-align robot, Acknowledge]}
+  - code: E023
+    class: stop
+    source: mechanism
+    ack: operator
+    debounce_s: 0.2
+    clear_after_s: 2.0
+    name: {vi: Lỗi cơ cấu càng nâng / băng tải trên xe, en: Onboard fork or conveyor mechanism fault, ko: 탑재 포크/컨베이어 오류}
+    cause: {vi: [Kẹt cơ khí hoặc quá tải, Công tắc giới hạn hành trình báo lỗi], en: [Mechanical jam or overload, Limit switch fault]}
+    fix: {vi: [Kiểm tra cơ cấu và cảm biến hành trình, Reset cơ cấu rồi xác nhận lỗi], en: [Inspect mechanism and limit switches, Reset and acknowledge]}
+  - code: E301
+    class: warning
+    source: battery
+    ack: none
+    debounce_s: 2.0
+    clear_after_s: 10.0
+    name: {vi: Pin yếu, en: Low battery, ko: 배터리 부족}
+    cause: {vi: [Mức pin dưới ngưỡng cảnh báo], en: [Charge level below warning threshold]}
+    fix: {vi: [Đưa robot về trạm sạc sau nhiệm vụ hiện tại], en: [Send robot to charger after current mission]}
+  - code: E302
+    class: stop
+    source: battery
+    blocks: [auto]
+    ack: none
+    debounce_s: 2.0
+    clear_after_s: 10.0
+    name: {vi: Pin tới hạn, en: Critical battery, ko: 배터리 위험}
+    cause: {vi: [Mức pin dưới ngưỡng tới hạn], en: [Charge level below critical threshold]}
+    fix: {vi: [Đưa về trạm sạc khẩn cấp hoặc lái tay về trạm sạc ngay], en: [Charge immediately]}

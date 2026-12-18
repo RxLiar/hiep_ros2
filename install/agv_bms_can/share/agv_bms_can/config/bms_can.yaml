@@ -1,0 +1,13 @@
+agv_bms_can:
+  ros__parameters:
+    can_interface: can0
+    bitrate: 250000
+    protocol_profile: daly_can    # daly_can | jbd_can | generic_can
+    current_sign: 1.0
+    generic_status_id: 256        # 0x100
+    generic_temp_id: 257          # 0x101
+    poll_rate_hz: 2.0
+    publish_rate_hz: 2.0
+    rx_timeout_s: 3.0
+    battery_topic: /battery_state
+    sim_mode: false

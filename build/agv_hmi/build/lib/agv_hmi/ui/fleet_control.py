@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 
 from agv_hmi.core import fleet_config as FC
 from agv_hmi.ui.collapsible import attach_group_collapse
+from agv_hmi.ui.fleet_net_dialog import NetCheckDialog
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.process_manager import ManagedLaunch
 
@@ -54,6 +55,8 @@ class _PkgThread(QThread):
 class FleetControlPanel(QGroupBox):
     robot_id_changed = pyqtSignal(str)          # -> the HMI ROS node (addresses /fleet/map_context)
     status_changed = pyqtSignal(str, str)       # (level, short text) -> title-bar chip
+    server_active_changed = pyqtSignal(bool)    # Fleet Server runs on THIS computer -> "Share map" button
+    engineer_changed = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -65,6 +68,7 @@ class FleetControlPanel(QGroupBox):
         self._snapshot_t: float | None = None
         self._ext_cache = {"agent": False, "server": False}
         self._tick_n = 0
+        self._server_was_on: bool | None = None
         self._agent: ManagedLaunch | None = None
         self._server: ManagedLaunch | None = None
         self._build()
@@ -89,7 +93,8 @@ class FleetControlPanel(QGroupBox):
         pk = QHBoxLayout()
         self._pkg_lbl = QLabel(); self._pkg_lbl.setWordWrap(True)
         self._pkg_btn = QPushButton(); self._pkg_btn.clicked.connect(self.check_packages)
-        pk.addWidget(self._pkg_lbl, 1); pk.addWidget(self._pkg_btn)
+        self._net_btn = QPushButton(); self._net_btn.clicked.connect(self._on_net_clicked)
+        pk.addWidget(self._pkg_lbl, 1); pk.addWidget(self._net_btn); pk.addWidget(self._pkg_btn)
         root.addLayout(pk)
         self._pkg_hint = QLabel(); self._pkg_hint.setWordWrap(True)
         self._pkg_hint.setStyleSheet("color:#E3B341;font-size:11px;")
@@ -137,10 +142,11 @@ class FleetControlPanel(QGroupBox):
         for sp in (self._f_rdom, self._f_fdom):
             sp.setRange(0, FC.MAX_DOMAIN)
         self._f_ns = QLineEdit()
+        self._f_peers = QLineEdit()
         self._f_pub = QDoubleSpinBox(); self._f_pub.setRange(0.5, 20.0); self._f_pub.setSingleStep(0.5)
-        self._lbl = {k: QLabel() for k in ("id", "name", "rdom", "fdom", "ns", "pub")}
+        self._lbl = {k: QLabel() for k in ("id", "name", "rdom", "fdom", "peers", "ns", "pub")}
         for k, w in (("id", self._f_id), ("name", self._f_name), ("rdom", self._f_rdom), ("fdom", self._f_fdom),
-                     ("ns", self._f_ns), ("pub", self._f_pub)):
+                     ("peers", self._f_peers), ("ns", self._f_ns), ("pub", self._f_pub)):
             form.addRow(self._lbl[k], w)
         lay.addLayout(form)
         self._f_auto_agent = QCheckBox()
@@ -185,6 +191,7 @@ class FleetControlPanel(QGroupBox):
         self._f_id.setText(c.robot_id); self._f_name.setText(c.robot_name)
         self._f_rdom.setValue(c.robot_domain); self._f_fdom.setValue(c.fleet_domain)
         self._f_ns.setText(c.source_namespace); self._f_pub.setValue(c.publish_hz)
+        self._f_peers.setText(c.fleet_peers)
         self._f_shz.setValue(c.snapshot_hz); self._f_warn.setValue(c.warning_timeout_sec)
         self._f_off.setValue(c.offline_timeout_sec)
         self._f_auto_agent.setChecked(c.auto_connect); self._f_auto_server.setChecked(c.auto_server)
@@ -194,6 +201,7 @@ class FleetControlPanel(QGroupBox):
             "robot_id": self._f_id.text(), "robot_name": self._f_name.text(),
             "robot_domain": self._f_rdom.value(), "fleet_domain": self._f_fdom.value(),
             "source_namespace": self._f_ns.text(), "publish_hz": self._f_pub.value(),
+            "fleet_peers": self._f_peers.text(),
             "snapshot_hz": self._f_shz.value(), "warning_timeout_sec": self._f_warn.value(),
             "offline_timeout_sec": self._f_off.value(),
             "auto_connect": self._f_auto_agent.isChecked(), "auto_server": self._f_auto_server.isChecked()})
@@ -216,6 +224,18 @@ class FleetControlPanel(QGroupBox):
     def set_engineer(self, on: bool) -> None:
         self._engineer = bool(on)
         self._apply_enabled()
+        self.engineer_changed.emit(self._engineer)
+
+    @property
+    def engineer(self) -> bool:
+        return self._engineer
+
+    def server_active(self) -> bool:
+        """True while the Fleet Server was started from this computer."""
+        return bool(self._server is not None and self._server.is_active())
+
+    def _on_net_clicked(self) -> None:
+        NetCheckDialog(self._cfg_from_form(), server_here=self.server_active(), parent=self).exec()
 
     def set_snapshot(self, robots: list) -> None:
         self._robots = [r for r in robots if isinstance(r, dict)]
@@ -334,6 +354,9 @@ class FleetControlPanel(QGroupBox):
         _banner(self._dom_lbl, hint_level, tr(hint_key, *hint_args))
         self._refresh_log()
         self.status_changed.emit(level, self._chip_text(key, args, agent_on, server_on))
+        if server_on != self._server_was_on:
+            self._server_was_on = server_on
+            self.server_active_changed.emit(server_on)
 
     def _paint_service(self, which, launcher, on, led, state, btn, off_text, on_text) -> None:
         died = launcher.proc is not None and launcher.proc.poll() is not None
@@ -371,7 +394,7 @@ class FleetControlPanel(QGroupBox):
         on = self._engineer
         for w in (self._f_id, self._f_name, self._f_rdom, self._f_fdom, self._f_ns, self._f_pub, self._f_shz,
                   self._f_warn, self._f_off, self._f_auto_agent, self._f_auto_server, self._agent_btn,
-                  self._server_btn, self._pkg_btn):
+                  self._server_btn, self._pkg_btn, self._f_peers, self._net_btn):
             w.setEnabled(on)
 
     # -- i18n --------------------------------------------------------------------------------
@@ -382,8 +405,12 @@ class FleetControlPanel(QGroupBox):
             self._on_pkgs(self._pkgs)
         self._robot_title.setText(tr("fc_robot_box")); self._server_title.setText(tr("fc_server_box"))
         for k, key in (("id", "fc_robot_id"), ("name", "fc_robot_name"), ("rdom", "fc_robot_domain"),
-                       ("fdom", "fc_fleet_domain"), ("ns", "fc_namespace"), ("pub", "fc_publish_hz")):
+                       ("fdom", "fc_fleet_domain"), ("peers", "fc_peers"), ("ns", "fc_namespace"),
+                       ("pub", "fc_publish_hz")):
             self._lbl[k].setText(tr(key))
+        self._f_peers.setPlaceholderText(tr("fc_peers_ph"))
+        self._f_peers.setToolTip(tr("fc_peers_tip")); self._lbl["peers"].setToolTip(tr("fc_peers_tip"))
+        self._net_btn.setText(tr("fc_net_btn")); self._net_btn.setToolTip(tr("fc_net_tip"))
         for k, key in (("shz", "fc_snapshot_hz"), ("warn", "fc_warn_to"), ("off", "fc_off_to")):
             self._slbl[k].setText(tr(key))
         self._f_auto_agent.setText(tr("fc_auto_connect")); self._f_auto_server.setText(tr("fc_auto_server"))

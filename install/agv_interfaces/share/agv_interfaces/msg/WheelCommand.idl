@@ -1,0 +1,24 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/WheelCommand.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module agv_interfaces {
+  module msg {
+    @verbatim (language="comment", text=
+      "Wheel speed request from agv_control/velocity_controller to the motor adapter (agv_comm_can ...)." "\n"
+      "The adapter knows nothing about cmd_vel or kinematics.")
+    struct WheelCommand {
+      std_msgs::msg::Header header;
+
+      double left_rad_s;
+
+      double right_rad_s;
+
+      @verbatim (language="comment", text=
+        "false = release / brake as the driver defines it")
+      boolean enable;
+    };
+  };
+};

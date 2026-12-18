@@ -10,16 +10,9 @@ from agv_hmi.ui.nav_button import IconButton
 
 LOGO_PATH = "/home/hiep0247/Downloads/TBD_logo.png"
 
-# state -> colour of a status chip
-CHIP_COLORS = {"ok": "#3FB950", "warn": "#E3B341", "bad": "#F85149", "off": "#8B949E", "info": "#58A6FF",
-               "override": "#F0883E"}
+CHIP_COLORS = {"ok": "#3FB950", "warn": "#E3B341", "bad": "#F85149", "off": "#8B949E", "info": "#58A6FF", "override": "#F0883E"}
 SAFETY_CHIP = {"ok": "ok", "slow": "warn", "stop": "bad", "no_scan": "bad", "override": "override"}
-
-CONN_COLORS = {
-    "offline": "#F85149",
-    "idle": "#E3B341",
-    "online": "#3FB950",
-}
+CONN_COLORS = {"offline": "#F85149", "idle": "#E3B341", "online": "#3FB950"}
 
 
 class TitleBar(QWidget):
@@ -29,9 +22,9 @@ class TitleBar(QWidget):
     language_changed = pyqtSignal(str)
     estop_clicked = pyqtSignal()
     alarms_clicked = pyqtSignal()
-    menu_clicked = pyqtSignal()       # 4.7.0: collapse / expand the sidebar
-    focus_clicked = pyqtSignal()      # 4.7.0: focus mode (hide sidebar + side panels)
-    safety_chip_clicked = pyqtSignal()    # 4.10.0: status chips (click = open the related page)
+    menu_clicked = pyqtSignal()
+    focus_clicked = pyqtSignal()
+    safety_chip_clicked = pyqtSignal()
     nav_chip_clicked = pyqtSignal()
     mission_chip_clicked = pyqtSignal()
     fleet_chip_clicked = pyqtSignal()
@@ -56,36 +49,21 @@ class TitleBar(QWidget):
         lay.addWidget(self._menu_btn)
 
         self._logo = QLabel()
-        self._logo.setFixedSize(34, 34)
+        self._logo.setFixedSize(38, 34)
         self._logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._logo.setStyleSheet(
-            "background:#0D1117;"
-            "border:1px solid #30363D;"
-            "border-radius:7px;"
-        )
+        self._logo.setStyleSheet("background:#0D1117;border:1px solid #30363D;border-radius:7px;")
         self._set_logo()
         lay.addWidget(self._logo)
 
-        self._name_lbl = QLabel(tr("app_name"))
-        self._name_lbl.setStyleSheet(
-            "font-size:13px;"
-            "font-weight:700;"
-            "color:#E6EDF3;"
-            "background:transparent;"
-        )
+        self._name_lbl = QLabel("Thái Bình Dương AMRA")
+        self._name_lbl.setStyleSheet("font-size:13px;font-weight:700;color:#E6EDF3;background:transparent;")
         lay.addWidget(self._name_lbl)
 
         self._page_lbl = QLabel("")
-        self._page_lbl.setStyleSheet(
-            "font-size:13px;"
-            "color:#8B949E;"
-            "background:transparent;"
-        )
+        self._page_lbl.setStyleSheet("font-size:13px;color:#8B949E;background:transparent;")
         lay.addWidget(self._page_lbl)
-
         lay.addStretch()
 
-        # 4.10.0: status chips - Safety / Nav2 / Mission. Click one to open the related page.
         self._safety_chip = self._make_chip(self.safety_chip_clicked)
         self._nav_chip = self._make_chip(self.nav_chip_clicked)
         self._mission_chip = self._make_chip(self.mission_chip_clicked)
@@ -100,6 +78,7 @@ class TitleBar(QWidget):
         self.set_nav_chip(None)
         self.set_mission_chip("idle", "")
         self.set_fleet_chip("info", tr("chip_fleet_off"))
+
         sep0 = QLabel("|")
         sep0.setStyleSheet("color:#30363D;background:transparent;")
         lay.addWidget(sep0)
@@ -141,7 +120,8 @@ class TitleBar(QWidget):
         self._alarm_btn.clicked.connect(self.alarms_clicked)
         self._alarm_btn.setStyleSheet(
             "QPushButton{background:#21262D;color:#8B949E;border:none;border-radius:6px;padding:0 10px;}"
-            "QPushButton:hover{background:#30363D;}")
+            "QPushButton:hover{background:#30363D;}"
+        )
         lay.addWidget(self._alarm_btn)
 
         self._estop_btn = QPushButton(tr("estop_btn"))
@@ -150,20 +130,18 @@ class TitleBar(QWidget):
         self._estop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._estop_btn.setStyleSheet(
             "QPushButton{background:#DA3633;color:white;font-weight:800;border:none;"
-            "border-radius:6px;padding:0 14px;}QPushButton:hover{background:#F85149;}")
+            "border-radius:6px;padding:0 14px;}QPushButton:hover{background:#F85149;}"
+        )
         self._estop_btn.clicked.connect(self.estop_clicked)
         lay.addWidget(self._estop_btn)
 
         self._lang_selector = LanguageSelector(compact=True)
         self._lang_selector.language_changed.connect(self.language_changed)
         lay.addWidget(self._lang_selector)
-
         lay.addSpacing(8)
 
         self._win_btns = {}
-        for kind, slot in (("min", self.minimize_clicked),
-                           ("max", self.maximize_clicked),
-                           ("close", self.close_clicked)):
+        for kind, slot in (("min", self.minimize_clicked), ("max", self.maximize_clicked), ("close", self.close_clicked)):
             b = IconButton(kind, 32)
             b.clicked.connect(slot)
             self._win_btns[kind] = b
@@ -178,12 +156,13 @@ class TitleBar(QWidget):
 
     @staticmethod
     def _chip_style(color: str) -> str:
-        return (f"QPushButton{{background:{color}22;color:{color};border:1px solid {color}66;"
-                f"border-radius:13px;padding:0 10px;font-size:11px;font-weight:700;}}"
-                f"QPushButton:hover{{background:{color}44;}}")
+        return (
+            f"QPushButton{{background:{color}22;color:{color};border:1px solid {color}66;"
+            f"border-radius:13px;padding:0 10px;font-size:11px;font-weight:700;}}"
+            f"QPushButton:hover{{background:{color}44;}}"
+        )
 
     def set_safety_chip(self, state):
-        """state: ok / slow / stop / no_scan / override, or None when the safety node is silent."""
         self._safety_state = state
         kind = SAFETY_CHIP.get(state, "off")
         text = tr(f"sf_state_{state}") if state in SAFETY_CHIP else "—"
@@ -192,7 +171,6 @@ class TitleBar(QWidget):
         self._safety_chip.setStyleSheet(self._chip_style(CHIP_COLORS[kind]))
 
     def set_nav_chip(self, ready):
-        """ready: True (Nav2 action server up), False (down) or None (unknown yet)."""
         self._nav_state = ready
         kind, text = ("ok", tr("chip_nav_on")) if ready else (("off", tr("chip_nav_off")) if ready is False else ("off", "—"))
         self._nav_chip.setText(f"🧭 {text}")
@@ -200,7 +178,6 @@ class TitleBar(QWidget):
         self._nav_chip.setStyleSheet(self._chip_style(CHIP_COLORS[kind]))
 
     def set_mission_chip(self, kind: str, text: str):
-        """kind: idle / run / wait / pause / stuck."""
         self._mission_state = (kind, text)
         color = {"idle": "off", "run": "ok", "wait": "warn", "pause": "warn", "stuck": "bad"}.get(kind, "off")
         icon = {"idle": "⏹", "run": "▶", "wait": "⏳", "pause": "⏸", "stuck": "⚠"}.get(kind, "⏹")
@@ -209,9 +186,8 @@ class TitleBar(QWidget):
         self._mission_chip.setStyleSheet(self._chip_style(CHIP_COLORS[color]))
 
     def set_fleet_chip(self, level: str, text: str):
-        """level: ok / warn / bad / info (the Fleet control panel's state)."""
         if (level, text) == self._fleet_state and self._fleet_chip.text():
-            return                                    # called every second: only restyle on a real change
+            return
         self._fleet_state = (level, text)
         color = {"ok": "ok", "warn": "warn", "bad": "bad"}.get(level, "off")
         self._fleet_chip.setText(f"🛰 {text}")
@@ -222,24 +198,11 @@ class TitleBar(QWidget):
         if os.path.exists(LOGO_PATH):
             pix = QPixmap(LOGO_PATH)
             if not pix.isNull():
-                self._logo.setPixmap(
-                    pix.scaled(
-                        30,
-                        30,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                )
+                self._logo.setPixmap(pix.scaled(32, 30, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
                 return
-
-        self._logo.setText("B")
+        self._logo.setText("TBD")
         self._logo.setStyleSheet(
-            "background:#185FA5;"
-            "border-radius:7px;"
-            "color:white;"
-            "font-size:18px;"
-            "font-weight:800;"
-            "qproperty-alignment:AlignCenter;"
+            "background:#185FA5;border-radius:7px;color:white;font-size:12px;font-weight:800;qproperty-alignment:AlignCenter;"
         )
 
     def set_maximized(self, on: bool):
@@ -258,32 +221,15 @@ class TitleBar(QWidget):
             self._bat_icon.setText("🔋")
             self._bat_lbl.setStyleSheet("font-size:11px;color:#8B949E;background:transparent;")
             return
-
         self._bat_lbl.setText(f"{pct}%")
-
-        if pct > 60:
-            color = "#3FB950"
-            icon = "🔋"
-        elif pct > 20:
-            color = "#E3B341"
-            icon = "🪫"
-        else:
-            color = "#F85149"
-            icon = "🪫"
-
-        self._bat_icon.setText(icon)
+        color = "#3FB950" if pct > 60 else ("#E3B341" if pct > 20 else "#F85149")
+        self._bat_icon.setText("🔋" if pct > 60 else "🪫")
         self._bat_lbl.setStyleSheet(f"font-size:11px;color:{color};background:transparent;")
 
     def set_connection(self, state: str):
         self._connection_state = state
-
         color = CONN_COLORS.get(state, "#F85149")
-        labels = {
-            "offline": tr("status_offline"),
-            "idle": tr("status_idle"),
-            "online": tr("status_online"),
-        }
-
+        labels = {"offline": tr("status_offline"), "idle": tr("status_idle"), "online": tr("status_online")}
         self._conn_dot.setStyleSheet(f"color:{color};font-size:10px;background:transparent;")
         self._conn_lbl.setText(labels.get(state, state))
         self._conn_lbl.setStyleSheet(f"font-size:11px;color:{color};background:transparent;")
@@ -296,33 +242,29 @@ class TitleBar(QWidget):
         self._alarm_btn.setStyleSheet(
             "QPushButton{background:#21262D;border:none;border-radius:6px;padding:0 10px;"
             f"color:{color};font-weight:{'800' if count else '400'};}}"
-            "QPushButton:hover{background:#30363D;}")
+            "QPushButton:hover{background:#30363D;}"
+        )
 
     def retranslate(self):
         self._menu_btn.setToolTip(tr("tb_menu_tip"))
         self._focus_btn.setToolTip(tr("tb_focus_tip"))
         self._estop_btn.setText(tr("estop_btn"))
         self._estop_btn.setToolTip(tr("estop_tip"))
-        self._name_lbl.setText(tr("app_name"))
+        self._name_lbl.setText("Thái Bình Dương AMRA")
         self.set_safety_chip(self._safety_state)
         self.set_nav_chip(self._nav_state)
         self.set_mission_chip(*self._mission_state)
-        self._fleet_chip.setToolTip(tr("chip_fleet_tip"))     # its text is re-sent by the Fleet panel every second
+        self._fleet_chip.setToolTip(tr("chip_fleet_tip"))
         self.set_connection(self._connection_state)
         self._lang_selector.retranslate()
 
     def mousePressEvent(self, e: QMouseEvent):
         if e.button() == Qt.MouseButton.LeftButton:
-            self._drag_pos = (
-                e.globalPosition().toPoint() - self._main_win.frameGeometry().topLeft()
-                if self._main_win
-                else e.globalPosition().toPoint()
-            )
+            self._drag_pos = e.globalPosition().toPoint() - self._main_win.frameGeometry().topLeft() if self._main_win else e.globalPosition().toPoint()
 
     def mouseMoveEvent(self, e: QMouseEvent):
-        if self._drag_pos and e.buttons() == Qt.MouseButton.LeftButton:
-            if self._main_win:
-                self._main_win.move(e.globalPosition().toPoint() - self._drag_pos)
+        if self._drag_pos and e.buttons() == Qt.MouseButton.LeftButton and self._main_win:
+            self._main_win.move(e.globalPosition().toPoint() - self._drag_pos)
 
     def mouseReleaseEvent(self, e: QMouseEvent):
         self._drag_pos = None

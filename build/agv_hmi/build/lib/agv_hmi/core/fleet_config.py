@@ -19,6 +19,10 @@ CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".agv_hmi", "fleet_config.js
 LOG_DIR = os.path.join(os.path.expanduser("~"), ".agv_hmi", "logs")
 ROBOT_ID_RE = re.compile(r"^[A-Z][A-Z0-9_-]{2,31}$")
 MAX_DOMAIN = 232
+# On Linux, DDS ports of domains 102..214 can collide with the OS ephemeral port range (ROS 2 docs).
+UNSAFE_DOMAINS = range(102, 215)
+_IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 DEFAULT_FLEET_DOMAIN = 20
 DEFAULT_ROBOT_DOMAIN = 21
 REQUIRED_PACKAGES = ("agv_fleet", "agv_fleet_domains", "domain_bridge")
@@ -39,6 +43,7 @@ class FleetConfig:
     offline_timeout_sec: float = 3.0
     auto_connect: bool = False          # connect this robot when the HMI starts
     auto_server: bool = False           # start Fleet Server when the HMI starts
+    fleet_peers: str = ""               # IP/host list for unicast discovery (set it when multicast is blocked)
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "FleetConfig":
@@ -58,10 +63,30 @@ class FleetConfig:
         cfg = cls(**out)
         cfg.robot_id = cfg.robot_id.strip().upper()
         cfg.source_namespace = cfg.source_namespace.strip().strip("/")
+        cfg.fleet_peers = cfg.fleet_peers.strip()
         return cfg
 
     def display_name(self) -> str:
         return self.robot_name.strip() or self.robot_id
+
+
+def normalize_peers(text: str) -> str:
+    """'192.168.1.10, server.local' -> '192.168.1.10;server.local'. Raises ValueError on a bad entry.
+
+    Same rules as agv_fleet_domains.bridge_config.normalize_peers (a test keeps them identical).
+    """
+    peers: list[str] = []
+    for item in re.split(r"[,;\s]+", str(text or "").strip()):
+        if not item:
+            continue
+        if _IPV4_RE.fullmatch(item):
+            if any(int(part) > 255 for part in item.split(".")):
+                raise ValueError(f"invalid IP address: {item}")
+        elif re.fullmatch(r"[\d.]+", item) or not _HOST_RE.fullmatch(item):
+            raise ValueError(f"invalid host name or IP address: {item}")
+        if item not in peers:
+            peers.append(item)
+    return ";".join(peers)
 
 
 def validate(cfg: FleetConfig) -> list[tuple[str, tuple]]:
@@ -74,6 +99,13 @@ def validate(cfg: FleetConfig) -> list[tuple[str, tuple]]:
             errs.append(("fc_err_domain_range", (label, MAX_DOMAIN)))
     if cfg.robot_domain == cfg.fleet_domain:
         errs.append(("fc_err_same_domain", ()))
+    for label, d in (("robot", cfg.robot_domain), ("fleet", cfg.fleet_domain)):
+        if d in UNSAFE_DOMAINS:
+            errs.append(("fc_err_domain_unsafe", (label, d)))
+    try:
+        normalize_peers(cfg.fleet_peers)
+    except ValueError:
+        errs.append(("fc_err_peers", ()))
     if not 0.5 <= cfg.publish_hz <= 20 or not 0.5 <= cfg.snapshot_hz <= 20:
         errs.append(("fc_err_rate", ()))
     if cfg.offline_timeout_sec <= cfg.warning_timeout_sec:
@@ -95,13 +127,20 @@ def agent_cmd(cfg: FleetConfig) -> list[str]:
         cmd.append(f"robot_name:={cfg.robot_name.strip()}")
     if cfg.source_namespace:
         cmd.append(f"source_namespace:={cfg.source_namespace}")
+    cmd += _peers_arg(cfg)
     return cmd
+
+
+def _peers_arg(cfg: FleetConfig) -> list[str]:
+    peers = normalize_peers(cfg.fleet_peers).replace(";", ",")      # commas read better in `ps` output
+    return [f"static_peers:={peers}"] if peers else []
 
 
 def server_cmd(cfg: FleetConfig) -> list[str]:
     return ["ros2", "launch", "agv_fleet_domains", SERVER_LAUNCH,
             f"fleet_domain:={cfg.fleet_domain}", f"snapshot_hz:={_num(cfg.snapshot_hz)}",
-            f"warning_timeout_sec:={_num(cfg.warning_timeout_sec)}", f"offline_timeout_sec:={_num(cfg.offline_timeout_sec)}"]
+            f"warning_timeout_sec:={_num(cfg.warning_timeout_sec)}",
+            f"offline_timeout_sec:={_num(cfg.offline_timeout_sec)}", *_peers_arg(cfg)]
 
 
 # -- storage ---------------------------------------------------------------------------

@@ -1,0 +1,17 @@
+agv_comm_mqtt:
+  ros__parameters:
+    robot_id: TBD_AMR_01_RSA
+    broker_host: 192.168.1.20
+    broker_port: 8883
+    use_tls: true
+    ca_cert: ~/.agv/gateway/certs/ca.crt
+    client_cert: ""
+    client_key: ""
+    username: ""
+    password: ""
+    state_rate_hz: 3.0
+    map_id: factory_main
+    teleop_topic: /cmd_vel_teleop
+    teleop_timeout_s: 0.30
+    max_teleop_linear_mps: 0.50
+    max_teleop_angular_rps: 0.60

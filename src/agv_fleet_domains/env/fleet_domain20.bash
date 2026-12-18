@@ -9,6 +9,8 @@ fi
 export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 unset ROS_LOCALHOST_ONLY
+# Multicast blocked on your network?  export FLEET_SERVER_IP=<server ip> before sourcing this file.
+if [ -n "$FLEET_SERVER_IP" ]; then export ROS_STATIC_PEERS="$FLEET_SERVER_IP"; fi
 
 export ROS_DOMAIN_ID=20
 unset AGV_ROBOT_ID

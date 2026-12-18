@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>agv_bms_can</name>
+  <version>0.1.0</version>
+  <description>SocketCAN BMS adapter for BUSAN_AMR (publishes /battery_state, /agv/comm/link, /agv/heartbeat/agv_bms_can)</description>
+  <maintainer email="dev@busan-amr.local">BUSAN AMR</maintainer>
+  <license>MIT</license>
+  <depend>rclpy</depend>
+  <depend>sensor_msgs</depend>
+  <depend>agv_interfaces</depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

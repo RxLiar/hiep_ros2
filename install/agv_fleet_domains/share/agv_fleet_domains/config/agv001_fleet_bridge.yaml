@@ -6,6 +6,7 @@ from_domain: 21
 to_domain: 20
 
 topics:
+  # ---- robot -> Fleet Server -------------------------------------------------------------
   /fleet/robot_state:
     type: std_msgs/msg/String
     qos:
@@ -22,10 +23,21 @@ topics:
       history: keep_last
       depth: 20
 
+  # Robot asks the server for a shared map it does not have yet.
+  /fleet/map_request:
+    type: std_msgs/msg/String
+    qos:
+      reliability: reliable
+      durability: volatile
+      history: keep_last
+      depth: 20
+
+  # ---- Fleet Server -> robot (direction written explicitly: from 20 to 21) -------------
   # Fleet Server -> local AGV HMI Fleet Monitor
   /fleet/snapshot:
     type: std_msgs/msg/String
-    reversed: true
+    from_domain: 20
+    to_domain: 21
     qos:
       reliability: reliable
       durability: transient_local
@@ -35,7 +47,8 @@ topics:
   # Optional central Fleet command -> local Fleet Agent
   /fleet/map_context:
     type: std_msgs/msg/String
-    reversed: true
+    from_domain: 20
+    to_domain: 21
     qos:
       reliability: reliable
       durability: transient_local
@@ -45,9 +58,32 @@ topics:
   # Reserved for future pause/resume/cancel commands.
   /fleet/command:
     type: std_msgs/msg/String
-    reversed: true
+    from_domain: 20
+    to_domain: 21
     qos:
       reliability: reliable
       durability: volatile
       history: keep_last
       depth: 10
+
+  # Shared maps: catalog of maps every robot must have (the latest sample is kept for late joiners) ...
+  /fleet/map_catalog:
+    type: std_msgs/msg/String
+    from_domain: 20
+    to_domain: 21
+    qos:
+      reliability: reliable
+      durability: transient_local
+      history: keep_last
+      depth: 1
+
+  # ... and the map files themselves, split in chunks.
+  /fleet/map_chunk:
+    type: std_msgs/msg/String
+    from_domain: 20
+    to_domain: 21
+    qos:
+      reliability: reliable
+      durability: volatile
+      history: keep_last
+      depth: 100

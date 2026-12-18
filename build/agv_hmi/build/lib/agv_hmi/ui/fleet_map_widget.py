@@ -1,22 +1,101 @@
-"""Map widget for drawing multiple AGVs on one shared map."""
+"""Map widget for drawing multiple AGVs + TBD AMRA factory lane graph (waypoints, intersections,
+delivery/conveyor stations, chargers, passing bays, doors & fixed routes A->B)."""
 from __future__ import annotations
 
+import heapq
+import json
 import math
 from pathlib import Path
 
 import numpy as np
 import yaml
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import QWidget
+
+DEFAULT_FACTORY_GRAPH = {
+    "map_id": "factory_main",
+    "nodes": [
+        {"node_id": "ST_HOME_01", "x": 2.0,  "y": 2.0, "node_type": "STATION",      "label": "Home 1"},
+        {"node_id": "ST_CHG_01",  "x": 2.0,  "y": 5.5, "node_type": "CHARGER",      "label": "Trạm sạc 1"},
+        {"node_id": "ST_CHG_02",  "x": 2.0,  "y": 8.5, "node_type": "CHARGER",      "label": "Trạm sạc 2"},
+        {"node_id": "WP_01",      "x": 6.0,  "y": 2.0, "node_type": "WAYPOINT",     "label": "Ngã 3 Tây"},
+        {"node_id": "WP_02",      "x": 6.0,  "y": 6.0, "node_type": "INTERSECTION", "label": "Ngã 4 TT"},
+        {"node_id": "WP_03",      "x": 12.0, "y": 2.0, "node_type": "PASSING_BAY",  "label": "Điểm tránh A"},
+        {"node_id": "WP_04",      "x": 12.0, "y": 6.0, "node_type": "DOOR",         "label": "Cửa A1"},
+        {"node_id": "WP_05",      "x": 18.0, "y": 2.0, "node_type": "WAYPOINT",     "label": "Hành lang Đông"},
+        {"node_id": "ST_CONV_01", "x": 18.0, "y": 6.0, "node_type": "CONVEYOR",     "label": "Băng tải 1"},
+        {"node_id": "ST_CONV_02", "x": 24.0, "y": 6.0, "node_type": "CONVEYOR",     "label": "Băng tải 2"},
+        {"node_id": "ST_DROP_01", "x": 24.0, "y": 2.0, "node_type": "STATION",      "label": "Kho Thành phẩm"},
+    ],
+    "edges": [
+        {"edge_id": "E01", "src": "ST_HOME_01", "dst": "WP_01",      "bidirectional": True, "max_speed_mps": 0.6},
+        {"edge_id": "E02", "src": "ST_CHG_01",  "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.5},
+        {"edge_id": "E03", "src": "ST_CHG_02",  "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.5},
+        {"edge_id": "E04", "src": "WP_01",      "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.8},
+        {"edge_id": "E05", "src": "WP_01",      "dst": "WP_03",      "bidirectional": True, "max_speed_mps": 1.0},
+        {"edge_id": "E06", "src": "WP_02",      "dst": "WP_04",      "bidirectional": True, "max_speed_mps": 0.7},
+        {"edge_id": "E07", "src": "WP_03",      "dst": "WP_04",      "bidirectional": True, "max_speed_mps": 0.7},
+        {"edge_id": "E08", "src": "WP_03",      "dst": "WP_05",      "bidirectional": True, "max_speed_mps": 1.0},
+        {"edge_id": "E09", "src": "WP_04",      "dst": "ST_CONV_01", "bidirectional": True, "max_speed_mps": 0.6},
+        {"edge_id": "E10", "src": "WP_05",      "dst": "ST_CONV_01", "bidirectional": True, "max_speed_mps": 0.8},
+        {"edge_id": "E11", "src": "ST_CONV_01", "dst": "ST_CONV_02", "bidirectional": True, "max_speed_mps": 0.7},
+        {"edge_id": "E12", "src": "WP_05",      "dst": "ST_DROP_01", "bidirectional": True, "max_speed_mps": 0.9},
+        {"edge_id": "E13", "src": "ST_DROP_01", "dst": "ST_CONV_02", "bidirectional": True, "max_speed_mps": 0.7},
+    ],
+    "fixed_routes": [
+        {"id": "R1", "name": "Cấp liệu 1 (Home → BT1 → Kho TP)", "from": "ST_HOME_01", "via": ["ST_CONV_01"], "to": "ST_DROP_01"},
+        {"id": "R2", "name": "Trung chuyển (BT1 → BT2)",         "from": "ST_CONV_01", "via": [],             "to": "ST_CONV_02"},
+        {"id": "R3", "name": "Về sạc (Kho TP → Sạc 1)",          "from": "ST_DROP_01", "via": [],             "to": "ST_CHG_01"},
+    ],
+}
+
+NODE_COLORS = {
+    "waypoint": QColor("#388BFD"),
+    "intersection": QColor("#58A6FF"),
+    "station": QColor("#2EA043"),
+    "conveyor": QColor("#3FB950"),
+    "charger": QColor("#D29922"),
+    "passing_bay": QColor("#A371F7"),
+    "door": QColor("#A371F7"),
+    "elevator": QColor("#A371F7"),
+}
+
+
+def _norm_node(n: dict) -> dict:
+    nid = str(n.get("node_id") or n.get("id") or "")
+    kind = str(n.get("node_type") or n.get("kind") or "waypoint").lower()
+    return {
+        "id": nid,
+        "x": float(n.get("x", 0.0)),
+        "y": float(n.get("y", 0.0)),
+        "kind": kind,
+        "label": str(n.get("label") or nid),
+        "zone": str(n.get("zone") or ""),
+        "exclusive_group": str(n.get("exclusive_group") or ""),
+    }
+
+
+def _norm_edge(e) -> dict:
+    if isinstance(e, (list, tuple)) and len(e) >= 2:
+        return {"u": str(e[0]), "v": str(e[1]), "bidirectional": True, "speed_limit": 0.8, "forbidden": False}
+    return {
+        "edge_id": str(e.get("edge_id") or ""),
+        "u": str(e.get("src") or e.get("u") or ""),
+        "v": str(e.get("dst") or e.get("v") or ""),
+        "bidirectional": bool(e.get("bidirectional", True)),
+        "speed_limit": float(e.get("max_speed_mps", e.get("speed_limit", 0.8))),
+        "forbidden": bool(e.get("forbidden", False)),
+    }
 
 
 class FleetMapWidget(QWidget):
     robot_selected = pyqtSignal(str)
+    node_selected = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(420, 320)
+        self.setMinimumSize(460, 340)
         self.setMouseTracking(True)
         self._map_id = ""
         self._robots: list[dict] = []
@@ -28,9 +107,6 @@ class FleetMapWidget(QWidget):
         self._map_w = 0
         self._map_h = 0
 
-        # Metadata live của OccupancyGrid /map. Fleet vẫn có thể dùng PGM
-        # để vẽ, nhưng phép đổi world -> pixel ưu tiên metadata runtime khi
-        # kích thước và resolution khớp map đang hiển thị.
         self._runtime_origin_x: float | None = None
         self._runtime_origin_y: float | None = None
         self._runtime_resolution: float | None = None
@@ -39,18 +115,119 @@ class FleetMapWidget(QWidget):
         self._runtime_frame_id = ""
         self._last_coordinate_source = "yaml"
 
+        # Đồ thị làn ảo nhà máy (đồng bộ 1:1 với ACS factory_map.json)
+        self._graph_nodes: list[dict] = []
+        self._graph_edges: list[dict] = []
+        self._fixed_routes: list[dict] = []
+        self._highlight_route: list[str] = []
+        self._node_locks: dict[str, str] = {}
+        self._show_graph_overlay = True
+        self._graph_source = ""
+
         self._robot_screen_positions: dict[str, QPointF] = {}
+        self._node_screen_positions: dict[str, QPointF] = {}
         self._outside_warned: set[tuple[str, str]] = set()
 
+        self.load_factory_graph()
+
+    # ------------------------------------------------------------------
+    # Factory lane graph (waypoints, intersections, stations, chargers)
+    # ------------------------------------------------------------------
+    def load_factory_graph(self, json_path: str | None = None) -> bool:
+        candidates = []
+        if json_path:
+            candidates.append(Path(json_path).expanduser())
+        candidates.extend([
+            Path.home() / ".agv_hmi" / "factory_map.json",
+            Path.home() / "tbd_amra_platform" / "acs_server" / "acs_traffic_control" / "factory_map.json",
+        ])
+        for cand in candidates:
+            if cand.is_file():
+                try:
+                    data = json.loads(cand.read_text(encoding="utf-8"))
+                    self.set_factory_graph(data, source=str(cand))
+                    return True
+                except Exception as exc:
+                    print(f"[FleetMapWidget] Cannot load factory graph {cand}: {exc}")
+        self.set_factory_graph(DEFAULT_FACTORY_GRAPH, source="default_tbd_amra")
+        return False
+
+    def set_factory_graph(self, data: dict, source: str = "custom") -> None:
+        self._graph_nodes = [_norm_node(n) for n in (data.get("nodes") or []) if isinstance(n, dict)]
+        self._graph_edges = [_norm_edge(e) for e in (data.get("edges") or [])]
+        self._fixed_routes = list(data.get("fixed_routes") or DEFAULT_FACTORY_GRAPH["fixed_routes"])
+        self._graph_source = source
+        self.update()
+
+    def set_show_graph_overlay(self, visible: bool) -> None:
+        self._show_graph_overlay = bool(visible)
+        self.update()
+
+    def set_highlight_route(self, node_ids: list[str]) -> None:
+        self._highlight_route = list(node_ids or [])
+        self.update()
+
+    def set_node_locks(self, locks: dict[str, str]) -> None:
+        self._node_locks = dict(locks or {})
+        self.update()
+
+    def get_graph_nodes(self) -> list[dict]:
+        return list(self._graph_nodes)
+
+    def get_fixed_routes(self) -> list[dict]:
+        return list(self._fixed_routes)
+
+    def shortest_path(self, start_id: str, goal_id: str) -> list[str]:
+        n_map = {n["id"]: n for n in self._graph_nodes}
+        if start_id not in n_map or goal_id not in n_map:
+            return []
+        if start_id == goal_id:
+            return [start_id]
+        adj: dict[str, list[tuple[str, float]]] = {nid: [] for nid in n_map}
+        for e in self._graph_edges:
+            if e["forbidden"] or e["u"] not in n_map or e["v"] not in n_map:
+                continue
+            a, b = n_map[e["u"]], n_map[e["v"]]
+            w = math.hypot(b["x"] - a["x"], b["y"] - a["y"]) / max(0.1, e["speed_limit"])
+            adj[e["u"]].append((e["v"], w))
+            if e["bidirectional"]:
+                adj[e["v"]].append((e["u"], w))
+        pq: list[tuple[float, str]] = [(0.0, start_id)]
+        best = {start_id: 0.0}
+        prev: dict[str, str | None] = {start_id: None}
+        while pq:
+            d, u = heapq.heappop(pq)
+            if u == goal_id:
+                out, cur = [], goal_id
+                while cur is not None:
+                    out.append(cur)
+                    cur = prev[cur]
+                return list(reversed(out))
+            if d > best.get(u, float("inf")):
+                continue
+            for v, w in adj.get(u, []):
+                nd = d + w
+                if nd < best.get(v, float("inf")):
+                    best[v] = nd
+                    prev[v] = u
+                    heapq.heappush(pq, (nd, v))
+        return []
+
+    def path_distance_m(self, node_ids: list[str]) -> float:
+        n_map = {n["id"]: n for n in self._graph_nodes}
+        total = 0.0
+        for i in range(len(node_ids) - 1):
+            a, b = n_map.get(node_ids[i]), n_map.get(node_ids[i + 1])
+            if a and b:
+                total += math.hypot(b["x"] - a["x"], b["y"] - a["y"])
+        return total
+
+    # ------------------------------------------------------------------
+    # Existing FleetMapWidget public API (preserved 100%)
+    # ------------------------------------------------------------------
     def set_map_id(self, map_id: str) -> None:
         map_id = str(map_id or "").strip()
-        # Reload when the same map was selected but no pixmap is currently
-        # available (for example, the files were copied after opening the HMI).
-        if (
-            map_id == self._map_id
-            and self._pixmap is not None
-            and not self._pixmap.isNull()
-        ):
+        if map_id == self._map_id and self._pixmap is not None and not self._pixmap.isNull():
             return
         self._map_id = map_id
         self._load_registered_map(map_id)
@@ -69,11 +246,6 @@ class FleetMapWidget(QWidget):
         self.update()
 
     def set_runtime_map_info(self, msg) -> None:
-        """Receive live metadata from nav_msgs/OccupancyGrid topic /map.
-
-        The image can still come from active.yaml/maps.pgm. Only coordinate
-        metadata is synchronized, and only when geometry matches the image.
-        """
         try:
             info = msg.info
             width = int(info.width)
@@ -81,32 +253,15 @@ class FleetMapWidget(QWidget):
             resolution = float(info.resolution)
             origin_x = float(info.origin.position.x)
             origin_y = float(info.origin.position.y)
-
             if width <= 0 or height <= 0 or resolution <= 0.0:
-                print(
-                    "[FleetMapWidget] Ignore invalid runtime /map info: "
-                    f"{width}x{height}, resolution={resolution}"
-                )
                 return
-
             self._runtime_origin_x = origin_x
             self._runtime_origin_y = origin_y
             self._runtime_resolution = resolution
             self._runtime_map_w = width
             self._runtime_map_h = height
-            self._runtime_frame_id = str(
-                getattr(getattr(msg, "header", None), "frame_id", "") or ""
-            )
+            self._runtime_frame_id = str(getattr(getattr(msg, "header", None), "frame_id", "") or "")
             self._outside_warned.clear()
-
-            source = "runtime" if self._runtime_matches_loaded_map() else "yaml"
-            print(
-                "[FleetMapWidget] Runtime /map info: "
-                f"frame={self._runtime_frame_id or 'map'}, "
-                f"origin=({origin_x:.6f}, {origin_y:.6f}), "
-                f"size={width}x{height}, resolution={resolution:.9f}, "
-                f"coordinate_source={source}"
-            )
             self.update()
         except Exception as exc:
             print(f"[FleetMapWidget] Cannot read runtime /map info: {exc}")
@@ -122,39 +277,25 @@ class FleetMapWidget(QWidget):
             or self._map_h <= 0
         ):
             return False
-
         return (
             self._runtime_map_w == self._map_w
             and self._runtime_map_h == self._map_h
-            and math.isclose(
-                float(self._runtime_resolution),
-                float(self._resolution),
-                rel_tol=1e-6,
-                abs_tol=1e-9,
-            )
+            and math.isclose(float(self._runtime_resolution), float(self._resolution), rel_tol=1e-6, abs_tol=1e-9)
         )
 
     def _coordinate_map_info(self) -> tuple[float, float, float, int, int, str]:
-        """Return metadata used for world -> map conversion."""
         if self._runtime_matches_loaded_map():
             self._last_coordinate_source = "runtime /map"
             return (
-                float(self._runtime_origin_x),
-                float(self._runtime_origin_y),
-                float(self._runtime_resolution),
-                int(self._runtime_map_w),
-                int(self._runtime_map_h),
-                self._last_coordinate_source,
+                float(self._runtime_origin_x), float(self._runtime_origin_y),
+                float(self._runtime_resolution), int(self._runtime_map_w),
+                int(self._runtime_map_h), self._last_coordinate_source,
             )
-
         self._last_coordinate_source = "active.yaml"
         return (
-            float(self._origin_x),
-            float(self._origin_y),
-            float(self._resolution),
-            int(self._map_w),
-            int(self._map_h),
-            self._last_coordinate_source,
+            float(self._origin_x), float(self._origin_y),
+            float(self._resolution), int(self._map_w),
+            int(self._map_h), self._last_coordinate_source,
         )
 
     def load_map_file(self, yaml_path: str) -> bool:
@@ -167,7 +308,6 @@ class FleetMapWidget(QWidget):
             raw = QImage(str(image_path)).convertToFormat(QImage.Format.Format_Grayscale8)
             if raw.isNull():
                 return False
-
             self._resolution = float(meta.get("resolution", 0.05))
             origin = meta.get("origin", [0.0, 0.0, 0.0])
             self._origin_x = float(origin[0])
@@ -177,31 +317,13 @@ class FleetMapWidget(QWidget):
 
             ptr = raw.constBits()
             ptr.setsize(raw.sizeInBytes())
-            arr = np.frombuffer(ptr, dtype=np.uint8).reshape(
-                (self._map_h, raw.bytesPerLine())
-            )[:, : self._map_w].copy()
+            arr = np.frombuffer(ptr, dtype=np.uint8).reshape((self._map_h, raw.bytesPerLine()))[:, : self._map_w].copy()
             if int(meta.get("negate", 0)):
                 arr = 255 - arr
-            rgb = np.stack([arr, arr, arr], axis=2)
-            rgb = np.ascontiguousarray(rgb)
-            qimg = QImage(
-                rgb.data,
-                self._map_w,
-                self._map_h,
-                self._map_w * 3,
-                QImage.Format.Format_RGB888,
-            ).copy()
+            rgb = np.ascontiguousarray(np.stack([arr, arr, arr], axis=2))
+            qimg = QImage(rgb.data, self._map_w, self._map_h, self._map_w * 3, QImage.Format.Format_RGB888).copy()
             self._pixmap = QPixmap.fromImage(qimg)
             self._outside_warned.clear()
-            coordinate_source = (
-                "runtime /map" if self._runtime_matches_loaded_map() else "active.yaml"
-            )
-            print(
-                f"[FleetMapWidget] Loaded map: {path} "
-                f"({self._map_w}x{self._map_h}, "
-                f"resolution={self._resolution}, "
-                f"coordinate_source={coordinate_source})"
-            )
             self.update()
             return True
         except Exception as exc:
@@ -216,61 +338,46 @@ class FleetMapWidget(QWidget):
         if not map_id:
             return
         base = Path.home() / ".agv_hmi" / "fleet_maps" / map_id
-        candidates = [
-            base / "active.yaml",
-            base / f"{map_id}.yaml",
-            Path.home() / "maps" / f"{map_id}.yaml",
-        ]
-        for candidate in candidates:
+        for candidate in (base / "active.yaml", base / f"{map_id}.yaml", Path.home() / "maps" / f"{map_id}.yaml"):
             if candidate.exists() and self.load_map_file(str(candidate)):
                 return
 
+    # ------------------------------------------------------------------
+    # Painting
+    # ------------------------------------------------------------------
     def paintEvent(self, event) -> None:
-        # PyQt6 requires targetRect and sourceRect to use the same QRect type.
-        # The old code mixed QRectF with QRect, which raised TypeError and left
-        # the QPainter active, producing repeated QBackingStore warnings.
         painter = QPainter(self)
         if not painter.isActive():
             return
-
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.fillRect(self.rect(), QColor("#0D1117"))
+            painter.fillRect(self.rect(), QColor("#090D13"))
             self._robot_screen_positions.clear()
+            self._node_screen_positions.clear()
 
             if self._pixmap is not None and not self._pixmap.isNull():
                 target_rect = self._map_target_rect()
-                source_rect = QRectF(
-                    0.0,
-                    0.0,
-                    float(self._pixmap.width()),
-                    float(self._pixmap.height()),
-                )
+                source_rect = QRectF(0.0, 0.0, float(self._pixmap.width()), float(self._pixmap.height()))
                 painter.drawPixmap(target_rect, self._pixmap, source_rect)
-                self._draw_robots_on_map(painter, target_rect)
+                to_screen = lambda x, y, rid="": self._world_to_map_screen(x, y, target_rect, rid)  # noqa: E731
             else:
                 self._draw_grid(painter)
-                self._draw_robots_auto_fit(painter)
+                to_screen = self._make_auto_fit_projector()
 
-            painter.setPen(QColor("#8B949E"))
-            painter.setFont(QFont("Sans", 10))
-            caption = self._map_id or "No map selected"
-            if self._pixmap is not None and not self._pixmap.isNull():
-                self._coordinate_map_info()
-                caption += f"  |  coord: {self._last_coordinate_source}"
-            painter.drawText(12, 22, caption)
+            if self._show_graph_overlay and self._graph_nodes:
+                self._draw_factory_graph(painter, to_screen)
+
+            for robot in self._robots:
+                pos = to_screen(float(robot.get("x", 0.0)), float(robot.get("y", 0.0)), str(robot.get("robot_id", "")))
+                self._draw_robot(painter, robot, pos)
+
+            self._draw_header_and_legend(painter)
         except Exception as exc:
-            # Keep the Qt paint loop alive and make the error visible instead of
-            # repeatedly crashing paintEvent.
             print(f"[FleetMapWidget] paint error: {exc}")
             painter.resetTransform()
             painter.fillRect(self.rect(), QColor("#0D1117"))
             painter.setPen(QColor("#F85149"))
-            painter.drawText(
-                self.rect(),
-                Qt.AlignmentFlag.AlignCenter,
-                f"Fleet map paint error\n{exc}",
-            )
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"Fleet map paint error\n{exc}")
         finally:
             painter.end()
 
@@ -278,113 +385,175 @@ class FleetMapWidget(QWidget):
         if self._map_w <= 0 or self._map_h <= 0:
             return QRectF(self.rect())
         margin = 16.0
-        available_w = max(1.0, self.width() - margin * 2)
-        available_h = max(1.0, self.height() - margin * 2)
-        scale = min(available_w / self._map_w, available_h / self._map_h)
-        width = self._map_w * scale
-        height = self._map_h * scale
-        return QRectF(
-            (self.width() - width) / 2.0,
-            (self.height() - height) / 2.0,
-            width,
-            height,
-        )
+        scale = min(max(1.0, self.width() - margin * 2) / self._map_w, max(1.0, self.height() - margin * 2) / self._map_h)
+        w, h = self._map_w * scale, self._map_h * scale
+        return QRectF((self.width() - w) / 2.0, (self.height() - h) / 2.0, w, h)
 
-    def _world_to_map_screen(
-        self,
-        x: float,
-        y: float,
-        rect: QRectF,
-        robot_id: str = "",
-    ) -> QPointF:
-        (
-            origin_x,
-            origin_y,
-            resolution,
-            map_w,
-            map_h,
-            source,
-        ) = self._coordinate_map_info()
-
+    def _world_to_map_screen(self, x: float, y: float, rect: QRectF, robot_id: str = "") -> QPointF:
+        origin_x, origin_y, resolution, map_w, map_h, _source = self._coordinate_map_info()
         if resolution <= 0.0 or map_w <= 0 or map_h <= 0:
             return rect.center()
-
-        # ROS map coordinate: origin is the lower-left world coordinate.
         map_x = (x - origin_x) / resolution
         map_y = (y - origin_y) / resolution
-
-        # PGM/QImage screen Y grows downward, so invert map Y.
         pixel_x = map_x
         pixel_y = map_h - map_y
+        return QPointF(rect.left() + pixel_x / map_w * rect.width(), rect.top() + pixel_y / map_h * rect.height())
 
-        if robot_id and not (0.0 <= map_x < map_w and 0.0 <= map_y < map_h):
-            warning_key = (robot_id, source)
-            if warning_key not in self._outside_warned:
-                self._outside_warned.add(warning_key)
-                print(
-                    f"[FleetMapWidget] Robot {robot_id} outside displayed map "
-                    f"using {source}: world=({x:.3f}, {y:.3f}), "
-                    f"map_cell=({map_x:.1f}, {map_y:.1f}), "
-                    f"map_size={map_w}x{map_h}, "
-                    f"origin=({origin_x:.6f}, {origin_y:.6f}), "
-                    f"resolution={resolution:.9f}"
-                )
+    def _make_auto_fit_projector(self):
+        xs = [n["x"] for n in self._graph_nodes] if self._show_graph_overlay else []
+        ys = [n["y"] for n in self._graph_nodes] if self._show_graph_overlay else []
+        for r in self._robots:
+            xs.append(float(r.get("x", 0.0)))
+            ys.append(float(r.get("y", 0.0)))
+        if not xs:
+            return lambda x, y, _rid="": QPointF(self.width() / 2.0, self.height() / 2.0)
+        min_x, max_x = min(xs) - 2.0, max(xs) + 2.0
+        min_y, max_y = min(ys) - 1.8, max(ys) + 1.8
+        pad_x, pad_top, pad_bot = 44.0, 38.0, 52.0
+        span_x = max(1.0, max_x - min_x)
+        span_y = max(1.0, max_y - min_y)
+        avail_w = max(1.0, self.width() - 2 * pad_x)
+        avail_h = max(1.0, self.height() - pad_top - pad_bot)
 
-        return QPointF(
-            rect.left() + pixel_x / map_w * rect.width(),
-            rect.top() + pixel_y / map_h * rect.height(),
-        )
+        def proj(x: float, y: float, _rid: str = "") -> QPointF:
+            sx = pad_x + (x - min_x) / span_x * avail_w
+            sy = self.height() - pad_bot - (y - min_y) / span_y * avail_h
+            return QPointF(sx, sy)
 
-    def _draw_robots_on_map(self, painter: QPainter, rect: QRectF) -> None:
-        for robot in self._robots:
-            pos = self._world_to_map_screen(
-                float(robot.get("x", 0.0)),
-                float(robot.get("y", 0.0)),
-                rect,
-                str(robot.get("robot_id", "")),
-            )
-            self._draw_robot(painter, robot, pos)
+        return proj
 
     def _draw_grid(self, painter: QPainter) -> None:
         painter.save()
-        painter.setPen(QPen(QColor("#21262D"), 1))
-        step = 40
-        for x in range(0, self.width(), step):
+        painter.setPen(QPen(QColor("#161B22"), 1))
+        for x in range(0, self.width(), 32):
             painter.drawLine(x, 0, x, self.height())
-        for y in range(0, self.height(), step):
+        for y in range(0, self.height(), 32):
             painter.drawLine(0, y, self.width(), y)
         painter.restore()
 
-    def _draw_robots_auto_fit(self, painter: QPainter) -> None:
-        if not self._robots:
+    def _draw_arrow(self, painter: QPainter, p1: QPointF, p2: QPointF, color: QColor, size: float = 8.0) -> None:
+        ang = math.atan2(p2.y() - p1.y(), p2.x() - p1.x())
+        mx = p1.x() + (p2.x() - p1.x()) * 0.55
+        my = p1.y() + (p2.y() - p1.y()) * 0.55
+        tip = QPointF(mx + math.cos(ang) * size, my + math.sin(ang) * size)
+        left = QPointF(mx + math.cos(ang + 2.5) * size * 0.8, my + math.sin(ang + 2.5) * size * 0.8)
+        right = QPointF(mx + math.cos(ang - 2.5) * size * 0.8, my + math.sin(ang - 2.5) * size * 0.8)
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawPolygon(QPolygonF([tip, left, right]))
+        painter.restore()
+
+    def _draw_factory_graph(self, painter: QPainter, to_screen) -> None:
+        n_map = {n["id"]: n for n in self._graph_nodes}
+        pts = {n["id"]: to_screen(n["x"], n["y"]) for n in self._graph_nodes}
+
+        # 1. Cạnh làn ảo cố định
+        for e in self._graph_edges:
+            p1, p2 = pts.get(e["u"]), pts.get(e["v"])
+            if p1 is None or p2 is None:
+                continue
+            painter.save()
+            pen = QPen(QColor("#7D1A1A") if e["forbidden"] else QColor("#30363D"), 3.0)
+            if e["forbidden"]:
+                pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.drawLine(p1, p2)
+            painter.restore()
+
+        # 2. Lộ trình cố định A -> B đang chọn xem
+        if len(self._highlight_route) >= 2:
+            for i in range(len(self._highlight_route) - 1):
+                p1 = pts.get(self._highlight_route[i])
+                p2 = pts.get(self._highlight_route[i + 1])
+                if p1 is None or p2 is None:
+                    continue
+                painter.save()
+                painter.setPen(QPen(QColor("#58A6FF"), 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(p1, p2)
+                painter.restore()
+                self._draw_arrow(painter, p1, p2, QColor("#79C0FF"), 9.0)
+
+        # 3. Nút: Waypoint, Nút giao, Trạm giao hàng/Băng tải, Trạm sạc, Điểm tránh, Cửa tự động
+        for n in self._graph_nodes:
+            nid = n["id"]
+            pos = pts[nid]
+            self._node_screen_positions[nid] = pos
+            kind = n["kind"]
+            col = NODE_COLORS.get(kind, QColor("#58A6FF"))
+
+            painter.save()
+            if nid in self._node_locks:
+                painter.setPen(QPen(QColor("#3FB950"), 2.0))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(pos, 12.0, 12.0)
+
+            painter.setBrush(col)
+            painter.setPen(QPen(QColor("#0D1117"), 1.5))
+            if kind == "intersection":
+                # Hình thoi cho nút giao
+                poly = QPolygonF([
+                    QPointF(pos.x(), pos.y() - 9),
+                    QPointF(pos.x() + 9, pos.y()),
+                    QPointF(pos.x(), pos.y() + 9),
+                    QPointF(pos.x() - 9, pos.y()),
+                ])
+                painter.drawPolygon(poly)
+            elif kind in ("station", "conveyor"):
+                painter.drawRoundedRect(QRectF(pos.x() - 7, pos.y() - 7, 14, 14), 3, 3)
+            else:
+                painter.drawEllipse(pos, 7.0, 7.0)
+
+            # Số thứ tự bước nếu nút thuộc lộ trình A -> B
+            if nid in self._highlight_route:
+                idx = self._highlight_route.index(nid) + 1
+                badge_pt = QPointF(pos.x(), pos.y() - 15)
+                painter.setBrush(QColor("#1158C7"))
+                painter.setPen(QPen(QColor("#FFFFFF"), 1.0))
+                painter.drawEllipse(badge_pt, 8.5, 8.5)
+                painter.setPen(QColor("#FFFFFF"))
+                painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))
+                painter.drawText(QRectF(badge_pt.x() - 10, badge_pt.y() - 8, 20, 16), Qt.AlignmentFlag.AlignCenter, str(idx))
+
             painter.setPen(QColor("#8B949E"))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Waiting for fleet data...")
-            return
+            painter.setFont(QFont("Sans", 8))
+            painter.drawText(QPointF(pos.x() - 26, pos.y() + 20), n["label"])
+            painter.restore()
 
-        xs = [float(robot.get("x", 0.0)) for robot in self._robots]
-        ys = [float(robot.get("y", 0.0)) for robot in self._robots]
-        min_x, max_x = min(xs), max(xs)
-        min_y, max_y = min(ys), max(ys)
-        if math.isclose(min_x, max_x):
-            min_x -= 1.0
-            max_x += 1.0
-        if math.isclose(min_y, max_y):
-            min_y -= 1.0
-            max_y += 1.0
-        pad_x = max(1.0, (max_x - min_x) * 0.25)
-        pad_y = max(1.0, (max_y - min_y) * 0.25)
-        min_x -= pad_x
-        max_x += pad_x
-        min_y -= pad_y
-        max_y += pad_y
+    def _draw_header_and_legend(self, painter: QPainter) -> None:
+        painter.save()
+        painter.setPen(QColor("#8B949E"))
+        painter.setFont(QFont("Sans", 9))
+        caption = f"Thái Bình Dương AMRA · {self._map_id or 'factory_main'}"
+        if self._pixmap is not None and not self._pixmap.isNull():
+            self._coordinate_map_info()
+            caption += f"  |  coord: {self._last_coordinate_source}"
+        painter.drawText(12, 20, caption)
 
-        margin = 36.0
-        for robot in self._robots:
-            x = float(robot.get("x", 0.0))
-            y = float(robot.get("y", 0.0))
-            sx = margin + (x - min_x) / (max_x - min_x) * max(1.0, self.width() - 2 * margin)
-            sy = self.height() - margin - (y - min_y) / (max_y - min_y) * max(1.0, self.height() - 2 * margin)
-            self._draw_robot(painter, robot, QPointF(sx, sy))
+        # Chú thích phân loại nút giống giao diện ACS Web/Tablet
+        legend_rect = QRectF(10, self.height() - 32, min(self.width() - 20, 560), 24)
+        painter.setBrush(QColor(13, 17, 23, 225))
+        painter.setPen(QPen(QColor("#30363D"), 1))
+        painter.drawRoundedRect(legend_rect, 6, 6)
+
+        items = [
+            ("#388BFD", "Waypoint / Nút giao"),
+            ("#3FB950", "Trạm giao / Băng tải"),
+            ("#D29922", "Trạm sạc"),
+            ("#A371F7", "Điểm tránh / Cửa"),
+            ("#58A6FF", "Lộ trình A→B"),
+        ]
+        x = legend_rect.left() + 10
+        y = legend_rect.center().y()
+        painter.setFont(QFont("Sans", 8))
+        for hex_c, label in items:
+            painter.setBrush(QColor(hex_c))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(QPointF(x + 4, y), 4.0, 4.0)
+            painter.setPen(QColor("#8B949E"))
+            painter.drawText(QPointF(x + 12, y + 4), label)
+            x += len(label) * 5.6 + 22
+        painter.restore()
 
     def _robot_color(self, robot: dict) -> QColor:
         health = str(robot.get("fleet_health", "online"))
@@ -403,39 +572,42 @@ class FleetMapWidget(QWidget):
         robot_id = str(robot.get("robot_id", "?"))
         self._robot_screen_positions[robot_id] = pos
         selected = robot_id == self._selected_robot_id
-        radius = 13.0 if selected else 10.0
         color = self._robot_color(robot)
+        yaw = float(robot.get("yaw", 0.0))
 
         painter.save()
-        if selected:
-            painter.setPen(QPen(QColor("#FFFFFF"), 2))
-            painter.setBrush(QColor(255, 255, 255, 35))
-            painter.drawEllipse(pos, radius + 7, radius + 7)
-
+        painter.translate(pos)
+        painter.rotate(-math.degrees(yaw))
         painter.setBrush(color)
-        painter.setPen(QPen(QColor("#FFFFFF"), 1.5))
-        painter.drawEllipse(pos, radius, radius)
+        painter.setPen(QPen(QColor("#FFFFFF"), 2.2 if selected else 1.4))
+        painter.drawRoundedRect(QRectF(-16, -10, 32, 20), 5, 5)
+        painter.setBrush(QColor("#010409"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawPolygon(QPolygonF([QPointF(13, 0), QPointF(6, -5), QPointF(6, 5)]))
+        painter.restore()
 
-        yaw = float(robot.get("yaw", 0.0))
-        tip = QPointF(pos.x() + math.cos(yaw) * 20, pos.y() - math.sin(yaw) * 20)
-        painter.setPen(QPen(QColor("#FFFFFF"), 2))
-        painter.drawLine(pos, tip)
-
+        painter.save()
         painter.setPen(QColor("#E6EDF3"))
         painter.setFont(QFont("Sans", 9, QFont.Weight.Bold))
-        painter.drawText(QPointF(pos.x() + 14, pos.y() - 12), robot_id)
+        painter.drawText(QPointF(pos.x() + 18, pos.y() - 10), robot_id)
         painter.restore()
 
     def mousePressEvent(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
         point = event.position()
-        nearest_id = ""
-        nearest_dist = 24.0
-        for robot_id, robot_point in self._robot_screen_positions.items():
-            distance = math.hypot(point.x() - robot_point.x(), point.y() - robot_point.y())
-            if distance < nearest_dist:
-                nearest_id = robot_id
-                nearest_dist = distance
+        nearest_id, nearest_dist = "", 24.0
+        for robot_id, rpt in self._robot_screen_positions.items():
+            d = math.hypot(point.x() - rpt.x(), point.y() - rpt.y())
+            if d < nearest_dist:
+                nearest_id, nearest_dist = robot_id, d
         if nearest_id:
             self.robot_selected.emit(nearest_id)
+            return
+        nearest_nid, n_dist = "", 18.0
+        for nid, npt in self._node_screen_positions.items():
+            d = math.hypot(point.x() - npt.x(), point.y() - npt.y())
+            if d < n_dist:
+                nearest_nid, n_dist = nid, d
+        if nearest_nid:
+            self.node_selected.emit(nearest_nid)

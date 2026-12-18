@@ -1,5 +1,9 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v4.12.1: Fleet — map chia sẻ cũng nằm trong ~/maps với tên file = Map ID trên mọi máy (Map Library + "Dùng trong Nav"), hiện tên gốc
+        và mô tả/ngày; hộp thoại chia sẻ liệt kê map theo tên file, cảnh báo trùng; cùng nội dung map luôn báo cùng một Map ID.
+v4.12.0: Fleet — chia sẻ map từ máy server tới mọi robot (Map ID = mã AGV + ngày + mô tả, robot bắt buộc nhận), ô IP máy server
+        (unicast) + nút Kiểm tra mạng khi robot không vào được domain Fleet; sửa chữ vô hình ở theme light và trang Fleet bị tràn màn hình nhỏ.
 v4.11.0: Fleet — bật Fleet Server và kết nối robot ngay trên giao diện (không gõ lệnh), có log, kiểm tra gói ROS, chip Fleet.
 v4.10.0: Sidebar còn 6 thẻ chính (Home, Navigation, Mapping, Routes, Fleet, Settings), các trang khác thành tab con;
         chip trạng thái Safety / Nav2 / Mission trên thanh tiêu đề; Home hiện cả vận tốc góc.
@@ -18,7 +22,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "4.11.0"
+APP_VERSION = "4.12.1"
 ROS_DISTRO = "ROS2 Jazzy"
 
 

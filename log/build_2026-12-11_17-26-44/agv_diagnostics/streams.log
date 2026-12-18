@@ -1,0 +1,74 @@
+[1.972s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_diagnostics': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_diagnostics/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_diagnostics build --build-base /home/hiep0247/hiep_ros2/build/agv_diagnostics/build install --record /home/hiep0247/hiep_ros2/build/agv_diagnostics/install.log --install-scripts $base/lib/agv_diagnostics --single-version-externally-managed install_data
+[2.200s] running egg_info
+[2.201s] creating ../../build/agv_diagnostics/agv_diagnostics.egg-info
+[2.223s] writing ../../build/agv_diagnostics/agv_diagnostics.egg-info/PKG-INFO
+[2.223s] writing dependency_links to ../../build/agv_diagnostics/agv_diagnostics.egg-info/dependency_links.txt
+[2.224s] writing entry points to ../../build/agv_diagnostics/agv_diagnostics.egg-info/entry_points.txt
+[2.224s] writing requirements to ../../build/agv_diagnostics/agv_diagnostics.egg-info/requires.txt
+[2.224s] writing top-level names to ../../build/agv_diagnostics/agv_diagnostics.egg-info/top_level.txt
+[2.224s] writing manifest file '../../build/agv_diagnostics/agv_diagnostics.egg-info/SOURCES.txt'
+[2.256s] reading manifest file '../../build/agv_diagnostics/agv_diagnostics.egg-info/SOURCES.txt'
+[2.258s] writing manifest file '../../build/agv_diagnostics/agv_diagnostics.egg-info/SOURCES.txt'
+[2.258s] running build
+[2.258s] running build_py
+[2.259s] creating /home/hiep0247/hiep_ros2/build/agv_diagnostics/build
+[2.259s] creating /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib
+[2.259s] creating /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/battery_monitor_node.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/comm_core.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/error_manager_node.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/battery_core.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/watchdog_core.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/comm_health_node.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/cli.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/error_core.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/error_log.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/report_util.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.259s] copying agv_diagnostics/catalog.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.260s] copying agv_diagnostics/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics
+[2.260s] running install
+[2.263s] running install_lib
+[2.277s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.277s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/battery_monitor_node.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.277s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/comm_core.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.277s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/error_manager_node.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/battery_core.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/watchdog_core.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/comm_health_node.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/cli.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/error_core.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/error_log.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/report_util.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/catalog.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.278s] copying /home/hiep0247/hiep_ros2/build/agv_diagnostics/build/lib/agv_diagnostics/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics
+[2.279s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/battery_monitor_node.py to battery_monitor_node.cpython-312.pyc
+[2.279s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/comm_core.py to comm_core.cpython-312.pyc
+[2.281s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/error_manager_node.py to error_manager_node.cpython-312.pyc
+[2.283s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/battery_core.py to battery_core.cpython-312.pyc
+[2.283s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/watchdog_core.py to watchdog_core.cpython-312.pyc
+[2.284s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/comm_health_node.py to comm_health_node.cpython-312.pyc
+[2.285s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/cli.py to cli.cpython-312.pyc
+[2.286s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/error_core.py to error_core.cpython-312.pyc
+[2.287s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/error_log.py to error_log.cpython-312.pyc
+[2.289s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/report_util.py to report_util.cpython-312.pyc
+[2.289s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/catalog.py to catalog.cpython-312.pyc
+[2.290s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics/__init__.py to __init__.cpython-312.pyc
+[2.290s] running install_data
+[2.291s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/ament_index
+[2.291s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/ament_index/resource_index
+[2.291s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/ament_index/resource_index/packages
+[2.291s] copying resource/agv_diagnostics -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/ament_index/resource_index/packages
+[2.291s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/agv_diagnostics
+[2.291s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/agv_diagnostics/config
+[2.291s] copying config/error_catalog.yaml -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/agv_diagnostics/config
+[2.291s] creating /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/agv_diagnostics/launch
+[2.292s] copying launch/diagnostics.launch.py -> /home/hiep0247/hiep_ros2/install/agv_diagnostics/share/agv_diagnostics/launch
+[2.292s] running install_egg_info
+[2.306s] Copying ../../build/agv_diagnostics/agv_diagnostics.egg-info to /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages/agv_diagnostics-0.1.0-py3.12.egg-info
+[2.307s] running install_scripts
+[2.403s] Installing battery_monitor_node script to /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/agv_diagnostics
+[2.403s] Installing comm_health_node script to /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/agv_diagnostics
+[2.403s] Installing error_log script to /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/agv_diagnostics
+[2.404s] Installing error_manager_node script to /home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/agv_diagnostics
+[2.404s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_diagnostics/install.log'
+[2.493s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_diagnostics' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_diagnostics/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_diagnostics build --build-base /home/hiep0247/hiep_ros2/build/agv_diagnostics/build install --record /home/hiep0247/hiep_ros2/build/agv_diagnostics/install.log --install-scripts $base/lib/agv_diagnostics --single-version-externally-managed install_data

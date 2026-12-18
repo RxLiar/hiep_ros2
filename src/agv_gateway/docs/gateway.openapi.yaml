@@ -1,0 +1,471 @@
+openapi: 3.0.3
+info:
+  title: AGV gateway API
+  version: 1.0.0
+  description: |
+    The only door between a tablet, a phone or the HMI and the robot. HTTP for commands and queries, WebSocket for the
+    live state and for driving by hand.
+
+    * Every endpoint except `/api/v1/health` and `/api/v1/auth/login` needs `Authorization: Bearer <token>`.
+    * Roles: `viewer` (look, and engage the soft E-stop) < `operator` (drive, change mode, acknowledge errors, release
+      the soft E-stop) < `engineer` (maintenance mode, switch the safety zones off, take over driving, read the audit log).
+    * Errors are `application/problem+json` with a machine readable `code`.
+    * The gateway never drives the motors by itself: it asks. The safety chain behind it (mode manager, safety monitor)
+      keeps the last word.
+servers:
+  - url: http://{robot}:8080
+    variables:
+      robot: {default: 192.168.1.50}
+security:
+  - bearerAuth: []
+tags:
+  - {name: auth}
+  - {name: state}
+  - {name: control}
+  - {name: errors}
+  - {name: system}
+paths:
+  /api/v1/health:
+    get:
+      tags: [system]
+      summary: Liveness. No login needed.
+      security: []
+      responses:
+        '200':
+          description: The gateway runs.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Exchange a user name and password for a token.
+      description: Five wrong passwords lock the user + address pair for one minute (429 with Retry-After).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResponse'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: Who am I, with which role.
+      responses:
+        '200':
+          description: The user of the token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: {type: string}
+                  role: {$ref: '#/components/schemas/Role'}
+        '401': {$ref: '#/components/responses/Problem'}
+  /api/v1/robot/state:
+    get:
+      tags: [state]
+      summary: Everything the screen needs, in one object (the WebSocket stream sends the same object).
+      responses:
+        '200':
+          description: The state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RobotState'}
+        '401': {$ref: '#/components/responses/Problem'}
+  /api/v1/map/meta:
+    get:
+      tags: [state]
+      summary: Size, resolution and origin of the current map.
+      responses:
+        '200':
+          description: Map metadata.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MapMeta'}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/v1/map/image:
+    get:
+      tags: [state]
+      summary: The current map as a grey PNG, north up. Free = light, occupied = dark, unknown = mid grey.
+      description: Send `If-None-Match` with the last ETag; an unchanged map answers 304.
+      responses:
+        '200':
+          description: The map.
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '304': {description: Not modified.}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/v1/mode:
+    post:
+      tags: [control]
+      summary: 'Ask for AUTO, MANUAL or MAINTENANCE (operator; MAINTENANCE: engineer).'
+      description: |
+        The robot decides. FAULT and ESTOP are never requested, they follow from errors. AUTO and MAINTENANCE are only
+        possible when the robot stands still and no error blocks the mode; then the answer is 409 `refused` with the reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: {type: string, enum: [AUTO, MANUAL, MAINTENANCE]}
+      responses:
+        '200':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: {type: boolean}
+                  mode: {type: string}
+        '400': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/estop/soft:
+    post:
+      tags: [control]
+      summary: Software emergency stop. Anybody logged in may engage it; releasing needs an operator.
+      description: It does NOT replace the hardware E-stop. Engaging also clears the teleop command at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [engage]
+              properties:
+                engage: {type: boolean}
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: {type: boolean}
+                  engaged: {type: boolean}
+                  note: {type: string}
+        '400': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/errors:
+    get:
+      tags: [errors]
+      summary: Active errors (with name, cause and fix from the catalog) and the recent history.
+      parameters:
+        - {name: lang, in: query, schema: {type: string, enum: [vi, en, ko], default: vi}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+      responses:
+        '200':
+          description: Errors.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active:
+                    type: array
+                    items: {$ref: '#/components/schemas/ActiveError'}
+                  recent:
+                    type: array
+                    items: {type: object}
+        '400': {$ref: '#/components/responses/Problem'}
+  /api/v1/errors/catalog/{code}:
+    get:
+      tags: [errors]
+      summary: Name, class, cause and fix of one error code.
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string, example: E001}}
+        - {name: lang, in: query, schema: {type: string, enum: [vi, en, ko], default: vi}}
+      responses:
+        '200':
+          description: The catalog entry.
+          content:
+            application/json:
+              schema: {type: object}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/v1/errors/{code}/ack:
+    post:
+      tags: [errors]
+      summary: Acknowledge an error (operator). Errors that need the reset button on the robot refuse with 409.
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string, example: E009}}
+      responses:
+        '200':
+          description: Acknowledged.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: {type: boolean}
+                  code: {type: string}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/config/info:
+    get:
+      tags: [system]
+      summary: Which configuration the robot runs (model, version, hash).
+      responses:
+        '200':
+          description: Configuration identity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConfigInfo'}
+  /api/v1/comm/health:
+    get:
+      tags: [system]
+      summary: State of every communication link of the robot.
+      responses:
+        '200':
+          description: Links.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  links:
+                    type: array
+                    items: {$ref: '#/components/schemas/CommLink'}
+  /api/v1/audit:
+    get:
+      tags: [system]
+      summary: Who did what (engineer).
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+      responses:
+        '200':
+          description: The last entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items: {type: object}
+        '403': {$ref: '#/components/responses/Problem'}
+  /api/v1/missions:
+    get:
+      tags: [control]
+      summary: Missions (not implemented yet).
+      responses:
+        '501': {$ref: '#/components/responses/Problem'}
+    post:
+      tags: [control]
+      summary: Create a mission (not implemented yet; waits for the agv_mission node).
+      responses:
+        '501': {$ref: '#/components/responses/Problem'}
+    delete:
+      tags: [control]
+      summary: Cancel the mission (not implemented yet).
+      responses:
+        '501': {$ref: '#/components/responses/Problem'}
+  /api/v1/openapi.yaml:
+    get:
+      tags: [system]
+      summary: This file.
+      security: []
+      responses:
+        '200':
+          description: The contract.
+          content:
+            application/yaml:
+              schema: {type: string}
+
+x-websockets:
+  /api/v1/stream:
+    summary: Live state. Any role.
+    protocol: |
+      1. Connect, then send `{"type":"auth","token":"<token>"}` within 3 s (a token in the URL would end up in logs).
+         Wrong or missing token: `{"type":"error","code":"unauthorized"}` and close code 4401.
+      2. Server: `{"type":"hello","user":..,"role":..,"robot":..}`.
+      3. Server, about 5 Hz: `{"type":"state","data":<RobotState>}`.
+      4. Server, when it happens: `{"type":"event","data":{"id":N,"code":"E001","state":0,...}}` (error raised, cleared, ...).
+      5. Client may send `{"type":"ping","t":<any>}`; the server answers `{"type":"pong","t":<same>}`.
+      A client that sees no `state` for 2 s must show the robot as unreachable.
+  /api/v1/teleop:
+    summary: Drive by hand. Operator or engineer. One driver at a time.
+    protocol: |
+      1. Connect and send `{"type":"auth","token":"<token>","force":false}`. `force:true` (engineer only) takes the
+         control over from the current driver. Viewer: close code 4403. Somebody else drives: `{"type":"denied","reason":..}`
+         and close code 4409.
+      2. Server: `{"type":"granted","session":..,"timeout_s":0.3}`.
+      3. Client, 10 to 20 times per second, ALWAYS (also with the stick centred; the frames are the heartbeat):
+         `{"seq":<integer, strictly increasing>,"vx":<m/s>,"wz":<rad/s>,"override":<bool, engineer only>}`.
+         Values are clamped to the robot limits (see `limits` in RobotState); a bad frame is answered with
+         `{"type":"error","code":"bad_value|bad_seq|bad_frame"}` and changes nothing.
+      4. Server, about 5 Hz: `{"type":"hb","mode":"MANUAL","drivable":true}`. Frames are accepted only in MANUAL and MAINTENANCE;
+         otherwise `{"type":"error","code":"mode"}`.
+      5. No frame for 0.3 s: the gateway publishes zero speed itself and tells the client `{"type":"stale"}`.
+         Frames after that drive again. A client that stops hearing `hb` for 1 s must stop driving.
+      6. `{"type":"revoked","reason":"taken_over"}`: an engineer took the control. `{"type":"release"}` from the client gives it back.
+      7. Leaving always publishes an explicit zero. `override:true` switches the safety zones off while frames keep arriving
+         (it expires 1 s after the last frame) and only works in MANUAL / MAINTENANCE.
+
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  responses:
+    Problem:
+      description: Error (RFC 7807 problem+json).
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Role: {type: string, enum: [viewer, operator, engineer]}
+    Health:
+      type: object
+      properties:
+        status: {type: string, example: ok}
+        version: {type: string}
+        robot_connected: {type: boolean}
+    Problem:
+      type: object
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code:
+          type: string
+          description: unauthorized, invalid_token, expired, revoked, forbidden, invalid_credentials, locked, bad_request, bad_json, too_large, refused, no_map, unknown_error, not_implemented
+        detail: {type: string}
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password}
+    LoginResponse:
+      type: object
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, example: bearer}
+        role: {$ref: '#/components/schemas/Role'}
+        user: {type: string}
+        expires_in: {type: integer, description: seconds}
+        robot: {type: string}
+    RobotState:
+      type: object
+      description: Anything the robot does not know is null; nothing is invented.
+      properties:
+        ts: {type: number}
+        robot: {type: string}
+        mode:
+          type: object
+          properties:
+            name: {type: string, enum: [AUTO, MANUAL, MAINTENANCE, FAULT, ESTOP]}
+            value: {type: integer}
+            requested: {type: string}
+            transition_allowed: {type: boolean}
+            reason: {type: string}
+            blocking: {type: array, items: {type: string}}
+        pose:
+          type: object
+          nullable: true
+          properties:
+            x: {type: number}
+            y: {type: number}
+            yaw: {type: number}
+            frame: {type: string}
+        speed:
+          type: object
+          properties:
+            linear: {type: number}
+            angular: {type: number}
+        battery:
+          type: object
+          properties:
+            percent: {type: number, nullable: true}
+            voltage: {type: number, nullable: true}
+        safety:
+          type: object
+          properties:
+            state: {type: string, nullable: true, description: ok, slow, stop, no_scan, override, disabled}
+            override: {type: array, items: {type: string}}
+            override_denied: {type: boolean}
+            nearest_m: {type: number, nullable: true}
+        errors:
+          type: object
+          properties:
+            count: {type: integer}
+            active:
+              type: array
+              items: {$ref: '#/components/schemas/ActiveError'}
+        comm:
+          type: array
+          items: {$ref: '#/components/schemas/CommLink'}
+        config: {$ref: '#/components/schemas/ConfigInfo'}
+        map_version: {type: string, description: changes when the map changes; fetch /map/image again}
+        control:
+          type: object
+          properties:
+            holder:
+              type: object
+              nullable: true
+              properties:
+                user: {type: string}
+                role: {type: string}
+                since_s: {type: number}
+        limits:
+          type: object
+          properties:
+            max_linear: {type: number}
+            max_reverse: {type: number}
+            max_angular: {type: number}
+            teleop_timeout_s: {type: number}
+    ActiveError:
+      type: object
+      properties:
+        code: {type: string, example: E001}
+        class: {type: integer, description: 0 warning, 1 stop, 2 safety}
+        state: {type: integer, description: 0 raised, 3 waiting for acknowledgement}
+        source: {type: string}
+        detail: {type: string}
+        blocks: {type: integer, description: bit mask, 1 AUTO, 2 MANUAL}
+        info: {type: object, nullable: true, description: name, cause and fix from the catalog}
+    MapMeta:
+      type: object
+      properties:
+        resolution: {type: number}
+        origin_x: {type: number}
+        origin_y: {type: number}
+        width: {type: integer}
+        height: {type: integer}
+        version: {type: string}
+    ConfigInfo:
+      type: object
+      properties:
+        model: {type: string}
+        robot: {type: string}
+        config_version: {type: string}
+        config_hash: {type: string}
+        verified: {type: boolean, nullable: true}
+    CommLink:
+      type: object
+      properties:
+        name: {type: string}
+        protocol: {type: string}
+        state: {type: integer, description: 0 unknown, 1 connected, 2 degraded, 3 disconnected}
+        last_rx_age_s: {type: number}
+        rx_count: {type: integer}
+        tx_count: {type: integer}
+        error_count: {type: integer}
+        latency_ms: {type: number}
+        last_error_code: {type: string}
+        detail: {type: string}

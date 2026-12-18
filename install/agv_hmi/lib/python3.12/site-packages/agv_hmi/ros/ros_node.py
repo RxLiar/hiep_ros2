@@ -50,6 +50,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 # Khoảng lùi timestamp khi lookup TF (giây).
 _TF_LOOKBACK_SEC = 0.02
 _ROBOT_ID_RE = re.compile(r"^[A-Z][A-Z0-9_-]{2,31}$")
+# Same rule as agv_fleet.protocol.MAP_ID_RE: M12345 (local) or AGV001_20261126_KHO-A (shared by the server).
+_MAP_ID_RE = re.compile(r"^(?:M\d{5}|[A-Z][A-Z0-9_-]{2,31}_\d{8}_[A-Z0-9][A-Z0-9-]{0,39})$")
 
 
 def _load_local_robot_id() -> str:
@@ -757,7 +759,7 @@ class RosInterface(QObject):
             if not _ROBOT_ID_RE.fullmatch(robot_id):
                 raise ValueError(f"robot_id không hợp lệ: {robot_id!r}")
             map_id = str(data.get("map_id", "")).strip().upper()
-            if not re.fullmatch(r"M\d{5}", map_id):
+            if not _MAP_ID_RE.fullmatch(map_id):
                 raise ValueError(f"map_id không hợp lệ: {map_id!r}")
             data["robot_id"] = robot_id
             data["map_id"] = map_id

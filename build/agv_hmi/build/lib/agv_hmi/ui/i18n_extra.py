@@ -635,3 +635,105 @@ _add("fleet_waiting", "⏳ Chưa nhận /fleet/snapshot. Mở khung 'Điều khi
      "⏳ No /fleet/snapshot yet. Use the 'Fleet control' box above to start the Fleet Server and connect the robot.")
 _add("chip_fleet_ok", "Fleet {} AGV", "Fleet {} AGV"); _add("chip_fleet_off", "Fleet tắt", "Fleet off"); _add("chip_fleet_wait", "Fleet chờ", "Fleet waiting")
 _add("chip_fleet_tip", "Trạng thái kết nối Fleet. Bấm để mở thẻ Fleet.", "Fleet connection state. Click to open Fleet.")
+
+# ── Fleet: unicast discovery (Fleet Server IP), network check ───────────────────────────────
+_add("fc_peers", "IP máy server (unicast)", "Fleet Server IP (unicast)")
+_add("fc_peers_ph", "vd 192.168.1.10 — để trống nếu mạng cho phép multicast", "e.g. 192.168.1.10 - leave empty if the network allows multicast")
+_add("fc_peers_tip",
+     "Địa chỉ IP (hoặc tên máy) của máy chạy Fleet Server; nhiều địa chỉ cách nhau bằng dấu phẩy.\n"
+     "Điền vào đây khi robot KHÔNG tự tìm thấy server: nhiều mạng Wi-Fi/switch chặn multicast mà ROS 2 dùng để khám phá nhau.\n"
+     "Trên máy robot: điền IP máy server. Trên máy server: có thể để trống.",
+     "IP address (or host name) of the computer running the Fleet Server; separate several with commas.\n"
+     "Fill it in when the robot does NOT find the server by itself: many Wi-Fi networks/switches block the multicast ROS 2 uses for discovery.\n"
+     "On a robot computer: the server's IP. On the server computer: may stay empty.")
+_add("fc_err_peers", "IP máy server không hợp lệ: chỉ nhận địa chỉ IPv4 hoặc tên máy, cách nhau bằng dấu phẩy.",
+     "Invalid Fleet Server IP: use IPv4 addresses or host names separated by commas.")
+_add("fc_err_domain_unsafe", "Domain {} = {} nằm trong dải 102–214: trên Linux dễ trùng cổng với hệ điều hành. Hãy dùng 0–101 hoặc 215–232.",
+     "The {} domain {} is in 102-214: on Linux its ports can collide with the OS. Use 0-101 or 215-232.")
+_add("fc_net_btn", "🩺 Kiểm tra mạng", "🩺 Check network")
+_add("fc_net_tip", "Kiểm tra vì sao máy này không thấy (hoặc không được thấy) trong domain Fleet: card mạng, ping, tường lửa, multicast.",
+     "Find out why this computer does not see (or is not seen in) the Fleet domain: network cards, ping, firewall, multicast.")
+_add("nd_title", "Kiểm tra mạng Fleet", "Fleet network check")
+_add("nd_running", "Đang kiểm tra domain {} (khoảng 10–20 giây)...", "Checking domain {} (about 10-20 seconds)...")
+_add("nd_iface", "Card mạng {}: {}", "Network card {}: {}")
+_add("nd_no_iface", "Không đọc được địa chỉ IP của máy này (lệnh `ip`).", "Cannot read this computer's IP addresses (`ip` command).")
+_add("nd_peer_subnet", "IP server {} cùng mạng con với card {}.", "Server IP {} is on the same subnet as card {}.")
+_add("nd_peer_other_subnet", "IP server {} KHÁC mạng con với mọi card mạng của máy này: multicast không đi qua được, chỉ unicast (IP server) mới chạy và router phải định tuyến giữa hai mạng.",
+     "Server IP {} is on a DIFFERENT subnet from every network card here: multicast cannot cross, only unicast (the server IP) can work and the router must route between the networks.")
+_add("nd_ping_ok", "Ping tới {} được.", "Ping to {} works.")
+_add("nd_ping_fail", "Không ping được {}: sai IP, máy kia đang tắt hoặc khác mạng, hoặc router Wi-Fi bật 'AP/Client isolation' chặn các máy nói chuyện với nhau (ICMP cũng có thể bị chặn riêng).",
+     "Cannot ping {}: wrong IP, the other computer is off or on another network, or the Wi-Fi router has 'AP/Client isolation' on (ICMP may also be blocked on its own).")
+_add("nd_localhost_only", "ROS_LOCALHOST_ONLY=1 đang bật trong môi trường HMI (thường do ~/.bashrc): ROS bị giới hạn trong một máy. Tiến trình HMI khởi chạy đã tự bỏ biến này, còn terminal của bạn thì chưa: chạy `unset ROS_LOCALHOST_ONLY`.",
+     "ROS_LOCALHOST_ONLY=1 is set in the HMI environment (often from ~/.bashrc): ROS is limited to one computer. Processes started by the HMI drop it automatically, your own terminals do not: run `unset ROS_LOCALHOST_ONLY`.")
+_add("nd_firewall", "Tường lửa ufw đang bật. Mở UDP {0}–{1} (domain Fleet) trên cả máy server lẫn máy robot, ví dụ: sudo ufw allow proto udp from 192.168.1.0/24 to any port {0}:{1}",
+     "The ufw firewall is active. Open UDP {0}-{1} (the Fleet domain) on both the server and the robot computer, e.g.: sudo ufw allow proto udp from 192.168.1.0/24 to any port {0}:{1}")
+_add("nd_no_ros2", "Không chạy được lệnh `ros2`. Hãy mở HMI từ terminal đã `source install/setup` của workspace.",
+     "The `ros2` command cannot run. Start the HMI from a terminal where the workspace `install/setup` was sourced.")
+_add("nd_nodes", "Node thấy trong domain {}: {}", "Nodes seen in domain {}: {}")
+_add("nd_mc_ok", "✔ Máy này thấy Fleet Server trong domain {} qua multicast. Mạng ổn.", "✔ This computer sees the Fleet Server in domain {} through multicast. The network is fine.")
+_add("nd_mc_blocked_peers_ok", "Multicast bị chặn nhưng khám phá bằng IP server chạy tốt trong domain {}. Giữ nguyên ô 'IP máy server' (đây là cấu hình đúng cho mạng này).",
+     "Multicast is blocked but discovery through the server IP works in domain {}. Keep the 'Fleet Server IP' field filled in (it is the right setup for this network).")
+_add("nd_all_fail", "✘ Không thấy Fleet Server trong domain {} kể cả khi dùng IP server. Kiểm tra: Fleet Server đã bật chưa, cùng 'Domain Fleet' ở cả hai máy, ping, tường lửa, và cùng RMW (rmw_fastrtps_cpp).",
+     "✘ The Fleet Server is not visible in domain {} even through the server IP. Check: is the Fleet Server running, the same 'Fleet domain' on both computers, ping, firewall, and the same RMW (rmw_fastrtps_cpp).")
+_add("nd_mc_fail_nopeers", "✘ Không thấy Fleet Server trong domain {} bằng multicast. Nếu server đang chạy: điền IP máy server vào ô 'IP máy server (unicast)' rồi chạy lại kiểm tra — multicast thường bị Wi-Fi/switch chặn.",
+     "✘ The Fleet Server is not visible in domain {} through multicast. If the server is running: enter its IP in the 'Fleet Server IP (unicast)' field and run the check again - multicast is often blocked by Wi-Fi/switches.")
+_add("nd_server_not_seen_here", "⚠ Máy này không thấy cả Fleet Server của chính nó trong domain {}. Fleet Server đã bật và đúng 'Domain Fleet' chưa?",
+     "⚠ This computer cannot even see its own Fleet Server in domain {}. Is the Fleet Server started and is the 'Fleet domain' right?")
+_add("nd_no_robot_seen", "⚠ Fleet Server chạy nhưng chưa thấy robot nào trong domain {}. Trên máy robot: bấm 'Kết nối robot', điền IP máy này vào ô 'IP máy server' và chạy kiểm tra mạng ở đó.",
+     "⚠ The Fleet Server is running but no robot is visible in domain {}. On the robot computer: press 'Connect robot', enter this computer's IP in 'Fleet Server IP' and run the network check there.")
+_add("nd_robots_seen", "✔ Thấy {1} node khác (robot/cầu nối) trong domain {0}.", "✔ {1} other node(s) (robot/bridge) visible in domain {0}.")
+
+# ── Fleet: shared maps ─────────────────────────────────────────────────────────────────
+_add("ms_btn_share", "📤 Chia sẻ map…", "📤 Share map…")
+_add("ms_btn_tip_ok", "Chia sẻ một map cho tất cả robot trong Fleet. Robot sẽ BẮT BUỘC nhận map này.", "Share a map with every robot in the fleet. Robots are REQUIRED to receive it.")
+_add("ms_btn_tip_server", "Chỉ dùng trên máy chạy Fleet Server: hãy bật Fleet Server ở khung 'Điều khiển Fleet' trước.",
+     "Use it on the computer that runs the Fleet Server: start the Fleet Server in the 'Fleet control' box first.")
+_add("ms_btn_tip_role", "Cần quyền Engineer.", "Engineer role required.")
+_add("ms_title", "Chia sẻ map cho Fleet", "Share a map with the Fleet")
+_add("ms_note", "Map được chia sẻ sẽ tự động gửi tới mọi robot đang trong domain Fleet và cả robot vào sau. Robot chỉ NHẬN và lưu map; việc dùng map để chạy là do người vận hành chọn.",
+     "A shared map is sent automatically to every robot in the Fleet domain, including robots that join later. Robots only RECEIVE and store it; choosing it for driving stays with the operator.")
+_add("ms_group_new", "Chia sẻ map mới", "Share a new map")
+_add("ms_source", "Map nguồn", "Source map")
+_add("ms_browse", "Chọn file .yaml…", "Browse .yaml…")
+_add("ms_browse_title", "Chọn file map (.yaml)", "Choose a map file (.yaml)")
+_add("ms_agv", "Mã AGV", "AGV code")
+_add("ms_date", "Ngày cập nhật", "Update date")
+_add("ms_desc", "Mô tả map", "Map description")
+_add("ms_desc_ph", "vd Kho A tầng 1 sau khi dời kệ", "e.g. Warehouse A floor 1 after moving racks")
+_add("ms_id_label", "Map ID sẽ là", "Map ID will be")
+_add("ms_id_rule", "Quy tắc: MÃ-AGV_NGÀY(YYYYMMDD)_MÔ-TẢ", "Rule: AGV-CODE_DATE(YYYYMMDD)_DESCRIPTION")
+_add("ms_do", "Chia sẻ map này", "Share this map")
+_add("ms_group_list", "Map đã chia sẻ", "Shared maps")
+_add("ms_col_id", "Map ID", "Map ID")
+_add("ms_col_date", "Ngày", "Date")
+_add("ms_col_desc", "Mô tả", "Description")
+_add("ms_col_recv", "Robot đã nhận", "Robots received")
+_add("ms_empty", "Chưa chia sẻ map nào.", "No map has been shared yet.")
+_add("ms_no_maps", "Máy này chưa có map nào đăng ký. Bấm 'Chọn file .yaml…'.", "No map registered on this computer. Press 'Browse .yaml…'.")
+_add("ms_confirm_title", "Xác nhận chia sẻ", "Confirm sharing")
+_add("ms_confirm", "Chia sẻ map\n{}\ntới TẤT CẢ robot trong Fleet?\nRobot bắt buộc nhận map này.", "Share map\n{}\nwith ALL robots in the fleet?\nRobots are required to receive it.")
+_add("ms_done", "Đã chia sẻ map {}. Fleet Server sẽ gửi tới các robot trong vài giây.", "Map {} is shared. The Fleet Server will send it to the robots within seconds.")
+_add("ms_err", "Không chia sẻ được map: {}", "Could not share the map: {}")
+_add("ms_state_none", "—", "—")
+_add("ms_state_synced", "✅ đã nhận đủ", "✅ up to date")
+_add("ms_state_downloading", "⬇ đang tải {}%", "⬇ downloading {}%")
+_add("ms_state_error", "⚠ lỗi tải map", "⚠ map download failed")
+_add("fleet_d_mapsync", "Đồng bộ map: {}", "Map sync: {}")
+_add("nd_error", "Kiểm tra mạng bị lỗi: {}", "The network check failed: {}")
+_add("nd_rerun", "Chạy lại", "Run again")
+_add("nd_close", "Đóng", "Close")
+
+# ── Fleet: map names (Map ID == file name in ~/maps) ───────────────────────────────────────
+_add("ms_col_src", "File gốc", "Original file")
+_add("ms_done_lib", "Đã chia sẻ map {0}.\nFile trong thư viện map: {1}\nTên gốc: {2}\nFleet Server sẽ gửi tới các robot trong vài giây.",
+     "Map {0} is shared.\nFile in the map library: {1}\nOriginal name: {2}\nThe Fleet Server will send it to the robots within seconds.")
+_add("ms_dup", "⚠ Map này đã được chia sẻ dưới ID {0}. Chia sẻ lại sẽ tạo thêm một ID mới (trùng nội dung).",
+     "⚠ This map was already shared as {0}. Sharing again creates one more id (same content).")
+_add("ms_src_fleet_tag", "🔗 Fleet", "🔗 Fleet")
+_add("ms_recv_tip", "Đã nhận: {0}\nChưa nhận: {1}", "Received: {0}\nNot yet: {1}")
+_add("ms_none", "(không có)", "(none)")
+_add("maplib_fleet_tag", "🔗 Fleet · {0} · {1}", "🔗 Fleet · {0} · {1}")
+_add("maplib_fleet_orig", "Tên gốc trên máy server: {0}", "Original name on the server: {0}")
+_add("maplib_shared_as", "→ đã chia sẻ lên Fleet thành {0}", "→ shared to the Fleet as {0}")
+_add("maplib_fleet_delete_note", "\n\nMap này do Fleet chia sẻ: robot sẽ tự nhận lại bản trong thư viện khi Fleet Agent kết nối lại.",
+     "\n\nThis map is shared through the Fleet: the library copy comes back when the Fleet Agent reconnects.")

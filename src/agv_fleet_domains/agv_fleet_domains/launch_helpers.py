@@ -8,6 +8,7 @@ from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
     SetEnvironmentVariable,
+    UnsetEnvironmentVariable,
 )
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -75,6 +76,7 @@ def robot_fleet_side(
                 "RMW_IMPLEMENTATION",
                 "rmw_fastrtps_cpp",
             ),
+            UnsetEnvironmentVariable("ROS_LOCALHOST_ONLY"),
 
             Node(
                 package="agv_fleet",
@@ -137,6 +139,7 @@ def bridge_only(
                 "RMW_IMPLEMENTATION",
                 "rmw_fastrtps_cpp",
             ),
+            UnsetEnvironmentVariable("ROS_LOCALHOST_ONLY"),
             ExecuteProcess(
                 cmd=[
                     "ros2",

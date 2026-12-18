@@ -102,6 +102,18 @@ def parse_speed_response(frame: bytes) -> KeyaSpeed:
     return KeyaSpeed(m1, m2)
 
 
+@dataclass(frozen=True)
+class KeyaCurrent:
+    motor1_raw: int
+    motor2_raw: int
+
+
+def parse_current_response(frame: bytes) -> KeyaCurrent:
+    _validate_query_response(frame, QUERY_CURRENT)
+    m1, m2 = struct.unpack('>hh', frame[2:6])
+    return KeyaCurrent(m1, m2)
+
+
 def parse_fault_response(frame: bytes) -> KeyaFault:
     _validate_query_response(frame, QUERY_FAULT)
     # Manual examples encode each motor fault in two bytes.

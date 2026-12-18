@@ -24,14 +24,14 @@ keya_driver_bridge:
     # Software e-stop interlock published by the Mega2560 PLC bridge. Pressing it
     # disables + latches the output; an operator must re-enable. The real
     # e-stop must still cut driver power in hardware.
-    estop_topic: /emergency_stop
+    estop_topic: /agv/estop_hw
 
     # Ignore encoder deltas implying a wheel speed above this (m/s) - driver reset.
     encoder_jump_speed_limit: 2.0
 
-    max_linear_speed: 0.5
+    max_linear_speed: 1.0
     max_angular_speed: 1.0
-    max_wheel_speed: 0.6
+    max_wheel_speed: 1.2
 
     # MUST BE MEASURED / confirmed from the actual robot and KEYA motor+gearbox.
     wheel_radius: 0.10
@@ -52,7 +52,7 @@ keya_driver_bridge:
     encoder_poll_rate: 20.0
     diagnostic_poll_rate: 1.0
 
-    cmd_vel_topic: /cmd_vel
+    cmd_vel_topic: /cmd_vel_safe
     wheel_odom_topic: /wheel/odom
     odom_frame: odom
     base_frame: base_footprint

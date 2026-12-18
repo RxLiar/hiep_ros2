@@ -1,0 +1,88 @@
+[1.871s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_config': CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/unitree_go2_sim:/home/hiep0247/ros2_ws/install/unitree_go2_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/home/hiep0247/ros2_ws/install/champ_base:/home/hiep0247/ros2_ws/install/champ_msgs:/home/hiep0247/ros2_ws/install/champ:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_config/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_conveyor_opcua/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_control/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_hmi/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet/lib/python3.12/site-packages:/home/hiep0247/ros2_ws/install/champ_msgs/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_config build --build-base /home/hiep0247/hiep_ros2/build/agv_config/build install --record /home/hiep0247/hiep_ros2/build/agv_config/install.log --install-scripts $base/lib/agv_config --single-version-externally-managed install_data
+[2.097s] running egg_info
+[2.097s] creating ../../build/agv_config/agv_config.egg-info
+[2.114s] writing ../../build/agv_config/agv_config.egg-info/PKG-INFO
+[2.114s] writing dependency_links to ../../build/agv_config/agv_config.egg-info/dependency_links.txt
+[2.114s] writing entry points to ../../build/agv_config/agv_config.egg-info/entry_points.txt
+[2.114s] writing requirements to ../../build/agv_config/agv_config.egg-info/requires.txt
+[2.114s] writing top-level names to ../../build/agv_config/agv_config.egg-info/top_level.txt
+[2.114s] writing manifest file '../../build/agv_config/agv_config.egg-info/SOURCES.txt'
+[2.147s] reading manifest file '../../build/agv_config/agv_config.egg-info/SOURCES.txt'
+[2.147s] writing manifest file '../../build/agv_config/agv_config.egg-info/SOURCES.txt'
+[2.147s] running build
+[2.148s] running build_py
+[2.148s] creating /home/hiep0247/hiep_ros2/build/agv_config/build
+[2.148s] creating /home/hiep0247/hiep_ros2/build/agv_config/build/lib
+[2.148s] creating /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/derive.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/schema.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/config_info_node.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/loader.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/cli.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.148s] copying agv_config/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config
+[2.149s] creating /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/diagnostics.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/common.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/drivers.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/xacro.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/gateway.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/nav2.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/safety.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] copying agv_config/generators/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators
+[2.149s] running install
+[2.154s] running install_lib
+[2.169s] creating /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/derive.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/schema.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/config_info_node.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.169s] creating /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/diagnostics.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/common.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/drivers.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/xacro.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/gateway.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/nav2.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.169s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/safety.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.170s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/generators/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators
+[2.170s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/loader.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.170s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/cli.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.170s] copying /home/hiep0247/hiep_ros2/build/agv_config/build/lib/agv_config/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config
+[2.170s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/derive.py to derive.cpython-312.pyc
+[2.172s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/schema.py to schema.cpython-312.pyc
+[2.175s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/config_info_node.py to config_info_node.cpython-312.pyc
+[2.175s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/diagnostics.py to diagnostics.cpython-312.pyc
+[2.178s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/common.py to common.cpython-312.pyc
+[2.178s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/drivers.py to drivers.cpython-312.pyc
+[2.178s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/xacro.py to xacro.cpython-312.pyc
+[2.178s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/gateway.py to gateway.cpython-312.pyc
+[2.178s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/nav2.py to nav2.cpython-312.pyc
+[2.179s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/safety.py to safety.cpython-312.pyc
+[2.180s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/generators/__init__.py to __init__.cpython-312.pyc
+[2.180s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/loader.py to loader.cpython-312.pyc
+[2.182s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/cli.py to cli.cpython-312.pyc
+[2.183s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config/__init__.py to __init__.cpython-312.pyc
+[2.184s] running install_data
+[2.184s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/ament_index
+[2.184s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/ament_index/resource_index
+[2.184s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/ament_index/resource_index/packages
+[2.185s] copying resource/agv_config -> /home/hiep0247/hiep_ros2/install/agv_config/share/ament_index/resource_index/packages
+[2.185s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config
+[2.185s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/launch
+[2.185s] copying launch/config.launch.py -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/launch
+[2.185s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config
+[2.185s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/models
+[2.186s] copying config/models/busan_amr.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/models
+[2.186s] copying config/models/tbd_amra.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/models
+[2.186s] creating /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] copying config/robots/BUSAN_AMR_SIM_MUX.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] copying config/robots/BUSAN_AMR_01_RSA.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] copying config/robots/TBD_AMR_01_RSA.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] copying config/robots/BUSAN_AMR_SIM.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] copying config/robots/BUSAN_AMR_01.yaml -> /home/hiep0247/hiep_ros2/install/agv_config/share/agv_config/config/robots
+[2.186s] running install_egg_info
+[2.212s] Copying ../../build/agv_config/agv_config.egg-info to /home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages/agv_config-0.3.0-py3.12.egg-info
+[2.214s] running install_scripts
+[2.317s] Installing agv_config script to /home/hiep0247/hiep_ros2/install/agv_config/lib/agv_config
+[2.317s] Installing config_info_node script to /home/hiep0247/hiep_ros2/install/agv_config/lib/agv_config
+[2.318s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_config/install.log'
+[2.371s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_config' returned '0': CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/unitree_go2_sim:/home/hiep0247/ros2_ws/install/unitree_go2_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/home/hiep0247/ros2_ws/install/champ_base:/home/hiep0247/ros2_ws/install/champ_msgs:/home/hiep0247/ros2_ws/install/champ:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_config/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_diagnostics/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_conveyor_opcua/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_control/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_config/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_hmi/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet_domains/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_fleet/lib/python3.12/site-packages:/home/hiep0247/ros2_ws/install/champ_msgs/lib/python3.12/site-packages:/opt/ros/jazzy/lib/python3.12/site-packages /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_config build --build-base /home/hiep0247/hiep_ros2/build/agv_config/build install --record /home/hiep0247/hiep_ros2/build/agv_config/install.log --install-scripts $base/lib/agv_config --single-version-externally-managed install_data

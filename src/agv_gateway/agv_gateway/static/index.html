@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<title>AGV</title>
+<style>
+:root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --dim:#8b949e; --ok:#3fb950; --warn:#e3b341;
+        --bad:#f85149; --info:#58a6ff; --orange:#f0883e; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.hidden { display:none !important; }
+button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; min-height:48px; padding:0 16px; cursor:pointer; }
+button:active { filter:brightness(1.3); }
+button.primary { background:#1f6feb; border-color:#1f6feb; }
+button.danger { background:#da3633; border-color:#da3633; font-weight:700; }
+button.active { outline:2px solid var(--info); }
+button:disabled { opacity:.4; cursor:not-allowed; }
+input { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:10px; min-height:48px; padding:0 12px; width:100%; }
+#login { display:flex; min-height:100%; align-items:center; justify-content:center; padding:24px; }
+#login form { width:100%; max-width:360px; display:grid; gap:12px; }
+#login h1 { margin:0 0 8px; font-size:28px; }
+#loginerr { color:var(--bad); min-height:1.4em; }
+#app { display:flex; flex-direction:column; height:100%; padding-top:env(safe-area-inset-top); }
+header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+header .name { font-weight:700; }
+.dot { width:12px; height:12px; border-radius:50%; background:var(--bad); display:inline-block; }
+.dot.ok { background:var(--ok); }
+.badge { padding:2px 10px; border-radius:999px; font-size:14px; font-weight:700; border:1px solid var(--line); }
+.mode-AUTO { background:#0b3d1e; color:var(--ok); border-color:var(--ok); }
+.mode-MANUAL { background:#0c2d5a; color:var(--info); border-color:var(--info); }
+.mode-MAINTENANCE { background:#3b2a00; color:var(--warn); border-color:var(--warn); }
+.mode-FAULT { background:#4a2400; color:var(--orange); border-color:var(--orange); }
+.mode-ESTOP { background:#5b1210; color:var(--bad); border-color:var(--bad); }
+.mode-UNKNOWN { background:#21262d; color:var(--dim); border-color:var(--line); }
+.sp { flex:1; }
+#lost { background:var(--bad); color:#fff; text-align:center; padding:6px; font-weight:700; }
+nav { display:flex; background:var(--panel); border-bottom:1px solid var(--line); }
+nav button { flex:1; border:0; border-radius:0; background:transparent; border-bottom:3px solid transparent; color:var(--dim); }
+nav button.on { color:var(--text); border-bottom-color:var(--info); }
+main { flex:1; overflow:auto; padding:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+section { display:none; }
+section.on { display:block; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card h3 { margin:0 0 8px; font-size:15px; color:var(--dim); font-weight:600; }
+.row { display:flex; flex-wrap:wrap; gap:8px; }
+.row > button { flex:1; min-width:96px; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; }
+.kv div:nth-child(odd) { color:var(--dim); }
+#stickwrap { display:flex; flex-direction:column; align-items:center; gap:12px; }
+#stick { width:min(70vw, 280px); height:min(70vw, 280px); border-radius:50%; background:#0b1220; border:2px solid var(--line); position:relative; touch-action:none; user-select:none; }
+#stick.off { opacity:.35; }
+#knob { position:absolute; width:34%; height:34%; border-radius:50%; background:var(--info); left:33%; top:33%; pointer-events:none; }
+#drivestatus { text-align:center; min-height:1.5em; color:var(--dim); }
+#drivestatus.bad { color:var(--bad); font-weight:700; }
+#mapwrap { position:relative; height:calc(100vh - 230px); min-height:260px; }
+#mapcanvas { width:100%; height:100%; background:#000; border-radius:12px; touch-action:none; }
+#mapbtns { position:absolute; right:8px; top:8px; display:grid; gap:6px; }
+#mapbtns button { min-height:40px; min-width:40px; padding:0; opacity:.9; }
+.err { border-left:6px solid var(--warn); }
+.err.c1 { border-left-color:var(--orange); }
+.err.c2 { border-left-color:var(--bad); }
+.err h4 { margin:0 0 4px; }
+.err ul { margin:4px 0 8px 18px; padding:0; color:var(--dim); }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+#toast { position:fixed; left:12px; right:12px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:10; display:grid; gap:8px; pointer-events:none; }
+#toast div { background:#21262d; border:1px solid var(--line); border-left:6px solid var(--info); border-radius:10px; padding:10px 12px; }
+#toast div.warn { border-left-color:var(--warn); } #toast div.bad { border-left-color:var(--bad); }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <form id="loginform" autocomplete="on">
+    <h1>🤖 AGV HMI</h1>
+    <div id="serverwrap" class="hidden">
+      <input id="serverurl" name="server" placeholder="https://192.168.1.50:8080" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div id="serverhint" style="font-size:12px;color:var(--dim);margin-top:4px">Chỉ chấp nhận HTTPS (RSA-2048) khi chạy ứng dụng Android</div>
+    </div>
+    <input id="u" name="username" placeholder="Tên đăng nhập" autocomplete="username" autocapitalize="none" required>
+    <input id="p" name="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+    <button class="primary" type="submit">Đăng nhập</button>
+    <div id="loginerr"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <span class="dot" id="conn"></span><span class="name" id="robotname">AGV</span>
+    <span class="badge" id="modebadge">—</span>
+    <span id="battery">🔋 —</span>
+    <span id="safety">🛡 —</span>
+    <span class="sp"></span>
+    <button id="estop" class="danger">⛔ E-STOP</button>
+  </header>
+  <div id="lost" class="hidden">MẤT KẾT NỐI VỚI ROBOT</div>
+  <nav id="tabs">
+    <button data-tab="control" class="on">Điều khiển</button>
+    <button data-tab="map">Bản đồ</button>
+    <button data-tab="errors">Lỗi <span id="errcount"></span></button>
+    <button data-tab="system">Hệ thống</button>
+  </nav>
+  <main>
+    <section id="tab-control" class="on">
+      <div class="card">
+        <h3>Chế độ</h3>
+        <div class="row" id="modebtns">
+          <button data-mode="MANUAL">MANUAL</button>
+          <button data-mode="AUTO">AUTO</button>
+          <button data-mode="MAINTENANCE" id="btn-maint" class="hidden">MAINTENANCE</button>
+        </div>
+        <div id="modeinfo" style="margin-top:8px;color:var(--dim)"></div>
+        <div class="row" style="margin-top:8px"><button id="release" class="hidden">Nhả E-stop mềm</button></div>
+      </div>
+      <div class="card" id="drivecard">
+        <h3>Lái tay <span id="holder"></span></h3>
+        <div id="stickwrap">
+          <div id="stick" class="off"><div id="knob"></div></div>
+          <label style="width:100%">Tốc độ tối đa: <b id="scaletxt">30%</b>
+            <input id="speedscale" type="range" min="10" max="100" value="30" style="min-height:32px;padding:0"></label>
+          <label id="overridelabel" class="hidden" style="width:100%;color:var(--orange)">
+            <input type="checkbox" id="override" style="width:auto;min-height:0"> Tắt vùng safety (Engineer, chỉ khi lái tay)</label>
+          <div id="drivestatus"></div>
+          <button id="takeover" class="hidden">Giành quyền điều khiển</button>
+        </div>
+      </div>
+      <div class="card"><h3>Robot</h3><div class="kv" id="robotkv"></div></div>
+    </section>
+
+    <section id="tab-map">
+      <div id="mapwrap"><canvas id="mapcanvas"></canvas>
+        <div id="mapbtns"><button id="zin">＋</button><button id="zout">－</button><button id="follow" class="active">◎</button></div></div>
+    </section>
+
+    <section id="tab-errors">
+      <div id="activeerrors"></div>
+      <div class="card"><h3>Lịch sử gần đây</h3><table id="recent"></table></div>
+    </section>
+
+    <section id="tab-system">
+      <div class="card"><h3>Tài khoản</h3><div class="kv" id="userkv"></div><div class="row" style="margin-top:8px"><button id="logout">Đăng xuất</button></div></div>
+      <div class="card"><h3>Cấu hình robot</h3><div class="kv" id="configkv"></div></div>
+      <div class="card"><h3>Liên kết giao tiếp</h3><table id="comm"></table></div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const kid of kids) n.append(kid instanceof Node ? kid : String(kid));
+  return n;
+}
+const CLASS_NAME = ['Cảnh báo', 'Dừng', 'An toàn'];
+const LINK_STATE = ['chưa rõ', 'đang nối', 'chập chờn', 'mất kết nối'];
+
+let token = sessionStorage.getItem('agv_token'), role = sessionStorage.getItem('agv_role'), user = sessionStorage.getItem('agv_user');
+let state = null, lastStateAt = 0, stream = null, streamRetry = 1000, currentTab = 'control';
+let teleop = null, granted = false, seq = 0, lastHb = 0, drivable = false, stick = { x: 0, y: 0 };
+let mapMeta = null, mapImg = null, mapVersion = '', view = { x: 0, y: 0, k: 1, follow: true };
+
+// ---------------------------------------------------------------- helpers
+function toast(text, kind) {
+  const n = el('div', { class: kind || '' }, text);
+  $('toast').append(n);
+  setTimeout(() => n.remove(), 5000);
+}
+const IS_CAPACITOR_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+let serverBase = sessionStorage.getItem('agv_server_base') || '';
+if (IS_CAPACITOR_APP) {
+  $('serverwrap').classList.remove('hidden');
+  if (!serverBase) serverBase = 'https://192.168.1.50:8080';
+  $('serverurl').value = serverBase;
+}
+function normalizedBase() {
+  if (!IS_CAPACITOR_APP) return '';
+  let v = ($('serverurl').value || serverBase || '').trim().replace(/\/+$/, '');
+  if (!v) throw new Error('Chưa nhập địa chỉ HTTPS của robot');
+  if (!v.startsWith('https://')) throw new Error('Ứng dụng Android bắt buộc kết nối HTTPS (https://...)');
+  serverBase = v;
+  sessionStorage.setItem('agv_server_base', serverBase);
+  return serverBase;
+}
+function apiUrl(path) {
+  const base = IS_CAPACITOR_APP ? normalizedBase() : '';
+  return base + path;
+}
+function wsUrl(path) {
+  if (IS_CAPACITOR_APP) {
+    const base = normalizedBase();
+    return base.replace(/^https:/, 'wss:') + path;
+  }
+  return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + path;
+}
+function canDrive() { return role === 'operator' || role === 'engineer'; }
+
+let wakeLock = null;
+async function ensureWakeLock() {
+  if (!('wakeLock' in navigator) || document.hidden || !token) return;
+  try {
+    if (!wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* device or browser refused wake lock */ }
+}
+function releaseWakeLock() {
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+}
+
+async function api(path, opts) {
+  opts = Object.assign({}, opts || {});
+  const headers = Object.assign({}, opts.headers || {});
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.body); }
+  opts.headers = headers;
+  const r = await fetch(apiUrl(path), opts);
+  if (r.status === 401 && path !== '/api/v1/auth/login') { logout('Phiên đăng nhập đã hết hạn'); throw new Error('401'); }
+  return r;
+}
+async function apiJson(path, opts) {
+  const r = await api(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.detail || r.statusText); e.code = data.code; e.status = r.status; throw e; }
+  return data;
+}
+
+// ---------------------------------------------------------------- login / logout
+$('loginform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('loginerr').textContent = '';
+  try {
+    const d = await apiJson('/api/v1/auth/login', { method: 'POST', body: { username: $('u').value.trim(), password: $('p').value } });
+    token = d.access_token; role = d.role; user = d.user;
+    sessionStorage.setItem('agv_token', token); sessionStorage.setItem('agv_role', role); sessionStorage.setItem('agv_user', user);
+    $('p').value = '';
+    enterApp();
+  } catch (e) { $('loginerr').textContent = e.message; }
+});
+function logout(message) {
+  stopTeleop();
+  token = role = user = null; state = null;
+  releaseWakeLock();
+  sessionStorage.removeItem('agv_token'); sessionStorage.removeItem('agv_role'); sessionStorage.removeItem('agv_user');
+  if (stream) { const s = stream; stream = null; s.close(); }
+  $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+  $('loginerr').textContent = message || '';
+}
+$('logout').addEventListener('click', () => logout(''));
+
+function enterApp() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('btn-maint').classList.toggle('hidden', role !== 'engineer');
+  $('overridelabel').classList.toggle('hidden', role !== 'engineer');
+  $('drivecard').classList.toggle('hidden', !canDrive());
+  $('userkv').replaceChildren(...kv([['Người dùng', user], ['Vai trò', role]]));
+  ensureWakeLock(); connectStream(); showTab(currentTab);
+}
+
+// ---------------------------------------------------------------- live state (WebSocket)
+function connectStream() {
+  if (!token || stream) return;
+  const ws = new WebSocket(wsUrl('/api/v1/stream'));
+  stream = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }));
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'hello') { streamRetry = 1000; }
+    else if (m.type === 'state') { state = m.data; lastStateAt = performance.now(); render(); }
+    else if (m.type === 'event') { onEvent(m.data); }
+    else if (m.type === 'error' && m.code === 'unauthorized') { logout('Phiên đăng nhập đã hết hạn'); }
+  };
+  ws.onclose = () => {
+    if (stream === ws) { stream = null; if (token) setTimeout(connectStream, streamRetry); streamRetry = Math.min(10000, streamRetry * 2); }
+  };
+}
+setInterval(() => {
+  const ok = state !== null && performance.now() - lastStateAt < 2000;
+  $('conn').classList.toggle('ok', ok);
+  $('lost').classList.toggle('hidden', ok || !token);
+  if (!ok) stick = { x: 0, y: 0 };
+}, 500);
+
+function onEvent(e) {
+  if (e.state === 0) toast(e.code + ' ' + (e.detail || ''), e.error_class >= 1 ? 'bad' : 'warn');
+  if (currentTab === 'errors') loadErrors();
+}
+
+// ---------------------------------------------------------------- rendering
+function kv(pairs) { const out = []; for (const [k, v] of pairs) { out.push(el('div', null, k), el('div', null, v === null || v === undefined || v === '' ? '—' : v)); } return out; }
+function render() {
+  const s = state; if (!s) return;
+  $('robotname').textContent = s.robot || 'AGV';
+  const mb = $('modebadge'); mb.textContent = s.mode.name; mb.className = 'badge mode-' + s.mode.name;
+  $('battery').textContent = '🔋 ' + (s.battery.percent === null ? '—' : Math.round(s.battery.percent) + '%');
+  $('safety').textContent = '🛡 ' + (s.safety.state || '—') + (s.safety.override.length ? ' (TẮT)' : '');
+  $('errcount').textContent = s.errors.count ? '(' + s.errors.count + ')' : '';
+  for (const b of document.querySelectorAll('#modebtns button')) b.classList.toggle('active', b.dataset.mode === s.mode.requested);
+  $('modeinfo').textContent = (s.mode.reason ? s.mode.reason + '. ' : '') + (s.mode.blocking.length ? 'Đang bị chặn bởi: ' + s.mode.blocking.join(', ') : '');
+  $('release').classList.toggle('hidden', !(s.mode.name === 'ESTOP' && canDrive()));
+  $('holder').textContent = s.control && s.control.holder ? '· đang lái: ' + s.control.holder.user : '';
+  const p = s.pose;
+  $('robotkv').replaceChildren(...kv([
+    ['Vị trí', p ? p.x.toFixed(2) + ', ' + p.y.toFixed(2) + ' m' : null], ['Hướng', p ? (p.yaw * 180 / Math.PI).toFixed(0) + '°' : null],
+    ['Tốc độ', s.speed.linear.toFixed(2) + ' m/s · ' + s.speed.angular.toFixed(2) + ' rad/s'],
+    ['Điện áp pin', s.battery.voltage === null ? null : s.battery.voltage.toFixed(1) + ' V'], ['Vùng gần nhất', s.safety.nearest_m === null ? null : s.safety.nearest_m.toFixed(2) + ' m']]));
+  $('configkv').replaceChildren(...kv([['Dòng xe', s.config.model], ['Cấu hình', s.config.config_version], ['Mã hash', (s.config.config_hash || '').slice(0, 12)],
+    ['Khớp file', s.config.verified === null ? null : (s.config.verified ? 'có' : 'KHÔNG (cấu hình đã bị sửa)')]]));
+  const rows = [el('tr', null, el('th', null, 'Liên kết'), el('th', null, 'Trạng thái'), el('th', null, 'Lỗi cuối'))];
+  for (const l of s.comm) rows.push(el('tr', null, el('td', null, l.name), el('td', null, LINK_STATE[l.state] || l.state), el('td', null, l.last_error_code || '')));
+  $('comm').replaceChildren(...rows);
+  $('estop').disabled = s.mode.name === 'ESTOP';
+  if (s.map_version && s.map_version !== mapVersion) { mapVersion = s.map_version; loadMap(); }
+  if (currentTab === 'map') drawMap();
+  updateDriveStatus();
+}
+
+// ---------------------------------------------------------------- commands
+$('estop').addEventListener('click', async () => {
+  try { await apiJson('/api/v1/estop/soft', { method: 'POST', body: { engage: true } }); toast('E-stop mềm đã bật', 'bad'); }
+  catch (e) { toast('Không bật được E-stop: ' + e.message, 'bad'); }
+});
+$('release').addEventListener('click', async () => {
+  try { await apiJson('/api/v1/estop/soft', { method: 'POST', body: { engage: false } }); toast('Đã nhả E-stop mềm. Robot về MANUAL.'); }
+  catch (e) { toast(e.message, 'warn'); }
+});
+for (const b of document.querySelectorAll('#modebtns button')) {
+  b.addEventListener('click', async () => {
+    try { await apiJson('/api/v1/mode', { method: 'POST', body: { mode: b.dataset.mode } }); }
+    catch (e) { toast(e.message, 'warn'); }
+  });
+}
+
+// ---------------------------------------------------------------- tabs
+function showTab(name) {
+  currentTab = name;
+  for (const s of document.querySelectorAll('main > section')) s.classList.toggle('on', s.id === 'tab-' + name);
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  if (name === 'errors') loadErrors();
+  if (name === 'map') { drawMap(); }
+  syncTeleop();
+}
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+// ---------------------------------------------------------------- errors
+async function loadErrors() {
+  try {
+    const d = await apiJson('/api/v1/errors?lang=vi&limit=30');
+    const nodes = d.active.length ? [] : [el('div', { class: 'card' }, 'Không có lỗi nào đang bật ✅')];
+    for (const e of d.active) {
+      const info = e.info || {};
+      const card = el('div', { class: 'card err c' + e.class },
+        el('h4', null, e.code + ' · ' + (info.name || '') + ' [' + (CLASS_NAME[e.class] || e.class) + ']'),
+        el('div', null, e.detail || ''));
+      if (info.cause && info.cause.length) card.append(el('div', { style: 'margin-top:6px' }, 'Nguyên nhân nghi ngờ:'), el('ul', null, ...info.cause.map((t) => el('li', null, t))));
+      if (info.fix && info.fix.length) card.append(el('div', null, 'Cách xử lý:'), el('ul', null, ...info.fix.map((t) => el('li', null, t))));
+      if (e.state === 3) card.append(el('div', { style: 'color:var(--warn)' }, 'Nguyên nhân đã hết, đang chờ xác nhận.'));
+      if (canDrive()) card.append(el('button', { onclick: () => ack(e.code) }, 'Xác nhận'));
+      nodes.push(card);
+    }
+    $('activeerrors').replaceChildren(...nodes);
+    const rows = d.recent.map((r) => el('tr', null, el('td', null, (r.ts_iso || '').replace('T', ' ').slice(5, 19)), el('td', null, r.code), el('td', null, r.detail || '')));
+    $('recent').replaceChildren(...rows);
+  } catch (e) { toast('Không tải được danh sách lỗi: ' + e.message, 'warn'); }
+}
+async function ack(code) {
+  try { await apiJson('/api/v1/errors/' + code + '/ack', { method: 'POST', body: {} }); toast(code + ' đã xác nhận'); loadErrors(); }
+  catch (e) { toast(e.message, 'warn'); }
+}
+
+// ---------------------------------------------------------------- map
+async function loadMap() {
+  try {
+    const meta = await apiJson('/api/v1/map/meta');
+    const r = await api('/api/v1/map/image');
+    if (!r.ok) return;
+    const url = URL.createObjectURL(await r.blob());
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    URL.revokeObjectURL(url);
+    mapMeta = meta; mapImg = img;
+    const c = $('mapcanvas');
+    if (c.offsetWidth) { view.k = Math.min(c.offsetWidth / meta.width, c.offsetHeight / meta.height); view.x = 0; view.y = 0; }
+    drawMap();
+  } catch (e) { /* the robot has no map yet */ }
+}
+function worldToImage(p) { return { x: (p.x - mapMeta.origin_x) / mapMeta.resolution, y: mapMeta.height - (p.y - mapMeta.origin_y) / mapMeta.resolution }; }
+function drawMap() {
+  const c = $('mapcanvas'); if (!c.offsetWidth) return;
+  const dpr = window.devicePixelRatio || 1, W = c.offsetWidth, H = c.offsetHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  if (!mapImg || !mapMeta) { g.fillStyle = '#8b949e'; g.font = '16px sans-serif'; g.fillText('Robot chưa có bản đồ', 16, 32); return; }
+  const k = view.k; let ox = view.x, oy = view.y;
+  const pose = state && state.pose ? state.pose : null;
+  const rp = pose ? worldToImage(pose) : null;
+  if (view.follow && rp) { ox = W / 2 - rp.x * k; oy = H / 2 - rp.y * k; }
+  g.imageSmoothingEnabled = false;
+  g.drawImage(mapImg, ox, oy, mapMeta.width * k, mapMeta.height * k);
+  if (rp) {
+    g.save(); g.translate(ox + rp.x * k, oy + rp.y * k); g.rotate(-pose.yaw);
+    g.fillStyle = '#58a6ff'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(14, 0); g.lineTo(-10, 8); g.lineTo(-6, 0); g.lineTo(-10, -8); g.closePath(); g.fill(); g.stroke(); g.restore();
+  }
+}
+$('zin').addEventListener('click', () => { view.k *= 1.25; drawMap(); });
+$('zout').addEventListener('click', () => { view.k /= 1.25; drawMap(); });
+$('follow').addEventListener('click', () => { view.follow = !view.follow; $('follow').classList.toggle('active', view.follow); drawMap(); });
+(function () {
+  const c = $('mapcanvas'); let last = null;
+  c.addEventListener('pointerdown', (ev) => { last = { x: ev.clientX, y: ev.clientY }; c.setPointerCapture(ev.pointerId); });
+  c.addEventListener('pointermove', (ev) => {
+    if (!last) return;
+    if (view.follow) { view.follow = false; $('follow').classList.remove('active'); }
+    view.x += ev.clientX - last.x; view.y += ev.clientY - last.y; last = { x: ev.clientX, y: ev.clientY }; drawMap();
+  });
+  for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => { last = null; });
+  window.addEventListener('resize', () => { if (currentTab === 'map') drawMap(); });
+})();
+
+// ---------------------------------------------------------------- driving by hand
+function wantTeleop() { return !!token && canDrive() && currentTab === 'control' && !document.hidden; }
+function syncTeleop() { if (wantTeleop()) startTeleop(false); else stopTeleop(); }
+function startTeleop(force) {
+  if (teleop) return;
+  const ws = new WebSocket(wsUrl('/api/v1/teleop'));
+  teleop = ws; granted = false; seq = 0; lastHb = 0; drivable = false;
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token, force: !!force }));
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'granted') { granted = true; lastHb = performance.now(); $('takeover').classList.add('hidden'); }
+    else if (m.type === 'hb') { lastHb = performance.now(); drivable = m.drivable; }
+    else if (m.type === 'denied') { setDrive(m.reason, true); if (role === 'engineer') $('takeover').classList.remove('hidden'); }
+    else if (m.type === 'revoked') { granted = false; toast('Người khác đã giành quyền điều khiển', 'warn'); }
+    else if (m.type === 'stale') { toast('Mất lệnh điều khiển, robot đã dừng', 'warn'); }
+    else if (m.type === 'error' && m.code !== 'mode') { toast(m.message, 'warn'); }
+  };
+  ws.onclose = () => { if (teleop === ws) { teleop = null; granted = false; updateDriveStatus(); if (wantTeleop()) setTimeout(syncTeleop, 1500); } };
+}
+function stopTeleop() {
+  if (!teleop) return;
+  const ws = teleop; teleop = null; granted = false;
+  try { ws.send(JSON.stringify({ type: 'release' })); } catch (e) { /* already closed */ }
+  ws.close();
+  stick = { x: 0, y: 0 }; moveKnob(); updateDriveStatus();
+}
+function velocity() {
+  const lim = (state && state.limits) || { max_linear: 0.3, max_reverse: 0.2, max_angular: 0.4 };
+  if (Math.hypot(stick.x, stick.y) < 0.08) return { vx: 0, wz: 0 };
+  const sc = Number($('speedscale').value) / 100, up = -stick.y;
+  return { vx: (up >= 0 ? up * lim.max_linear : up * lim.max_reverse) * sc, wz: -stick.x * lim.max_angular * sc };
+}
+// The frames ARE the heartbeat: 20 per second, zeros included. If the robot stops answering, stop sending.
+setInterval(() => {
+  if (!teleop || !granted || teleop.readyState !== 1) return;
+  if (performance.now() - lastHb > 1000) { updateDriveStatus(); return; }
+  const v = velocity();
+  teleop.send(JSON.stringify({ seq: seq++, vx: v.vx, wz: v.wz, override: role === 'engineer' && $('override').checked }));
+}, 50);
+function setDrive(text, bad) { const d = $('drivestatus'); d.textContent = text; d.classList.toggle('bad', !!bad); }
+function updateDriveStatus() {
+  const live = teleop && granted && performance.now() - lastHb <= 1000;
+  $('stick').classList.toggle('off', !(live && drivable));
+  if (!canDrive()) return;
+  if (!teleop) setDrive('Chưa kết nối điều khiển', false);
+  else if (!granted) { if (!$('drivestatus').classList.contains('bad')) setDrive('Đang xin quyền điều khiển…', false); }
+  else if (!live) setDrive('Mất liên lạc với robot: đã ngừng gửi lệnh', true);
+  else if (!drivable) setDrive('Chế độ ' + (state ? state.mode.name : '') + ' không cho lái tay. Chọn MANUAL.', true);
+  else setDrive('Sẵn sàng lái · kéo cần điều khiển', false);
+}
+setInterval(updateDriveStatus, 300);
+$('takeover').addEventListener('click', () => { stopTeleop(); setDrive('', false); startTeleop(true); });
+$('speedscale').addEventListener('input', () => { $('scaletxt').textContent = $('speedscale').value + '%'; });
+
+const stickEl = $('stick'), knob = $('knob');
+function moveKnob() { knob.style.left = (33 + stick.x * 33) + '%'; knob.style.top = (33 + stick.y * 33) + '%'; }
+function stickPos(ev) {
+  const r = stickEl.getBoundingClientRect();
+  let dx = (ev.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (ev.clientY - (r.top + r.height / 2)) / (r.height / 2);
+  const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
+  return { x: dx, y: dy };
+}
+stickEl.addEventListener('pointerdown', (ev) => { stickEl.setPointerCapture(ev.pointerId); stick = stickPos(ev); moveKnob(); });
+stickEl.addEventListener('pointermove', (ev) => { if (stickEl.hasPointerCapture(ev.pointerId)) { stick = stickPos(ev); moveKnob(); } });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stickEl.addEventListener(t, () => { stick = { x: 0, y: 0 }; moveKnob(); });
+
+// A phone that goes to the background or loses the page must let go of the robot at once.
+document.addEventListener('visibilitychange', () => { syncTeleop(); if (document.hidden) releaseWakeLock(); else ensureWakeLock(); });
+window.addEventListener('pagehide', () => { stopTeleop(); releaseWakeLock(); });
+if (IS_CAPACITOR_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+  window.Capacitor.Plugins.App.addListener('appStateChange', (s) => { if (!s.isActive) { stopTeleop(); releaseWakeLock(); } else { syncTeleop(); ensureWakeLock(); } });
+  window.Capacitor.Plugins.App.addListener('backButton', () => { stopTeleop(); });
+}
+if (!IS_CAPACITOR_APP && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+if (token) enterApp();
+</script>
+</body>
+</html>

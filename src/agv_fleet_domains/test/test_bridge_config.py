@@ -28,6 +28,56 @@ def test_validation():
         raise AssertionError(bad)
 
 
+def _topics(text):
+    import yaml
+    data = yaml.safe_load(text)
+    return data, data["topics"]
+
+
+def test_every_topic_has_the_right_direction():
+    data, topics = _topics(B.bridge_yaml_text("AGV002", 22, 20))
+    assert (data["from_domain"], data["to_domain"]) == (22, 20)          # file level = robot -> server
+    uplink = {"/fleet/robot_state", "/fleet/events", "/fleet/map_request"}
+    downlink = {"/fleet/snapshot", "/fleet/map_context", "/fleet/command", "/fleet/map_catalog", "/fleet/map_chunk"}
+    assert set(topics) == uplink | downlink
+    for name in uplink:                                                   # inherit the file-level pair
+        assert "from_domain" not in topics[name] and "to_domain" not in topics[name]
+    for name in downlink:                                                 # explicit: server domain -> robot domain
+        assert (topics[name]["from_domain"], topics[name]["to_domain"]) == (20, 22), name
+
+
+def test_no_reversed_flag_is_used_any_more():
+    for rid, dom in (("AGV001", 21), ("AGV002", 22), ("AGV017", 37)):
+        assert "reversed" not in B.bridge_yaml_text(rid, dom, 20)
+
+
+def test_map_sharing_qos():
+    _, topics = _topics(B.bridge_yaml_text("AGV001", 21, 20))
+    assert topics["/fleet/map_catalog"]["qos"]["durability"] == "transient_local"   # late joiners get the catalog
+    assert topics["/fleet/map_catalog"]["qos"]["depth"] == 1
+    for name in ("/fleet/map_chunk", "/fleet/map_request"):
+        assert topics[name]["qos"]["reliability"] == "reliable"
+        assert topics[name]["qos"]["durability"] == "volatile"
+    assert topics["/fleet/map_chunk"]["qos"]["depth"] >= 50
+
+
+def test_directions_follow_a_non_default_fleet_domain():
+    data, topics = _topics(B.bridge_yaml_text("AGV003", 23, 40))
+    assert (data["from_domain"], data["to_domain"]) == (23, 40)
+    assert (topics["/fleet/snapshot"]["from_domain"], topics["/fleet/snapshot"]["to_domain"]) == (40, 23)
+
+
+def test_normalize_peers():
+    assert B.normalize_peers("") == "" and B.normalize_peers(None) == ""
+    assert B.normalize_peers(" 192.168.1.10 ,192.168.1.11;server-1.local 192.168.1.10") == "192.168.1.10;192.168.1.11;server-1.local"
+    for bad in ("300.1.1.1", "bad host!", "1.2.3", "192.168.1", "a_b"):
+        try:
+            B.normalize_peers(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

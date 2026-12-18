@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>agv_executive</name>
+  <version>0.1.0</version>
+  <description>Order execution state machine respecting ACS_AUTO vs LOCAL_HMI dispatch authority</description>
+  <maintainer email="dev@busan-amr.local">BUSAN AMR</maintainer>
+  <license>MIT</license>
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>agv_interfaces</depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

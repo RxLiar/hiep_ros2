@@ -2,6 +2,11 @@
 
 The active map is updated dynamically from ``/fleet/map_context``. Therefore
 ``map_id`` and ``map_version`` no longer need to be fixed in the launch command.
+
+Monitors PLC & safety interlocks (emergency_stop, stop_button, bumper_states,
+plc_connection_status, conveyor_cargo, safety_state) and reports them into
+``RobotState`` and ``/fleet/events`` so the Fleet Server never dispatches
+tasks to an interlocked or PLC-offline robot.
 """
 from __future__ import annotations
 
@@ -19,7 +24,16 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Int32, String
 
-from .protocol import RobotState, make_event, validate_map_id, validate_robot_id
+from .map_share import FLEET_MAP_ROOT, LIBRARY_DIR, MapSyncClient, make_request
+from .protocol import (
+    TOPIC_MAP_CATALOG,
+    TOPIC_MAP_CHUNK,
+    TOPIC_MAP_REQUEST,
+    RobotState,
+    make_event,
+    validate_map_id,
+    validate_robot_id,
+)
 
 
 def _yaw_from_quaternion(q) -> float:
@@ -50,13 +64,18 @@ class FleetAgent(Node):
 
         self.declare_parameter("robot_id", "AGV001")
         self.declare_parameter("robot_name", "Busan AGV 01")
-        # Backward-compatible optional initial map. Route context overrides it.
         self.declare_parameter("map_id", "")
         self.declare_parameter("map_version", 0)
         self.declare_parameter("source_namespace", "")
         self.declare_parameter("publish_hz", 5.0)
         self.declare_parameter("assume_online", True)
         self.declare_parameter("persist_map_context", True)
+        self.declare_parameter("map_sync_enabled", True)
+        self.declare_parameter("map_root", "")
+        self.declare_parameter("map_library_dir", "")
+        # PLC interlock monitoring.
+        self.declare_parameter("require_plc_online", False)
+        self.declare_parameter("plc_timeout_sec", 3.0)
 
         self.robot_id = validate_robot_id(self.get_parameter("robot_id").value)
         self.robot_name = str(self.get_parameter("robot_name").value or self.robot_id)
@@ -75,6 +94,8 @@ class FleetAgent(Node):
         self.persist_map_context = bool(
             self.get_parameter("persist_map_context").value
         )
+        self.require_plc_online = bool(self.get_parameter("require_plc_online").value)
+        self.plc_timeout_sec = max(0.5, float(self.get_parameter("plc_timeout_sec").value))
 
         self._context_path = (
             Path.home()
@@ -91,6 +112,20 @@ class FleetAgent(Node):
             connection="online" if self.assume_online else "offline",
         )
         self._sequence = 0
+
+        # Separate base error from PLC/safety interlock state so recovery restores cleanly.
+        self._base_error_level = "ok"
+        self._base_error_message = ""
+        self._estop_active = False
+        self._stop_button_active = False
+        self._bumper_state = {"left": False, "right": False}
+        self._belt_cargo: dict[int, bool] = {}
+        self._plc_seen = False
+        self._plc_online = False
+        self._plc_last_monotonic: float | None = None
+        self._plc_reported_offline = False
+        self._safety_interlock: str = ""
+
         if not initial_map_id:
             self._load_persisted_context()
 
@@ -115,6 +150,10 @@ class FleetAgent(Node):
             context_qos,
         )
 
+        self._sync: MapSyncClient | None = None
+        if bool(self.get_parameter("map_sync_enabled").value):
+            self._setup_map_sync()
+
         self.create_subscription(
             PoseWithCovarianceStamped,
             self._topic("amcl_pose"),
@@ -138,6 +177,14 @@ class FleetAgent(Node):
             10,
         )
 
+        # PLC & safety interlock subscriptions.
+        self.create_subscription(Bool, self._topic("emergency_stop"), self._estop_cb, 10)
+        self.create_subscription(Bool, self._topic("stop_button"), self._stop_button_cb, 10)
+        self.create_subscription(String, self._topic("bumper_states"), self._bumper_cb, 10)
+        self.create_subscription(String, self._topic("plc_connection_status"), self._plc_connection_cb, 10)
+        self.create_subscription(String, self._topic("conveyor_cargo"), self._conveyor_cargo_cb, 10)
+        self.create_subscription(String, self._topic("safety_state"), self._safety_state_cb, 10)
+
         hz = max(0.5, min(20.0, float(self.get_parameter("publish_hz").value)))
         self.create_timer(1.0 / hz, self._publish_state)
         map_label = (
@@ -149,6 +196,70 @@ class FleetAgent(Node):
             f"Fleet Agent started: robot={self.robot_id}, map={map_label}, "
             f"source_namespace=/{self.source_namespace or '(root)'}"
         )
+
+    def _emit_event(self, event_type: str, message: str, **extra) -> None:
+        event = String()
+        event.data = make_event(event_type, self.robot_id, message, **extra)
+        self._event_pub.publish(event)
+
+    # -- shared maps ---------------------------------------------------------------------------
+    def _setup_map_sync(self) -> None:
+        root = str(self.get_parameter("map_root").value or "").strip() or str(FLEET_MAP_ROOT)
+        reliable = lambda durability, depth: QoSProfile(  # noqa: E731
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=durability,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=depth,
+        )
+        self._map_request_pub = self.create_publisher(
+            String, TOPIC_MAP_REQUEST, reliable(DurabilityPolicy.VOLATILE, 20)
+        )
+        library = str(self.get_parameter("map_library_dir").value or "").strip()
+        library_dir = None if library.lower() == "none" else (library or str(LIBRARY_DIR))
+        self._sync = MapSyncClient(
+            root,
+            library_dir=library_dir,
+            send_request=self._send_map_request,
+            log=lambda text: self.get_logger().info(text),
+            on_event=self._map_sync_event,
+        )
+        self.create_subscription(
+            String, TOPIC_MAP_CATALOG, self._map_catalog_cb, reliable(DurabilityPolicy.TRANSIENT_LOCAL, 1)
+        )
+        self.create_subscription(
+            String, TOPIC_MAP_CHUNK, self._map_chunk_cb, reliable(DurabilityPolicy.VOLATILE, 100)
+        )
+        self.create_timer(1.0, self._map_sync_tick)
+        self.get_logger().info(
+            f"Map sync on: shared maps are installed into {root}"
+            + (f" and copied to the map library {library_dir}" if library_dir else "")
+        )
+
+    def _send_map_request(self, map_id: str, sha256: str) -> None:
+        msg = String()
+        msg.data = make_request(self.robot_id, map_id, sha256)
+        self._map_request_pub.publish(msg)
+
+    def _map_sync_event(self, event_type: str, message: str, map_id: str) -> None:
+        self._emit_event(event_type, message, map_id=map_id)
+
+    def _map_catalog_cb(self, msg: String) -> None:
+        try:
+            self._sync.on_catalog(msg.data)
+        except Exception as exc:
+            self.get_logger().warn(f"Map catalog handling failed: {exc}")
+
+    def _map_chunk_cb(self, msg: String) -> None:
+        try:
+            self._sync.on_chunk(msg.data)
+        except Exception as exc:
+            self.get_logger().warn(f"Map chunk handling failed: {exc}")
+
+    def _map_sync_tick(self) -> None:
+        try:
+            self._sync.tick()
+        except Exception as exc:
+            self.get_logger().warn(f"Map sync tick failed: {exc}")
 
     def _topic(self, suffix: str) -> str:
         suffix = suffix.strip("/")
@@ -234,16 +345,13 @@ class FleetAgent(Node):
                     f"Map context updated: {map_id} v{map_version}, "
                     f"route={self.state.route_name or self.state.route_id or '-'}"
                 )
-                event = String()
-                event.data = make_event(
+                self._emit_event(
                     "map_context_updated",
-                    self.robot_id,
                     f"Map changed to {map_id} v{map_version}",
                     map_id=map_id,
                     map_version=map_version,
                     route_id=self.state.route_id,
                 )
-                self._event_pub.publish(event)
         except Exception as exc:
             self.get_logger().warn(f"Invalid /fleet/map_context payload: {exc}")
 
@@ -271,31 +379,34 @@ class FleetAgent(Node):
     def _robot_status_cb(self, msg: String) -> None:
         text = str(msg.data or "").strip()
         if not text:
-            self.state.error_level = "ok"
-            self.state.error_message = ""
+            self._base_error_level = "ok"
+            self._base_error_message = ""
+            self._sync_effective_error()
             return
         try:
             payload = json.loads(text)
             if isinstance(payload, dict):
                 level = str(payload.get("level", payload.get("severity", "error"))).lower()
                 message = str(payload.get("message", payload.get("msg", text)))
-                self.state.error_level = "warn" if level in {"warn", "warning"} else (
+                self._base_error_level = "warn" if level in {"warn", "warning"} else (
                     "ok" if level in {"ok", "normal", "none"} else "error"
                 )
-                self.state.error_message = "" if self.state.error_level == "ok" else message
+                self._base_error_message = "" if self._base_error_level == "ok" else message
+                self._sync_effective_error()
                 return
         except Exception:
             pass
         upper = text.upper()
         if upper in {"OK", "NORMAL", "NONE", "CLEAR", "NO ERROR", "NO ERRORS"}:
-            self.state.error_level = "ok"
-            self.state.error_message = ""
+            self._base_error_level = "ok"
+            self._base_error_message = ""
         elif upper.startswith("WARN"):
-            self.state.error_level = "warn"
-            self.state.error_message = text
+            self._base_error_level = "warn"
+            self._base_error_message = text
         else:
-            self.state.error_level = "error"
-            self.state.error_message = text
+            self._base_error_level = "error"
+            self._base_error_message = text
+        self._sync_effective_error()
 
     def _moving_cb(self, msg: Bool) -> None:
         self.state.moving = bool(msg.data)
@@ -303,12 +414,141 @@ class FleetAgent(Node):
     def _nav_status_cb(self, msg: GoalStatusArray) -> None:
         self.state.nav_state = _goal_status_text(msg)
 
+    # -- PLC & safety interlock callbacks ------------------------------------------------------
+    def _estop_cb(self, msg: Bool) -> None:
+        active = bool(msg.data)
+        if active != self._estop_active:
+            self._estop_active = active
+            self.state.emergency_stop = active
+            self._emit_event(
+                "estop_active" if active else "estop_cleared",
+                "Emergency stop active" if active else "Emergency stop cleared",
+            )
+        else:
+            self.state.emergency_stop = active
+        self._sync_effective_error()
+
+    def _stop_button_cb(self, msg: Bool) -> None:
+        active = bool(msg.data)
+        if active != self._stop_button_active:
+            self._stop_button_active = active
+            self._emit_event(
+                "stop_button_pressed" if active else "stop_button_cleared",
+                "Physical STOP button active" if active else "Physical STOP button cleared",
+            )
+        self._sync_effective_error()
+
+    def _bumper_cb(self, msg: String) -> None:
+        try:
+            payload = json.loads(str(msg.data or "{}"))
+            side = str(payload.get("side", "")).strip().lower()
+            triggered = bool(payload.get("triggered", False))
+        except Exception:
+            return
+        if side not in ("left", "right"):
+            return
+        was_any = any(self._bumper_state.values())
+        self._bumper_state[side] = triggered
+        now_any = any(self._bumper_state.values())
+        if now_any != was_any:
+            sides = ",".join(s for s, v in self._bumper_state.items() if v)
+            self._emit_event(
+                "bumper_triggered" if now_any else "bumper_cleared",
+                f"Bumper triggered ({sides})" if now_any else "Bumpers cleared",
+                side=sides or side,
+            )
+        self._sync_effective_error()
+
+    def _plc_connection_cb(self, msg: String) -> None:
+        state = str(msg.data or "").strip().lower()
+        online = (state == "online")
+        self._plc_last_monotonic = time.monotonic()
+        if online:
+            self._plc_seen = True
+        self._plc_online = online
+        self._evaluate_plc_health()
+
+    def _conveyor_cargo_cb(self, msg: String) -> None:
+        try:
+            payload = json.loads(str(msg.data or "{}"))
+            belt_id = int(payload["belt_id"])
+            has_cargo = bool(payload.get("has_cargo", False))
+        except Exception:
+            return
+        if 1 <= belt_id <= 4:
+            self._belt_cargo[belt_id] = has_cargo
+            self.state.cargo_count = sum(1 for v in self._belt_cargo.values() if v)
+
+    def _safety_state_cb(self, msg: String) -> None:
+        try:
+            payload = json.loads(str(msg.data or "{}"))
+            reason = str(payload.get("interlock_reason") or "").strip().lower()
+            if not reason and str(payload.get("state", "")).strip().lower() in {
+                "estop", "stop_button", "bumper", "plc_offline"
+            }:
+                reason = str(payload.get("state", "")).strip().lower()
+            self._safety_interlock = reason
+        except Exception:
+            return
+        self._sync_effective_error()
+
+    def _plc_is_faulted(self) -> bool:
+        enforce = self.require_plc_online or self._plc_seen
+        if not enforce:
+            return False
+        if not self._plc_online or self._plc_last_monotonic is None:
+            return True
+        return (time.monotonic() - self._plc_last_monotonic) > self.plc_timeout_sec
+
+    def _evaluate_plc_health(self) -> None:
+        faulted = self._plc_is_faulted()
+        if faulted and not self._plc_reported_offline:
+            self._plc_reported_offline = True
+            self._emit_event("plc_offline", "Mega2560 PLC offline")
+        elif not faulted and self._plc_reported_offline:
+            self._plc_reported_offline = False
+            self._emit_event("plc_online", "Mega2560 PLC online")
+        self._sync_effective_error()
+
+    def _sync_effective_error(self) -> None:
+        """Merge local hardware interlocks with /robot_status into RobotState."""
+        reasons: list[str] = []
+        if self._estop_active:
+            reasons.append("Emergency stop active")
+        if self._stop_button_active:
+            reasons.append("Physical STOP active")
+        if any(self._bumper_state.values()):
+            sides = "+".join(s for s, v in self._bumper_state.items() if v)
+            reasons.append(f"Bumper triggered ({sides})")
+        if self._plc_is_faulted():
+            reasons.append("PLC offline")
+        if self._safety_interlock and not reasons:
+            reasons.append(f"Safety interlock ({self._safety_interlock})")
+
+        if reasons:
+            self.state.error_level = "error"
+            self.state.error_message = "; ".join(reasons)
+        else:
+            self.state.error_level = self._base_error_level
+            self.state.error_message = self._base_error_message
+
     def _publish_state(self) -> None:
+        self._evaluate_plc_health()
         self._sequence += 1
         self.state.sequence = self._sequence
         self.state.stamp = time.time()
+        self.state.emergency_stop = self._estop_active
         if self.assume_online and self.state.connection == "offline":
             self.state.connection = "online"
+        if self._sync is not None:
+            try:
+                sync = self._sync.status()
+                self.state.map_sync_state = sync["state"]
+                self.state.map_sync_percent = sync["percent"]
+                self.state.shared_latest = sync["latest"]
+                self.state.shared_maps = sync["installed"]
+            except Exception as exc:
+                self.get_logger().warn(f"Cannot read map sync status: {exc}")
         msg = String()
         msg.data = self.state.to_json()
         self._state_pub.publish(msg)

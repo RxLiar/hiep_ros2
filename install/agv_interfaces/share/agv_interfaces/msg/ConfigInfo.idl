@@ -1,0 +1,44 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/ConfigInfo.msg
+// generated code does not contain a copyright notice
+
+#include "builtin_interfaces/msg/Time.idl"
+
+module agv_interfaces {
+  module msg {
+    @verbatim (language="comment", text=
+      "Which configuration is this robot running?  Published once by agv_config/config_info_node" "\n"
+      "(QoS: reliable + transient_local, depth 1) so any node, the gateway and the ACS can read it late.")
+    struct ConfigInfo {
+      builtin_interfaces::msg::Time loaded_at;
+
+      @verbatim (language="comment", text=
+        "layout of agv_config.yaml, e.g. \"1\"")
+      string schema_version;
+
+      @verbatim (language="comment", text=
+        "product line, e.g. BUSAN_AMR")
+      string model;
+
+      @verbatim (language="comment", text=
+        "e.g. BUSAN_AMR_01")
+      string robot_name;
+
+      @verbatim (language="comment", text=
+        "semver written in the config, e.g. 0.1.0")
+      string config_version;
+
+      @verbatim (language="comment", text=
+        "sha256 (hex) of the resolved configuration: same hash = same behaviour")
+      string config_hash;
+
+      @verbatim (language="comment", text=
+        "false when the files on disk no longer match the generated outputs")
+      boolean sources_verified;
+
+      @verbatim (language="comment", text=
+        "non-fatal findings of the validator")
+      sequence<string> warnings;
+    };
+  };
+};

@@ -1,0 +1,113 @@
+# Model BUSAN_AMR: defaults of the product line. A robot file (robots/<ID>.yaml) only lists what differs.
+# Values were taken from the files in use today (navigation_ekf.yaml, keya_hardware.yaml, robot_profile) so that
+# switching to agv_config does not change how the robot behaves, EXCEPT motion.max_*_accel/decel = 0.3 m/s^2
+# (physical braking you specified) which also makes the safety zones larger (see `agv_config show --derived`).
+schema_version: 1
+config_version: 0.1.0
+model: BUSAN_AMR
+
+robot:
+  length_m: 1.8
+  width_m: 0.7
+  center_x_m: 0.0
+  wheel_diameter_m: 0.2           # 200 mm drive wheel
+  wheel_separation_m: 0.5         # CẦN ĐO: value copied from keya_hardware.yaml
+  footprint_margin_m: 0.05        # Nav2 footprint = body + 0.05 m  ->  [[0.95, 0.40], ...] as today
+  base_frame: base_footprint
+
+hardware:
+  driver: keya                    # keya | esp32 | sim
+
+motion:
+  max_linear_velocity_mps: 1.0
+  cruise_velocity_mps: 0.8        # Nav2 FollowPath/desired_linear_vel today
+  max_reverse_velocity_mps: 0.5
+  max_angular_velocity_rps: 0.8
+  max_acceleration_mps2: 0.3
+  max_deceleration_mps2: 0.3
+  max_angular_acceleration_rps2: 1.0
+
+sensors:
+  front_lidar:
+    enabled: true
+    required_for_safety: true
+    topic: /front_lidar/scan
+    x_m: 0.9
+    y_m: 0.0
+    yaw_deg: 0.0
+  rear_lidar:
+    enabled: true
+    required_for_safety: true
+    topic: /rear_lidar/scan
+    x_m: -0.9
+    y_m: 0.0
+    yaw_deg: 180.0
+  camera:
+    enabled: false
+  imu:
+    enabled: true
+
+navigation:
+  controller_frequency_hz: 20.0
+  xy_goal_tolerance_m: 0.3        # today's Nav2 value; use a tighter goal checker only for docking
+  yaw_goal_tolerance_rad: 0.3
+
+battery:
+  nominal_voltage_v: 25.6
+  low_threshold_pct: 20
+  critical_threshold_pct: 10
+
+safety:
+  zones_from_motion: true
+  reaction_time_s: 0.3
+  margin_m: 0.15
+  slow_speed_mps: 0.15
+  slow_angular_rps: 0.30
+  side_stop_m: 0.10
+  side_slow_m: 0.40
+  require_scan: true
+  min_points: 3
+  lidar_mode: merged              # merged = /scan from laser_merger, dual = one topic per lidar
+
+topics:                           # names of the topics the AGV nodes share
+  cmd_vel_nav: /cmd_vel_nav       # Nav2 output when control.use_cmd_vel_mux is true
+  cmd_vel_teleop: /cmd_vel_teleop # teleop client (gateway / HMI)
+  cmd_vel_out: /cmd_vel           # mode_manager output = safety_monitor input
+  odom: /odometry/filtered
+  battery: /battery_state         # sensor_msgs/BatteryState from the BMS adapter (a later phase)
+  estop_hw: /agv/estop_hw         # std_msgs/Bool, true = hardware E-stop pressed (PLC/Mega adapter, a later phase)
+  amcl_pose: /amcl_pose
+  wheel_state: /agv/wheel_state   # agv_interfaces/WheelState from the motor adapter (a later phase)
+  imu: /imu
+
+control:
+  use_cmd_vel_mux: false          # true: Nav2 and teleop go through mode_manager (AUTO/MANUAL/FAULT/ESTOP)
+  nav_timeout_s: 0.5
+  teleop_timeout_s: 0.3
+  rate_hz: 30.0
+  teleop_heartbeat_required: false   # turn on once the gateway sends keep-alives (E016)
+
+diagnostics:
+  db_path: ~/.agv/errors.db       # persistent error history
+  lidar_timeout_s: 1.0
+  startup_grace_s: 10.0
+  localization_sigma_max_m: 0.5   # E003
+  overcurrent_a: 0.0              # E010 is off until the motor current limit is known
+  battery_comm_timeout_s: 5.0
+  battery_hysteresis_pct: 2.0
+
+gateway:                          # web / tablet / HMI door (agv_gateway); needs control.use_cmd_vel_mux
+  host: 0.0.0.0
+  port: 8080
+  tls_cert: ''                    # set both to serve HTTPS
+  tls_key: ''
+  token_ttl_s: 3600.0
+  allow_origins: ''
+  lease_timeout_s: 1.5
+  stream_hz: 5.0
+
+comm:
+  mqtt: {enabled: false, config: config/comm/mqtt/mqtt.yaml}
+  opcua: {enabled: false, config: config/comm/opcua/opcua.yaml}
+  can: {enabled: false, config: config/comm/can/can.yaml}
+  gateway: {enabled: false, config: config/comm/gateway/gateway.yaml}

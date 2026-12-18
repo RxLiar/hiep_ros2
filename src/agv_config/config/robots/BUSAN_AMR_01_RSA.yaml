@@ -1,0 +1,27 @@
+# Real AGV configured for Android Tablet APK + 3-layer RSA-2048 security (HTTPS + JWT RS256).
+# Run scripts/generate_rsa_certs.sh first, then:
+#   ros2 run agv_config agv_config generate BUSAN_AMR_01_RSA
+model: BUSAN_AMR
+config_version: 0.1.0
+robot:
+  name: BUSAN_AMR_01_RSA
+hardware:
+  driver: keya
+topics:
+  estop_hw: /emergency_stop
+control:
+  use_cmd_vel_mux: true
+comm:
+  gateway: {enabled: true}
+gateway:
+  host: 0.0.0.0
+  port: 8080
+  tls_cert: ~/.agv/gateway/certs/server.crt
+  tls_key: ~/.agv/gateway/certs/server.key
+  tls_ca_cert: ~/.agv/gateway/certs/ca.crt
+  tls_require_client_cert: false
+  jwt_alg: RS256
+  jwt_private_key: ~/.agv/gateway/certs/jwt_rsa_private.pem
+  jwt_public_key: ~/.agv/gateway/certs/jwt_rsa_public.pem
+  # Capacitor Android APK runs WebView on origin https://localhost
+  allow_origins: https://localhost
