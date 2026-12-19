@@ -31,6 +31,7 @@ from .protocol import (
     TOPIC_MAP_REQUEST,
     RobotState,
     make_event,
+    sanitize_route_path,
     validate_map_id,
     validate_robot_id,
 )
@@ -313,6 +314,7 @@ class FleetAgent(Node):
             map_id = validate_map_id(data.get("map_id", ""))
             map_version = max(1, int(data.get("map_version", 1)))
             old_map = (self.state.map_id, self.state.map_version)
+            old_route = self.state.route_id
 
             self.state.map_id = map_id
             self.state.map_version = map_version
@@ -327,6 +329,11 @@ class FleetAgent(Node):
             self.state.waypoint_total = max(
                 0, int(data.get("waypoint_total", 0) or 0)
             )
+            # 4.16: HMI gửi kèm đường đi gọn; thiếu khoá (HMI cũ) thì giữ nguyên, đổi route khác thì thay
+            if "route_path" in data:
+                self.state.route_path = sanitize_route_path(data.get("route_path"))
+            elif old_route != self.state.route_id:
+                self.state.route_path = []
 
             persisted = {
                 "robot_id": self.robot_id,

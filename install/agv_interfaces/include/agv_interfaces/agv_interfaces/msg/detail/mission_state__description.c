@@ -215,6 +215,7 @@ static char toplevel_type_raw_source[] =
   "uint8 STATE_COMPLETED        = 5\n"
   "uint8 STATE_FAILED           = 6\n"
   "uint8 STATE_CANCELLED        = 7\n"
+  "uint8 STATE_WAITING_CONFIRM  = 8\n"
   "\n"
   "std_msgs/Header header\n"
   "string order_id\n"
@@ -240,7 +241,7 @@ agv_interfaces__msg__MissionState__get_individual_type_description_source(
   static const rosidl_runtime_c__type_description__TypeSource source = {
     {agv_interfaces__msg__MissionState__TYPE_NAME, 31, 31},
     {msg_encoding, 3, 3},
-    {toplevel_type_raw_source, 470, 470},
+    {toplevel_type_raw_source, 503, 503},
   };
   return &source;
 }

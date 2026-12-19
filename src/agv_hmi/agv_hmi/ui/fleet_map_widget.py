@@ -13,42 +13,9 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
-DEFAULT_FACTORY_GRAPH = {
-    "map_id": "factory_main",
-    "nodes": [
-        {"node_id": "ST_HOME_01", "x": 2.0,  "y": 2.0, "node_type": "STATION",      "label": "Home 1"},
-        {"node_id": "ST_CHG_01",  "x": 2.0,  "y": 5.5, "node_type": "CHARGER",      "label": "Trạm sạc 1"},
-        {"node_id": "ST_CHG_02",  "x": 2.0,  "y": 8.5, "node_type": "CHARGER",      "label": "Trạm sạc 2"},
-        {"node_id": "WP_01",      "x": 6.0,  "y": 2.0, "node_type": "WAYPOINT",     "label": "Ngã 3 Tây"},
-        {"node_id": "WP_02",      "x": 6.0,  "y": 6.0, "node_type": "INTERSECTION", "label": "Ngã 4 TT"},
-        {"node_id": "WP_03",      "x": 12.0, "y": 2.0, "node_type": "PASSING_BAY",  "label": "Điểm tránh A"},
-        {"node_id": "WP_04",      "x": 12.0, "y": 6.0, "node_type": "DOOR",         "label": "Cửa A1"},
-        {"node_id": "WP_05",      "x": 18.0, "y": 2.0, "node_type": "WAYPOINT",     "label": "Hành lang Đông"},
-        {"node_id": "ST_CONV_01", "x": 18.0, "y": 6.0, "node_type": "CONVEYOR",     "label": "Băng tải 1"},
-        {"node_id": "ST_CONV_02", "x": 24.0, "y": 6.0, "node_type": "CONVEYOR",     "label": "Băng tải 2"},
-        {"node_id": "ST_DROP_01", "x": 24.0, "y": 2.0, "node_type": "STATION",      "label": "Kho Thành phẩm"},
-    ],
-    "edges": [
-        {"edge_id": "E01", "src": "ST_HOME_01", "dst": "WP_01",      "bidirectional": True, "max_speed_mps": 0.6},
-        {"edge_id": "E02", "src": "ST_CHG_01",  "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.5},
-        {"edge_id": "E03", "src": "ST_CHG_02",  "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.5},
-        {"edge_id": "E04", "src": "WP_01",      "dst": "WP_02",      "bidirectional": True, "max_speed_mps": 0.8},
-        {"edge_id": "E05", "src": "WP_01",      "dst": "WP_03",      "bidirectional": True, "max_speed_mps": 1.0},
-        {"edge_id": "E06", "src": "WP_02",      "dst": "WP_04",      "bidirectional": True, "max_speed_mps": 0.7},
-        {"edge_id": "E07", "src": "WP_03",      "dst": "WP_04",      "bidirectional": True, "max_speed_mps": 0.7},
-        {"edge_id": "E08", "src": "WP_03",      "dst": "WP_05",      "bidirectional": True, "max_speed_mps": 1.0},
-        {"edge_id": "E09", "src": "WP_04",      "dst": "ST_CONV_01", "bidirectional": True, "max_speed_mps": 0.6},
-        {"edge_id": "E10", "src": "WP_05",      "dst": "ST_CONV_01", "bidirectional": True, "max_speed_mps": 0.8},
-        {"edge_id": "E11", "src": "ST_CONV_01", "dst": "ST_CONV_02", "bidirectional": True, "max_speed_mps": 0.7},
-        {"edge_id": "E12", "src": "WP_05",      "dst": "ST_DROP_01", "bidirectional": True, "max_speed_mps": 0.9},
-        {"edge_id": "E13", "src": "ST_DROP_01", "dst": "ST_CONV_02", "bidirectional": True, "max_speed_mps": 0.7},
-    ],
-    "fixed_routes": [
-        {"id": "R1", "name": "Cấp liệu 1 (Home → BT1 → Kho TP)", "from": "ST_HOME_01", "via": ["ST_CONV_01"], "to": "ST_DROP_01"},
-        {"id": "R2", "name": "Trung chuyển (BT1 → BT2)",         "from": "ST_CONV_01", "via": [],             "to": "ST_CONV_02"},
-        {"id": "R3", "name": "Về sạc (Kho TP → Sạc 1)",          "from": "ST_DROP_01", "via": [],             "to": "ST_CHG_01"},
-    ],
-}
+from agv_hmi.ui import route_style as RS
+from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
+from agv_hmi.ui.i18n import tr
 
 NODE_COLORS = {
     "waypoint": QColor("#388BFD"),
@@ -123,6 +90,7 @@ class FleetMapWidget(QWidget):
         self._node_locks: dict[str, str] = {}
         self._show_graph_overlay = True
         self._graph_source = ""
+        self._route_overlay = True            # 4.16: vẽ lộ trình đang chạy của từng robot
 
         self._robot_screen_positions: dict[str, QPointF] = {}
         self._node_screen_positions: dict[str, QPointF] = {}
@@ -149,13 +117,13 @@ class FleetMapWidget(QWidget):
                     return True
                 except Exception as exc:
                     print(f"[FleetMapWidget] Cannot load factory graph {cand}: {exc}")
-        self.set_factory_graph(DEFAULT_FACTORY_GRAPH, source="default_tbd_amra")
+        self.set_factory_graph({}, source="")        # 4.16: không có dữ liệu thật => không vẽ đồ thị mẫu
         return False
 
     def set_factory_graph(self, data: dict, source: str = "custom") -> None:
         self._graph_nodes = [_norm_node(n) for n in (data.get("nodes") or []) if isinstance(n, dict)]
         self._graph_edges = [_norm_edge(e) for e in (data.get("edges") or [])]
-        self._fixed_routes = list(data.get("fixed_routes") or DEFAULT_FACTORY_GRAPH["fixed_routes"])
+        self._fixed_routes = list(data.get("fixed_routes") or [])
         self._graph_source = source
         self.update()
 
@@ -170,6 +138,24 @@ class FleetMapWidget(QWidget):
     def set_node_locks(self, locks: dict[str, str]) -> None:
         self._node_locks = dict(locks or {})
         self.update()
+
+    def has_graph(self) -> bool:
+        return bool(self._graph_nodes)
+
+    def set_show_robot_routes(self, on: bool) -> None:
+        self._route_overlay = bool(on)
+        self.update()
+
+    def robot_routes(self) -> list[tuple[dict, list[dict]]]:
+        """[(robot, items)] cho robot có route_path (items dạng route_style)."""
+        out = []
+        for r in self._robots:
+            path = r.get("route_path")
+            if isinstance(path, (list, tuple)) and len(path) >= 1:
+                items = RS.to_items(path)
+                if items:
+                    out.append((r, items))
+        return out
 
     def get_graph_nodes(self) -> list[dict]:
         return list(self._graph_nodes)
@@ -367,6 +353,9 @@ class FleetMapWidget(QWidget):
             if self._show_graph_overlay and self._graph_nodes:
                 self._draw_factory_graph(painter, to_screen)
 
+            if self._route_overlay:
+                self._draw_robot_routes(painter, to_screen)
+
             for robot in self._robots:
                 pos = to_screen(float(robot.get("x", 0.0)), float(robot.get("y", 0.0)), str(robot.get("robot_id", "")))
                 self._draw_robot(painter, robot, pos)
@@ -380,6 +369,34 @@ class FleetMapWidget(QWidget):
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"Fleet map paint error\n{exc}")
         finally:
             painter.end()
+
+    _ROUTE_PALETTE = [QColor("#58A6FF"), QColor("#F78166"), QColor("#56D364"), QColor("#D2A8FF"),
+                      QColor("#FFA657"), QColor("#79C0FF")]
+
+    def route_color(self, robot_id: str) -> QColor:
+        ids = sorted(str(r.get("robot_id", "")) for r in self._robots)
+        i = ids.index(robot_id) if robot_id in ids else 0
+        return self._ROUTE_PALETTE[i % len(self._ROUTE_PALETTE)]
+
+    def _draw_robot_routes(self, painter: QPainter, to_screen) -> None:
+        """Lộ trình đang chạy của từng robot, cùng ký hiệu với Navigation/Routes. Robot đang chọn: đầy đủ tên + khoảng cách."""
+        routes = self.robot_routes()
+        # vẽ robot không chọn trước (mờ hơn), robot chọn sau cùng để nằm trên
+        routes.sort(key=lambda t: str(t[0].get("robot_id", "")) == self._selected_robot_id)
+        for robot, items in routes:
+            rid = str(robot.get("robot_id", ""))
+            sel = rid == self._selected_robot_id or not self._selected_robot_id
+            cur = int(robot.get("waypoint_current", 0) or 0)          # 1-based: điểm đang đi tới
+            status = {}
+            for i in range(len(items)):
+                if cur and i < cur - 1:
+                    status[i] = "done"
+                elif cur and i == cur - 1:
+                    status[i] = "moving"
+            RS.draw_route(painter, items, to_screen, 1.0,
+                          overlay=True, selected=-1, status=status,
+                          color=self.route_color(rid), show_names=sel, show_dist=sel,
+                          width=2.6 if sel else 1.8, scale=1.0 if sel else 0.8, dim=not sel)
 
     def _map_target_rect(self) -> QRectF:
         if self._map_w <= 0 or self._map_h <= 0:
@@ -405,6 +422,10 @@ class FleetMapWidget(QWidget):
         for r in self._robots:
             xs.append(float(r.get("x", 0.0)))
             ys.append(float(r.get("y", 0.0)))
+        if self._route_overlay:
+            for _r, items in self.robot_routes():
+                for it in items:
+                    xs.append(it["x"]); ys.append(it["y"])
         if not xs:
             return lambda x, y, _rid="": QPointF(self.width() / 2.0, self.height() / 2.0)
         min_x, max_x = min(xs) - 2.0, max(xs) + 2.0
@@ -524,35 +545,44 @@ class FleetMapWidget(QWidget):
         painter.save()
         painter.setPen(QColor("#8B949E"))
         painter.setFont(QFont("Sans", 9))
-        caption = f"Thái Bình Dương AMRA · {self._map_id or 'factory_main'}"
+        caption = "Thái Bình Dương AMRA" + (f" · {self._map_id}" if self._map_id else "")
         if self._pixmap is not None and not self._pixmap.isNull():
             self._coordinate_map_info()
             caption += f"  |  coord: {self._last_coordinate_source}"
         painter.drawText(12, 20, caption)
 
-        # Chú thích phân loại nút giống giao diện ACS Web/Tablet
-        legend_rect = QRectF(10, self.height() - 32, min(self.width() - 20, 560), 24)
-        painter.setBrush(QColor(13, 17, 23, 225))
-        painter.setPen(QPen(QColor("#30363D"), 1))
-        painter.drawRoundedRect(legend_rect, 6, 6)
-
-        items = [
-            ("#388BFD", "Waypoint / Nút giao"),
-            ("#3FB950", "Trạm giao / Băng tải"),
-            ("#D29922", "Trạm sạc"),
-            ("#A371F7", "Điểm tránh / Cửa"),
-            ("#58A6FF", "Lộ trình A→B"),
-        ]
-        x = legend_rect.left() + 10
-        y = legend_rect.center().y()
-        painter.setFont(QFont("Sans", 8))
-        for hex_c, label in items:
-            painter.setBrush(QColor(hex_c))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPointF(x + 4, y), 4.0, 4.0)
-            painter.setPen(QColor("#8B949E"))
-            painter.drawText(QPointF(x + 12, y + 4), label)
-            x += len(label) * 5.6 + 22
+        # Chú giải: ký hiệu lộ trình (cùng bộ với Navigation/Routes) khi có robot đang chạy route;
+        # chú thích đồ thị làn chỉ hiện khi thật sự có đồ thị.
+        entries = []                                           # (kind, label) kind: route symbol hoặc màu hex
+        if self.robot_routes():
+            entries += [("sym:" + k, tr(key)) for k, key in RS.legend_items()]
+        if self._graph_nodes:
+            entries += [("#388BFD", "Waypoint / Nút giao"), ("#3FB950", "Trạm giao / Băng tải"),
+                        ("#D29922", "Trạm sạc"), ("#A371F7", "Điểm tránh / Cửa"), ("#58A6FF", "Lộ trình A→B")]
+        if entries:
+            painter.setFont(QFont("Sans", 8))
+            fm = painter.fontMetrics()
+            widths = [fm.horizontalAdvance(lbl) + 30 for _, lbl in entries]
+            total = min(self.width() - 20, int(sum(widths)) + 16)
+            legend_rect = QRectF(10, self.height() - 32, total, 24)
+            painter.setBrush(QColor(13, 17, 23, 225))
+            painter.setPen(QPen(QColor("#30363D"), 1))
+            painter.drawRoundedRect(legend_rect, 6, 6)
+            x = legend_rect.left() + 10
+            y = legend_rect.center().y()
+            for (kind, label), w in zip(entries, widths):
+                if x + w > legend_rect.right():
+                    break
+                if kind.startswith("sym:"):
+                    k = kind[4:]
+                    RS.draw_symbol(painter, x + 5, y, k, 5.5, RS.TYPE_COLOR.get(k, RS.TYPE_COLOR[RS.WORK]), k=0.5)
+                else:
+                    painter.setBrush(QColor(kind))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawEllipse(QPointF(x + 4, y), 4.0, 4.0)
+                painter.setPen(QColor("#8B949E"))
+                painter.drawText(QPointF(x + 14, y + 4), label)
+                x += w
         painter.restore()
 
     def _robot_color(self, robot: dict) -> QColor:
@@ -587,7 +617,8 @@ class FleetMapWidget(QWidget):
         painter.restore()
 
         painter.save()
-        painter.setPen(QColor("#E6EDF3"))
+        has_route = bool(robot.get("route_path")) and self._route_overlay
+        painter.setPen(self.route_color(robot_id) if has_route else QColor("#E6EDF3"))
         painter.setFont(QFont("Sans", 9, QFont.Weight.Bold))
         painter.drawText(QPointF(pos.x() + 18, pos.y() - 10), robot_id)
         painter.restore()

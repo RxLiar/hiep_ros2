@@ -4,9 +4,9 @@
 
 #include <string.h>
 
-#include "agv_interfaces/msg/detail/comm_health__struct.h"
-#include "agv_interfaces/msg/detail/comm_health__functions.h"
 #include "agv_interfaces/msg/detail/comm_health__type_support.h"
+#include "agv_interfaces/msg/detail/comm_health__functions.h"
+#include "agv_interfaces/msg/detail/comm_health__struct.h"
 #include "rosidl_typesupport_interface/macros.h"
 
 #ifdef __cplusplus

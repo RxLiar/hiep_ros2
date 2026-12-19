@@ -37,6 +37,7 @@ class Metaclass_MissionState(type):
         'STATE_COMPLETED': 5,
         'STATE_FAILED': 6,
         'STATE_CANCELLED': 7,
+        'STATE_WAITING_CONFIRM': 8,
     }
 
     @classmethod
@@ -77,6 +78,7 @@ class Metaclass_MissionState(type):
             'STATE_COMPLETED': cls.__constants['STATE_COMPLETED'],
             'STATE_FAILED': cls.__constants['STATE_FAILED'],
             'STATE_CANCELLED': cls.__constants['STATE_CANCELLED'],
+            'STATE_WAITING_CONFIRM': cls.__constants['STATE_WAITING_CONFIRM'],
         }
 
     @property
@@ -119,6 +121,11 @@ class Metaclass_MissionState(type):
         """Message constant 'STATE_CANCELLED'."""
         return Metaclass_MissionState.__constants['STATE_CANCELLED']
 
+    @property
+    def STATE_WAITING_CONFIRM(self):
+        """Message constant 'STATE_WAITING_CONFIRM'."""
+        return Metaclass_MissionState.__constants['STATE_WAITING_CONFIRM']
+
 
 class MissionState(metaclass=Metaclass_MissionState):
     """
@@ -133,6 +140,7 @@ class MissionState(metaclass=Metaclass_MissionState):
       STATE_COMPLETED
       STATE_FAILED
       STATE_CANCELLED
+      STATE_WAITING_CONFIRM
     """
 
     __slots__ = [

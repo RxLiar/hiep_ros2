@@ -205,6 +205,8 @@ struct MissionState_
     6u;
   static constexpr uint8_t STATE_CANCELLED =
     7u;
+  static constexpr uint8_t STATE_WAITING_CONFIRM =
+    8u;
 
   // pointer types
   using RawPtr =
@@ -331,6 +333,11 @@ constexpr uint8_t MissionState_<ContainerAllocator>::STATE_FAILED;
 // static constexpr member variable definitions are only needed in C++14 and below, deprecated in C++17
 template<typename ContainerAllocator>
 constexpr uint8_t MissionState_<ContainerAllocator>::STATE_CANCELLED;
+#endif  // __cplusplus < 201703L
+#if __cplusplus < 201703L
+// static constexpr member variable definitions are only needed in C++14 and below, deprecated in C++17
+template<typename ContainerAllocator>
+constexpr uint8_t MissionState_<ContainerAllocator>::STATE_WAITING_CONFIRM;
 #endif  // __cplusplus < 201703L
 
 }  // namespace msg

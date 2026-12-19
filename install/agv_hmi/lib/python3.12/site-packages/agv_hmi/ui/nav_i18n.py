@@ -41,3 +41,38 @@ _add("navp_up", "Đưa điểm lên trước", "Move point earlier")
 _add("navp_down", "Đưa điểm ra sau", "Move point later")
 _add("navp_del", "Xoá điểm", "Delete point")
 _add("navp_pick_wp", "— Chọn một điểm trong danh sách —", "— Select a point in the list —")
+
+
+# ── 4.15: loại điểm + nút dùng lại ──────────────────────────────────
+_add("navp_type_junction", "Nút giao", "Junction")
+_add("navp_type_work", "Điểm làm việc", "Work point")
+_add("navp_type_charge", "Trạm sạc", "Charging")
+_add("navp_type_home", "Điểm chờ (Home)", "Home")
+_add("navp_type_end", "Điểm kết thúc", "End point")
+_add("navp_type_new", "Loại điểm sẽ thêm", "New point type")
+_add("navp_type", "Loại điểm", "Point type")
+_add("navp_mode_add", "➕ Thêm / đi lại", "➕ Add / revisit")
+_add("navp_mode_select", "👆 Chọn điểm", "👆 Select")
+_add("navp_hint_add",
+     "Click chỗ trống: thêm điểm mới · Click vào điểm có sẵn: ĐI LẠI điểm đó (không tạo điểm mới) · Chuột phải: kéo map",
+     "Click empty space: add a new point · Click an existing point: REVISIT it (no duplicate) · Right-drag: pan")
+_add("navp_hint_select",
+     "Click vào điểm trên map để chọn · Chuyển sang «Thêm / đi lại» để vẽ lộ trình",
+     "Click a point on the map to select it · Switch to “Add / revisit” to draw the route")
+_add("navp_revisit_btn", "↩ Đi lại điểm này", "↩ Revisit this point")
+_add("navp_revisit_tip", "Thêm một lượt ghé lại nút đang chọn vào cuối lộ trình (trước điểm E)",
+     "Append another visit to the selected node at the end of the route (before E)")
+_add("navp_default_junction", "Nút giao {}", "Junction {}")
+_add("navp_revisit_tag", "↩ lại [{}]", "↩ again [{}]")
+_add("navp_same_node", "Xe đang ở nút này rồi — chọn nút khác hoặc click chỗ trống.",
+     "The robot is already at this node — pick another node or empty space.")
+_add("navp_revisited", "Đã thêm lượt ghé lại «{}» (không tạo điểm mới).",
+     "Added a revisit of “{}” (no new point created).")
+_add("navp_visits", "Ghé {} lần: {}", "Visited {}×: {}")
+_add("navp_lose_tasks",
+     "Nút giao chỉ để đi qua, không có task.\nĐổi sang «Nút giao» sẽ xoá {} task của nút này. Tiếp tục?",
+     "A junction is pass-through and has no tasks.\nChanging to “Junction” will delete {} task(s) of this node. Continue?")
+_add("navp_junction_note", "Nút giao: xe chỉ đi qua theo đường thẳng, không làm task. Vẫn có thể đặt tên.",
+     "Junction: the robot just passes through on a straight line, no tasks. It can still be named.")
+_add("navp_summary2", "{} lượt · {} nút ({} nút giao) · ≈ {:.1f} m (đường thẳng)",
+     "{} stops · {} nodes ({} junctions) · ≈ {:.1f} m (straight line)")

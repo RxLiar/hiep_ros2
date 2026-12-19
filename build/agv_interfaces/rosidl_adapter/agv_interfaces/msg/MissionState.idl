@@ -15,6 +15,7 @@ module agv_interfaces {
       const uint8 STATE_COMPLETED = 5;
       const uint8 STATE_FAILED = 6;
       const uint8 STATE_CANCELLED = 7;
+      const uint8 STATE_WAITING_CONFIRM = 8;
     };
     struct MissionState {
       std_msgs::msg::Header header;

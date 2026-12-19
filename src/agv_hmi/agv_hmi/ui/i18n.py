@@ -735,7 +735,7 @@ _S = {
         "zh": "✅ 完成"
     },
     "stuck_title": {
-        "vi": "⚠ Lộ trình gặp sự cố tại WP {}",
+        "vi": "⚠ Lộ trình gặp sự cố tại điểm {}",
         "en": "⚠ Route stuck at WP {}",
         "ko": "⚠ WP {}에서 경로 문제 발생",
         "ja": "⚠ WP {}でルート異常",

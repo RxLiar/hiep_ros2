@@ -4,9 +4,9 @@
 
 #include <string.h>
 
-#include "agv_interfaces/srv/detail/acknowledge_error__type_support.h"
-#include "agv_interfaces/srv/detail/acknowledge_error__functions.h"
 #include "agv_interfaces/srv/detail/acknowledge_error__struct.h"
+#include "agv_interfaces/srv/detail/acknowledge_error__functions.h"
+#include "agv_interfaces/srv/detail/acknowledge_error__type_support.h"
 #include "rosidl_typesupport_interface/macros.h"
 
 #ifdef __cplusplus

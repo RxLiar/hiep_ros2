@@ -21,6 +21,7 @@ DEFAULTS = {
     "joy_max_lin": 0.4,
     "joy_max_ang": 0.6,
     "operator_kiosk": False,
+    "exec_mode": "auto",            # 4.13: off | auto | on — mission cục bộ chạy qua agv_executive
     "schedule_enabled": False,      # allow routes to start by themselves from the schedule
     # 4.7.0 UI
     "ui_animations": True,          # animated page / panel transitions (turn off on slow HMI hardware)
@@ -28,6 +29,9 @@ DEFAULTS = {
     "ui_panels": {},                # {panel key: collapsed?}
     "ui_groups": {},                # {group key: collapsed?}
     "ui_joystick_collapsed": False,
+    # 4.17.0: tự về sạc (cấu hình soạn ở HMI, gửi xuống executive khi bấm Áp dụng)
+    "charge_cfg": {},
+    "charge_cfg_applied": False,
 }
 _cache: dict | None = None
 

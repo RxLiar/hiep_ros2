@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -42,6 +43,35 @@ def validate_robot_id(value: str) -> str:
     return robot_id
 
 
+MAX_ROUTE_PATH_POINTS = 64
+ROUTE_POINT_TYPES = {"work", "home", "junction", "charge", "end", ""}
+
+
+def sanitize_route_path(raw: Any) -> list:
+    """Làm sạch route_path nhận từ HMI: chỉ giữ điểm hợp lệ, cắt độ dài chuỗi, tối đa 64 điểm. Không bao giờ ném lỗi."""
+    out: list = []
+    if not isinstance(raw, (list, tuple)):
+        return out
+    for item in raw:
+        if len(out) >= MAX_ROUTE_PATH_POINTS:
+            break
+        try:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            x, y = float(item[0]), float(item[1])
+            if not (math.isfinite(x) and math.isfinite(y)) or abs(x) > 1e5 or abs(y) > 1e5:
+                continue
+            label = str(item[2])[:6]
+            name = str(item[3])[:24] if len(item) > 3 and item[3] else ""
+            typ = str(item[4]) if len(item) > 4 and item[4] else ""
+            typ = typ if typ in ROUTE_POINT_TYPES else ""
+            node = str(item[5])[:12] if len(item) > 5 and item[5] else ""
+            out.append([round(x, 3), round(y, 3), label, name, typ, node])
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 @dataclass(slots=True)
 class RobotState:
     robot_id: str
@@ -68,6 +98,9 @@ class RobotState:
     error_message: str = ""
     emergency_stop: bool = False
     cargo_count: int = 0
+    # 4.16: đường đi của route đang chạy để Fleet vẽ lên bản đồ chung.
+    # [[x, y, label, name, type, node], ...] tối đa MAX_ROUTE_PATH_POINTS điểm (xem sanitize_route_path).
+    route_path: list = field(default_factory=list)
     # Shared-map synchronisation status (filled by the Fleet Agent, see map_share.MapSyncClient).
     map_sync_state: str = ""            # "" (no catalog yet) | synced | downloading | error
     map_sync_percent: int = 0
@@ -91,6 +124,7 @@ class RobotState:
         self.error_level = str(self.error_level or "ok").strip().lower()
         if self.error_level not in {"ok", "warn", "error"}:
             self.error_level = "error"
+        self.route_path = sanitize_route_path(self.route_path)
         self.waypoint_current = max(0, int(self.waypoint_current or 0))
         self.waypoint_total = max(0, int(self.waypoint_total or 0))
         self.stamp = float(self.stamp or time.time())

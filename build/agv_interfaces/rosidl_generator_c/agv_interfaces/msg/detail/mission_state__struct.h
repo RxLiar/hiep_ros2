@@ -67,6 +67,12 @@ enum
   agv_interfaces__msg__MissionState__STATE_CANCELLED = 7
 };
 
+/// Constant 'STATE_WAITING_CONFIRM'.
+enum
+{
+  agv_interfaces__msg__MissionState__STATE_WAITING_CONFIRM = 8
+};
+
 // Include directives for member types
 // Member 'header'
 #include "std_msgs/msg/detail/header__struct.h"

@@ -6,6 +6,7 @@ uint8 STATE_CHARGING         = 4
 uint8 STATE_COMPLETED        = 5
 uint8 STATE_FAILED           = 6
 uint8 STATE_CANCELLED        = 7
+uint8 STATE_WAITING_CONFIRM  = 8
 
 std_msgs/Header header
 string order_id

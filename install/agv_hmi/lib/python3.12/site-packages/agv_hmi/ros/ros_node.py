@@ -45,6 +45,17 @@ from action_msgs.msg import GoalStatusArray
 
 from tf2_ros import Buffer, TransformListener
 
+# 4.13: giao tiếp với agv_executive. agv_interfaces có thể vắng trên máy dev -> HMI tự dùng bộ chạy cũ.
+try:
+    from agv_interfaces.msg import MissionState as _MissionState, ModeState as _ModeState
+except ImportError:
+    _MissionState = _ModeState = None
+# 4.17: tín hiệu PLC (tiếp xúc trạm sạc). Thiếu agv_interfaces -> chỉ mất phần hiển thị PLC.
+try:
+    from agv_interfaces.msg import PlcIoState as _PlcIoState
+except ImportError:
+    _PlcIoState = None
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
 # Khoảng lùi timestamp khi lookup TF (giây).
@@ -143,6 +154,15 @@ class RosInterface(QObject):
 
     # Snapshot JSON tổng hợp nhiều AGV từ Fleet Server.
     fleet_snapshot_signal = pyqtSignal(str)
+
+    # 4.13 — agv_executive (bộ chạy mission duy nhất trên robot)
+    exec_mode_signal       = pyqtSignal(str, str)   # (mode, authority) vd ("AUTO", "LOCAL_HMI") từ /agv/mode
+    exec_mission_signal    = pyqtSignal(dict)       # MissionState -> dict
+    exec_ack_signal        = pyqtSignal(str)        # JSON /agv/mission/ack (order được nhận / bị từ chối)
+    acs_link_signal        = pyqtSignal(str)        # JSON /agv/acs/link {"state":"online|lost", ...}
+    charge_status_signal = pyqtSignal(str)          # 4.17: JSON /agv/charge/status (tự về sạc)
+    plc_io_signal = pyqtSignal(bool, int, int)      # 4.17: PLC online, sensor_mask, pio_in_mask (chỉ phát khi đổi)
+    standalone_status_signal = pyqtSignal(str)      # JSON /agv/standalone/status (failover, chương trình tự chủ)
 
     def __init__(self, args=None):
         super().__init__()
@@ -279,6 +299,30 @@ class RosInterface(QObject):
             PoseWithCovarianceStamped, "/initialpose", 10)
         self._conveyor_pub = self.node.create_publisher(
             String, "/conveyor_cmd", 10)
+
+        # ── 4.13: agv_executive ────────────────────────────────────
+        latched_qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST, depth=1)
+        self._exec_order_pub = self.node.create_publisher(String, "/agv/hmi/order_raw", 10)
+        self._exec_action_pub = self.node.create_publisher(String, "/agv/hmi/instant_action_raw", 10)
+        self._standalone_prog_pub = self.node.create_publisher(String, "/agv/standalone/program", latched_qos)
+        self._standalone_ctl_pub = self.node.create_publisher(String, "/agv/standalone/ctl", 10)
+        self.node.create_subscription(String, "/agv/mission/ack", self._exec_ack_cb, 10)
+        self.node.create_subscription(String, "/agv/acs/link", self._acs_link_cb, 10)
+        self.node.create_subscription(String, "/agv/standalone/status", self._standalone_status_cb, latched_qos)
+        # 4.17: tự về sạc — HMI soạn cấu hình + danh sách trạm sạc, executive quyết định và báo trạng thái
+        self._charge_cfg_pub = self.node.create_publisher(String, "/agv/charge/config", latched_qos)
+        self._charge_stations_pub = self.node.create_publisher(String, "/agv/charge/stations", latched_qos)
+        self._charge_ctl_pub = self.node.create_publisher(String, "/agv/charge/ctl", 10)
+        self.node.create_subscription(String, "/agv/charge/status", self._charge_status_cb, latched_qos)
+        self._plc_io_last = None
+        if _PlcIoState is not None:
+            self.node.create_subscription(_PlcIoState, "/agv/plc/io_state", self._plc_io_cb, best_effort)
+        if _ModeState is not None and _MissionState is not None:
+            self.node.create_subscription(_ModeState, "/agv/mode", self._exec_mode_cb, latched_qos)
+            self.node.create_subscription(_MissionState, "/agv/mission/state", self._exec_mission_cb, 10)
 
         self._path_sub = self.node.create_subscription(
             Path,
@@ -733,6 +777,85 @@ class RosInterface(QObject):
         cov[35] = 0.0685
         msg.pose.covariance = cov
         self._safe_publish(self._init_pose_pub, msg)
+
+    # ── 4.13: agv_executive ───────────────────────────────────────
+    def _exec_mode_cb(self, m):
+        modes = {getattr(_ModeState, n): n[5:] for n in dir(_ModeState) if n.startswith("MODE_")}
+        auths = {getattr(_ModeState, n): n[10:] for n in dir(_ModeState) if n.startswith("AUTHORITY_")}
+        self.exec_mode_signal.emit(modes.get(int(m.mode), "UNKNOWN"), auths.get(int(m.dispatch_authority), "NONE"))
+
+    def _exec_mission_cb(self, m):
+        self.exec_mission_signal.emit({
+            "order_id": str(m.order_id), "order_type": str(m.order_type), "source": str(m.source),
+            "state": int(m.state), "step": int(m.current_step_index), "total": int(m.total_steps),
+            "station": str(m.current_station), "progress": float(m.progress_pct),
+            "error_code": str(m.error_code), "detail": str(m.detail)})
+
+    def _exec_ack_cb(self, m: String):
+        self.exec_ack_signal.emit(m.data)
+
+    def _acs_link_cb(self, m: String):
+        self.acs_link_signal.emit(m.data)
+
+    def _standalone_status_cb(self, m: String):
+        self.standalone_status_signal.emit(m.data)
+
+    def _charge_status_cb(self, m: String):
+        self.charge_status_signal.emit(m.data)
+
+    def _plc_io_cb(self, m):
+        cur = (bool(getattr(m, "online", False)), int(getattr(m, "sensor_mask", 0)), int(getattr(m, "pio_in_mask", 0)))
+        if cur != self._plc_io_last:
+            self._plc_io_last = cur
+            self.plc_io_signal.emit(*cur)
+
+    def publish_charge_config(self, payload: str):
+        """Cấu hình tự về sạc (JSON, latched) — executive kiểm tra, lưu đĩa và áp dụng."""
+        if self._ros_context_alive():
+            self._safe_publish(self._charge_cfg_pub, String(data=payload))
+
+    def publish_charge_stations(self, payload: str):
+        """Danh sách trạm sạc của bản đồ đang dùng (JSON, latched)."""
+        if self._ros_context_alive():
+            self._safe_publish(self._charge_stations_pub, String(data=payload))
+
+    def publish_charge_ctl(self, payload: str):
+        """{"cmd": "cancel"|"reset"|"release"}"""
+        if self._ros_context_alive():
+            self._safe_publish(self._charge_ctl_pub, String(data=payload))
+
+    def publish_hmi_order(self, payload: str):
+        """Order JSON (xem agv_executive/order_schema.py) — executive chỉ nhận khi quyền LOCAL_HMI và robot ở AUTO."""
+        if self._ros_context_alive():
+            self._safe_publish(self._exec_order_pub, String(data=payload))
+
+    def publish_hmi_action(self, action_type: str, **params):
+        """Lệnh tức thời tới executive: PAUSE/RESUME/CANCEL/CONFIRM/RETRY_STEP/SKIP_STEP/SET_MODE/SET_AUTHORITY..."""
+        if self._ros_context_alive():
+            msg = {"action_type": action_type, "params": params, "requested_by": "hmi:local"}
+            self._safe_publish(self._exec_action_pub, String(data=json.dumps(msg, ensure_ascii=False)))
+
+    def publish_hmi_action_json(self, action_type: str, params_json: str):
+        """Biến thể cho Qt signal (chỉ truyền str)."""
+        try:
+            params = json.loads(params_json) if params_json else {}
+        except ValueError:
+            params = {}
+        self.publish_hmi_action(action_type, **(params if isinstance(params, dict) else {}))
+
+    def publish_standalone_ctl_json(self, payload: str):
+        if self._ros_context_alive():
+            self._safe_publish(self._standalone_ctl_pub, String(data=payload))
+
+    def publish_standalone_program(self, payload: str):
+        """Chương trình tự chủ (JSON, latched) — executive lưu xuống đĩa để dùng khi mất ACS."""
+        if self._ros_context_alive():
+            self._safe_publish(self._standalone_prog_pub, String(data=payload))
+
+    def publish_standalone_ctl(self, cmd: str, **kw):
+        """{"cmd": start|stop|isolate|handback, ...}"""
+        if self._ros_context_alive():
+            self._safe_publish(self._standalone_ctl_pub, String(data=json.dumps({"cmd": cmd, **kw})))
 
     def publish_conveyor_cmd(self, payload: dict):
         if not self._ros_context_alive():

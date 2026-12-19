@@ -15,3 +15,15 @@ agv_comm_mqtt:
     teleop_timeout_s: 0.30
     max_teleop_linear_mps: 0.50
     max_teleop_angular_rps: 0.60
+    # --- 4.13: theo dõi sức khỏe ACS để robot tự chủ khi ACS mất ---
+    acs_heartbeat_topic: acs/v1/server/heartbeat   # ACS server publish 2-5 s/lần (QoS0)
+    acs_heartbeat_timeout_s: 15.0
+    acs_heartbeat_required: false                  # true: không có heartbeat = coi như mất ACS
+    # --- 4.18: đồng bộ map với ACS qua MQTT ---
+    map_sync_enabled: true
+    map_upload_enabled: true       # ACS được xin robot tải map lên
+    map_download_enabled: true     # nhận map ACS phát (chỉ cài vào kho, KHÔNG tự kích hoạt cho Nav2)
+    fleet_map_root: ""             # rỗng = ~/.agv_hmi/fleet_maps
+    map_library_dir: ""            # rỗng = ~/maps
+    map_chunks_per_tick: 2         # mảnh 24 KB mỗi 0,1 s
+    fleet_robot_id: ""             # robot_id Fleet (vd AGV001) để lọc /fleet/map_context; rỗng = nhận mọi

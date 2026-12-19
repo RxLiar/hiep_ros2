@@ -14,9 +14,9 @@ from PyQt6.QtGui import (
     QPixmap,
     QFont,
     QPainterPath,   # FIX 1: thêm QPainterPath cho _draw_nav_path()
-    QPolygonF,      # 4.13: mũi tên hướng đi giữa các waypoint
 )
 from agv_hmi.core.map_editor import MapEditor, snap_angle, WALL, FREE, UNKNOWN
+from agv_hmi.ui import route_style as RS
 from PyQt6.QtCore import Qt, QEvent, QPoint, QPointF, QRectF, QLineF, QTimer, pyqtSignal
 #                                               ^^^^^ FIX 2: thêm QRectF, bỏ inline import trong _draw_robot()
 
@@ -421,16 +421,33 @@ class MapWidget(QWidget):
     def set_waypoints(self, wps: list[tuple]):
         """wps: (x, y, label) hoặc (x, y, label, name). Phần tử thứ 4 là tên hiển thị (tuỳ chọn)."""
         self._waypoints = wps
+        self._wp_status = {}
         self.update()
 
     def clear_waypoints(self):
         self._waypoints = []
         self._wp_selected = -1
+        self._wp_status = {}
         self.update()
 
     # 4.13 — lớp "đường đi lộ trình" (mặc định TẮT để các trang khác không đổi hình dạng)
     _wp_overlay = False
     _wp_selected = -1
+    _wp_status: dict = {}
+
+    def set_waypoint_status(self, idx: int, status: str):
+        """Tiến độ chạy của một waypoint: pending | moving | task | done | stuck (vẽ vòng/✓ quanh ký hiệu)."""
+        st = dict(self._wp_status)
+        if status in ("", "pending"):
+            st.pop(int(idx), None)
+        else:
+            st[int(idx)] = status
+        self._wp_status = st
+        self.update()
+
+    def clear_waypoint_status(self):
+        self._wp_status = {}
+        self.update()
 
     def set_route_overlay(self, on: bool):
         """Bật/tắt đường nối + mũi tên + khoảng cách giữa các waypoint."""
@@ -969,109 +986,16 @@ class MapWidget(QWidget):
 
         painter.restore()  # FIX 5
 
-    def _draw_route_segments(self, painter: QPainter):
-        """Đường nối thẳng giữa các waypoint theo thứ tự + mũi tên hướng + khoảng cách (m).
-
-        Chỉ là đường thẳng tham khảo; đường thật do Nav2 lập khi chạy.
-        """
-        pts = [(w[0], w[1]) for w in self._waypoints if str(w[2]) != "E"]
-        if len(pts) < 2:
-            return
-        z = max(self._zoom, 1e-6)
-        painter.save()
-        pen = QPen(QColor(88, 166, 255, 210), max(1.5, 2.5 / z))
-        pen.setStyle(Qt.PenStyle.DashLine)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        fnt = QFont()
-        fnt.setPixelSize(max(7, int(10 / z)))
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-            p0 = self._w2px(x0, y0)
-            p1 = self._w2px(x1, y1)
-            painter.setPen(pen)
-            painter.drawLine(QPointF(*p0), QPointF(*p1))
-            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-            if math.hypot(dx, dy) < 1e-6:
-                continue
-            mx, my = (p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0
-            ang = math.atan2(dy, dx)
-            a = max(6.0, 9.0 / z)
-            tip = QPointF(mx + math.cos(ang) * a, my + math.sin(ang) * a)
-            l = QPointF(mx - math.cos(ang) * a + math.sin(ang) * a * 0.7,
-                        my - math.sin(ang) * a - math.cos(ang) * a * 0.7)
-            r = QPointF(mx - math.cos(ang) * a - math.sin(ang) * a * 0.7,
-                        my - math.sin(ang) * a + math.cos(ang) * a * 0.7)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor(88, 166, 255, 235)))
-            painter.drawPolygon(QPolygonF([tip, l, r]))
-            # khoảng cách đoạn (m)
-            d = math.hypot(x1 - x0, y1 - y0)
-            painter.setFont(fnt)
-            fm = painter.fontMetrics()
-            txt = f"{d:.1f} m"
-            off = a * 1.9
-            cx, cy = mx - math.sin(ang) * off, my + math.cos(ang) * off
-            tw, th = fm.horizontalAdvance(txt), fm.height()
-            pad = max(2.0, 3.0 / z)
-            pill = QRectF(cx - tw / 2.0 - pad, cy - th / 2.0 - pad / 2.0, tw + 2 * pad, th + pad)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor(255, 255, 255, 225)))
-            painter.drawRoundedRect(pill, 4, 4)
-            painter.setPen(QPen(QColor(20, 40, 70)))
-            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, txt)
-        painter.restore()
-
+    # 4.16 — vẽ lộ trình bằng bộ vẽ dùng chung (route_style) để Navigation / Routes / Fleet giống nhau
     def _draw_waypoints(self, painter: QPainter):
-        if self._wp_overlay:
-            self._draw_route_segments(painter)
+        if not self._waypoints:
+            return
+        items = RS.to_items(self._waypoints)
+        k = 1.0 / max(self._zoom, 1e-6)
         painter.save()
-        z = max(self._zoom, 1e-6)
-        for idx, wp in enumerate(self._waypoints):
-            wx, wy, label = wp[0], wp[1], wp[2]
-            name = str(wp[3]).strip() if len(wp) > 3 and wp[3] else ""
-            px, py = self._w2px(wx, wy)
-            r = max(7, int(10 / z))
-
-            color = (C_GOAL_END  if label == "E"
-                     else C_GOAL_DONE if idx == 0
-                     else C_GOAL_CURR)
-            if idx == self._wp_selected:      # vòng sáng quanh waypoint đang chọn
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(255, 196, 61), max(2, 3 / z)))
-                painter.drawEllipse(QPointF(px, py), r + max(3, 5 / z), r + max(3, 5 / z))
-            painter.setBrush(QBrush(color))
-            painter.setPen(QPen(QColor(255, 255, 255, 200),
-                                max(1, 1.5 / z)))
-            painter.drawEllipse(QPointF(px, py), r, r)
-
-            fnt = QFont()
-            fnt.setPixelSize(max(7, int(9 / z)))
-            fnt.setWeight(QFont.Weight.Bold)
-            painter.setFont(fnt)
-            painter.setPen(QPen(QColor(255, 255, 255)))
-            painter.drawText(
-                int(px - r), int(py - r), r * 2, r * 2,
-                Qt.AlignmentFlag.AlignCenter,
-                label,
-            )
-
-            if name:                            # thẻ tên bên phải điểm
-                tf = QFont()
-                tf.setPixelSize(max(8, int(11 / z)))
-                tf.setWeight(QFont.Weight.DemiBold)
-                painter.setFont(tf)
-                fm = painter.fontMetrics()
-                tw = fm.horizontalAdvance(name)
-                th = fm.height()
-                pad = max(2, int(4 / z))
-                rect = QRectF(px + r + pad, py - th / 2.0 - pad / 2.0,
-                              tw + pad * 2, th + pad)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor(13, 17, 23, 215)))
-                painter.drawRoundedRect(rect, 4, 4)
-                painter.setPen(QPen(QColor(255, 255, 255)))
-                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, name)
+        RS.draw_route(painter, items, lambda x, y: self._w2px(x, y), k,
+                      overlay=self._wp_overlay, selected=self._wp_selected,
+                      status=self._wp_status)
         painter.restore()
 
     def _draw_pose_estimate(self, painter: QPainter):

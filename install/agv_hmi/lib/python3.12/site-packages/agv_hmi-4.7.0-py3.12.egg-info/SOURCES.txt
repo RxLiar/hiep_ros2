@@ -14,7 +14,10 @@ agv_hmi/version.py
 agv_hmi/core/__init__.py
 agv_hmi/core/alarm_manager.py
 agv_hmi/core/audit_log.py
+agv_hmi/core/authority_policy.py
 agv_hmi/core/backup.py
+agv_hmi/core/charge_cfg.py
+agv_hmi/core/exec_mirror.py
 agv_hmi/core/fleet_config.py
 agv_hmi/core/health_model.py
 agv_hmi/core/map_cleaner.py
@@ -22,11 +25,13 @@ agv_hmi/core/map_editor.py
 agv_hmi/core/map_io.py
 agv_hmi/core/nav_groups.py
 agv_hmi/core/net_diag.py
+agv_hmi/core/order_builder.py
 agv_hmi/core/prefs.py
 agv_hmi/core/robot_profile.py
 agv_hmi/core/safety_diag.py
 agv_hmi/core/scheduler.py
 agv_hmi/core/stations.py
+agv_hmi/core/waypoint_model.py
 agv_hmi/core/zones.py
 agv_hmi/fleet/__init__.py
 agv_hmi/fleet/map_registry.py
@@ -38,11 +43,16 @@ agv_hmi/ros/ros_node.py
 agv_hmi/ui/__init__.py
 agv_hmi/ui/alarm_center.py
 agv_hmi/ui/anim.py
+agv_hmi/ui/authority_banner.py
+agv_hmi/ui/charge_banner.py
+agv_hmi/ui/charge_i18n.py
+agv_hmi/ui/charge_settings.py
 agv_hmi/ui/collapsible.py
 agv_hmi/ui/conveyor_panel.py
 agv_hmi/ui/dashboard.py
 agv_hmi/ui/diagnostics_page.py
 agv_hmi/ui/error_header.py
+agv_hmi/ui/exec_i18n.py
 agv_hmi/ui/fleet_control.py
 agv_hmi/ui/fleet_map_widget.py
 agv_hmi/ui/fleet_net_dialog.py
@@ -69,6 +79,7 @@ agv_hmi/ui/preflight.py
 agv_hmi/ui/process_manager.py
 agv_hmi/ui/reports_page.py
 agv_hmi/ui/route_manager.py
+agv_hmi/ui/route_style.py
 agv_hmi/ui/routes_page.py
 agv_hmi/ui/safety_override.py
 agv_hmi/ui/safety_page.py
@@ -88,6 +99,8 @@ agv_hmi/ui/vehicle_diagram.py
 agv_hmi/ui/velocity_input.py
 resource/agv_hmi
 test/test_copyright.py
+test/test_exec_e2e.py
+test/test_exec_pure.py
 test/test_flake8.py
 test/test_fleet_map_share.py
 test/test_fleet_ui_share.py
@@ -99,6 +112,8 @@ test/test_map_editor.py
 test/test_nav_groups.py
 test/test_net_diag.py
 test/test_pep257.py
+test/test_route_unify.py
 test/test_safety_typing.py
 test/test_smoke.py
 test/test_ui_collapsible.py
+test/test_waypoint_nodes.py

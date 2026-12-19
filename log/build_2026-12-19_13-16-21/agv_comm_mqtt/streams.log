@@ -1,0 +1,44 @@
+[2.109s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_comm_mqtt': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_comm_mqtt/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_comm_mqtt build --build-base /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build install --record /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/install.log --install-scripts $base/lib/agv_comm_mqtt --single-version-externally-managed install_data
+[2.381s] running egg_info
+[2.382s] creating ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info
+[2.395s] writing ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/PKG-INFO
+[2.395s] writing dependency_links to ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/dependency_links.txt
+[2.395s] writing entry points to ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/entry_points.txt
+[2.395s] writing requirements to ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/requires.txt
+[2.395s] writing top-level names to ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/top_level.txt
+[2.396s] writing manifest file '../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/SOURCES.txt'
+[2.427s] reading manifest file '../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/SOURCES.txt'
+[2.428s] writing manifest file '../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info/SOURCES.txt'
+[2.428s] running build
+[2.428s] running build_py
+[2.428s] creating /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build
+[2.428s] creating /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib
+[2.429s] creating /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt
+[2.429s] copying agv_comm_mqtt/acs_link_core.py -> /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt
+[2.429s] copying agv_comm_mqtt/mqtt_bridge_node.py -> /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt
+[2.429s] copying agv_comm_mqtt/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt
+[2.429s] running install
+[2.434s] running install_lib
+[2.448s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt
+[2.448s] copying /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt/acs_link_core.py -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt
+[2.448s] copying /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt/mqtt_bridge_node.py -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt
+[2.448s] copying /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build/lib/agv_comm_mqtt/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt
+[2.449s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt/acs_link_core.py to acs_link_core.cpython-312.pyc
+[2.449s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt/mqtt_bridge_node.py to mqtt_bridge_node.cpython-312.pyc
+[2.454s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt/__init__.py to __init__.cpython-312.pyc
+[2.454s] running install_data
+[2.454s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/ament_index
+[2.454s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/ament_index/resource_index
+[2.454s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/ament_index/resource_index/packages
+[2.454s] copying resource/agv_comm_mqtt -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/ament_index/resource_index/packages
+[2.454s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/agv_comm_mqtt
+[2.454s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/agv_comm_mqtt/config
+[2.454s] copying config/mqtt_bridge.yaml -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/agv_comm_mqtt/config
+[2.454s] creating /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/agv_comm_mqtt/launch
+[2.454s] copying launch/mqtt_bridge.launch.py -> /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/share/agv_comm_mqtt/launch
+[2.455s] running install_egg_info
+[2.473s] Copying ../../build/agv_comm_mqtt/agv_comm_mqtt.egg-info to /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages/agv_comm_mqtt-0.1.0-py3.12.egg-info
+[2.474s] running install_scripts
+[2.587s] Installing mqtt_bridge_node script to /home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/agv_comm_mqtt
+[2.587s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_comm_mqtt/install.log'
+[2.684s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_comm_mqtt' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_comm_mqtt/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_comm_mqtt/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_comm_mqtt build --build-base /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/build install --record /home/hiep0247/hiep_ros2/build/agv_comm_mqtt/install.log --install-scripts $base/lib/agv_comm_mqtt --single-version-externally-managed install_data

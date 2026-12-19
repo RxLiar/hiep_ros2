@@ -166,12 +166,19 @@ class FleetPage(QWidget):
         self._chk_graph.toggled.connect(lambda on: self._map_widget.set_show_graph_overlay(on))
         route_bar.addWidget(self._chk_graph)
 
-        route_bar.addWidget(QLabel("Từ:"))
+        # 4.16: bật/tắt lộ trình đang chạy của các robot (vẽ cùng ký hiệu với Navigation / Routes)
+        self._chk_robot_routes = QCheckBox("Lộ trình robot")
+        self._chk_robot_routes.setChecked(True)
+        self._chk_robot_routes.toggled.connect(lambda on: self._map_widget.set_show_robot_routes(on))
+        route_bar.addWidget(self._chk_robot_routes)
+
+        lbl_from, lbl_to = QLabel("Từ:"), QLabel("Đến:")
+        route_bar.addWidget(lbl_from)
         self._rt_from = QComboBox()
         self._rt_from.setMinimumWidth(110)
         route_bar.addWidget(self._rt_from)
 
-        route_bar.addWidget(QLabel("Đến:"))
+        route_bar.addWidget(lbl_to)
         self._rt_to = QComboBox()
         self._rt_to.setMinimumWidth(110)
         route_bar.addWidget(self._rt_to)
@@ -184,6 +191,8 @@ class FleetPage(QWidget):
         btn_clear = QPushButton("Xóa")
         btn_clear.clicked.connect(self._on_clear_route)
         route_bar.addWidget(btn_clear)
+        # chỉ hiện khi có đồ thị làn thật (factory_map.json); không còn đồ thị mẫu
+        self._graph_ctrls = [self._chk_graph, lbl_from, self._rt_from, lbl_to, self._rt_to, btn_draw, btn_clear]
 
         btn_load = QPushButton("Nạp JSON")
         btn_load.setToolTip("Nạp file factory_map.json từ ACS")
@@ -196,7 +205,9 @@ class FleetPage(QWidget):
         quick_bar = QHBoxLayout()
         quick_bar.setSpacing(6)
         self._quick_route_host = quick_bar
-        self._route_info_lbl = QLabel("Chọn tuyến cố định hoặc Điểm A → Điểm B để hiển thị trên bản đồ.")
+        self._quick_host = quick_bar
+        self._quick_btns: list = []
+        self._route_info_lbl = QLabel("")
         self._route_info_lbl.setStyleSheet("font-size:11px;color:#58A6FF;")
         quick_bar.addWidget(self._route_info_lbl, 1)
         layout.addLayout(quick_bar)
@@ -206,14 +217,31 @@ class FleetPage(QWidget):
         self._map_widget.node_selected.connect(self._on_node_clicked)
         layout.addWidget(self._map_widget, 1)
 
-        # Chèn các nút tuyến cố định từ factory_map.json
-        for fr in self._map_widget.get_fixed_routes():
-            b = QPushButton(f"{fr['id']}: {fr['from'].replace('ST_', '')}→{fr['to'].replace('ST_', '')}")
-            b.clicked.connect(lambda _=False, r=fr: self._on_select_fixed_route(r))
-            quick_bar.insertWidget(quick_bar.count() - 1, b)
+        self._refresh_graph_ui()
 
         self._map_box = box
         return box
+
+    def _refresh_graph_ui(self) -> None:
+        """Hiện/ẩn điều khiển đồ thị làn theo dữ liệu thật; dựng lại nút tuyến cố định từ factory_map.json."""
+        has = self._map_widget.has_graph()
+        for w in self._graph_ctrls:
+            w.setVisible(has)
+        for b in self._quick_btns:
+            self._quick_host.removeWidget(b)
+            b.deleteLater()
+        self._quick_btns = []
+        if has:
+            for fr in self._map_widget.get_fixed_routes():
+                b = QPushButton(f"{fr['id']}: {fr['from'].replace('ST_', '')}→{fr['to'].replace('ST_', '')}")
+                b.clicked.connect(lambda _=False, r=fr: self._on_select_fixed_route(r))
+                self._quick_host.insertWidget(self._quick_host.count() - 1, b)
+                self._quick_btns.append(b)
+            self._route_info_lbl.setText("Chọn tuyến cố định hoặc Điểm A → Điểm B để hiển thị trên bản đồ.")
+        else:
+            self._route_info_lbl.setText(
+                "Chưa có đồ thị làn (factory_map.json) — bấm «Nạp JSON» nếu có. "
+                "Lộ trình robot đang chạy sẽ hiện trên bản đồ khi robot gửi lên.")
 
     def _populate_route_combos(self) -> None:
         nodes = self._map_widget.get_graph_nodes()
@@ -267,6 +295,7 @@ class FleetPage(QWidget):
         )
         if path and self._map_widget.load_factory_graph(path):
             self._populate_route_combos()
+            self._refresh_graph_ui()
             self._route_info_lbl.setText(f"Đã nạp đồ thị làn ảo từ {Path(path).name}")
 
     def _on_node_clicked(self, node_id: str) -> None:
@@ -469,7 +498,7 @@ class FleetPage(QWidget):
                 str(robot.get("robot_id", "—")), status, f"{mid} v{mver}" if mid else "—",
                 "—" if bat < 0 else f"{bat}%",
                 str(robot.get("route_name") or robot.get("mission_id") or "—"),
-                f"{wp_cur}/{wp_tot}" if wp_tot else "—",
+                self._wp_progress_text(robot, wp_cur, wp_tot),
                 str(robot.get("error_message") or robot.get("error_level", "ok")),
             ]
             for col, val in enumerate(values):
@@ -520,12 +549,26 @@ class FleetPage(QWidget):
             "connection": f"{tr('fleet_detail_connection')}: {robot.get('fleet_health', robot.get('connection', '—'))}",
             "nav_state": f"{tr('fleet_detail_nav')}: {robot.get('nav_state', '—')}",
             "mission": f"{tr('fleet_detail_mission')}: {robot.get('route_name') or robot.get('mission_id') or '—'}",
-            "waypoint": f"{tr('fleet_detail_waypoint')}: {f'{wp_cur}/{wp_tot}' if wp_tot else '—'}",
+            "waypoint": f"{tr('fleet_detail_waypoint')}: {self._wp_progress_text(robot, wp_cur, wp_tot)}",
             "error": f"{tr('fleet_detail_error')}: {robot.get('error_message') or robot.get('error_level', 'ok')}",
             "last_seen": f"{tr('fleet_detail_last_seen')}: {float(robot.get('last_seen_sec', 0.0)):.1f}s",
         }
         for key, text in values.items():
             self._detail_labels[key].setText(text)
+
+    @staticmethod
+    def _wp_progress_text(robot: dict, wp_cur: int, wp_tot: int) -> str:
+        """'2/5 · Kho B' — tên điểm đang đi tới (nếu robot gửi route_path), không có thì chỉ '2/5'."""
+        if not wp_tot:
+            return "—"
+        text = f"{wp_cur}/{wp_tot}"
+        path = robot.get("route_path")
+        if isinstance(path, (list, tuple)) and 1 <= wp_cur <= len(path):
+            pt = path[wp_cur - 1]
+            name = str(pt[3]).strip() if isinstance(pt, (list, tuple)) and len(pt) > 3 and pt[3] else ""
+            if name:
+                text += f" · {name}"
+        return text
 
     @staticmethod
     def _map_sync_text(robot: dict) -> str:

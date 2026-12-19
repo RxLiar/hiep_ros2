@@ -45,6 +45,9 @@ from agv_hmi.ui.error_header import ErrorHeader
 from agv_hmi.ui.joystick_widget import JoystickWidget
 from agv_hmi.ui.i18n import tr
 import agv_hmi.ui.route_manager as RM
+from agv_hmi.ui import route_style as RS
+from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
+from agv_hmi.core import waypoint_model as WM
 import agv_hmi.ui.mission_logger as ML
 
 
@@ -363,6 +366,7 @@ class RoutesPage(QWidget):
     stop_signal           = pyqtSignal()
     confirm_signal        = pyqtSignal()
     edit_route_signal     = pyqtSignal(dict)
+    wp_progress_signal    = pyqtSignal(int, str)   # 4.16: (chỉ số điểm, trạng thái) -> Fleet
     velocity_signal       = pyqtSignal(float, float)        # [1] joystick → /cmd_vel
     pose_estimate_signal  = pyqtSignal(float, float, float) # [2] → /initialpose
 
@@ -502,7 +506,15 @@ class RoutesPage(QWidget):
 
         lay = QVBoxLayout(container)
         lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
-        lay.addWidget(self.map_widget)
+        lay.addWidget(self.map_widget, 1)
+
+        # 4.16: chú giải ký hiệu + bật/tắt đường đi (cùng bộ vẽ với Navigation và Fleet)
+        self.map_widget.set_route_overlay(True)
+        bar = QHBoxLayout()
+        bar.setContentsMargins(10, 4, 10, 4)
+        self._route_legend = RS.make_legend(tr, columns=5)
+        bar.addWidget(self._route_legend, 1)
+        lay.addLayout(bar)
 
         # [1] Joystick overlay
         self._joystick = JoystickWidget(container)
@@ -904,6 +916,8 @@ class RoutesPage(QWidget):
         self._manual_btn.setEnabled(True)
 
     def set_wp_status(self, idx, status):
+        self.map_widget.set_waypoint_status(idx, status)     # 4.16: vòng/✓ quanh ký hiệu trên map
+        self.wp_progress_signal.emit(int(idx), str(status))
         if not (0 <= idx < len(self._wp_status_labels)): return
         icon  = WP_STATUS_ICON.get(status, "□")
         color = WP_STATUS_COLOR.get(status, "#8B949E")
@@ -1036,8 +1050,10 @@ class RoutesPage(QWidget):
             self._status_lbl.setText(f"Route thiếu map .yaml: {mp}")
 
         waypoints = self._current_route.get("waypoints", [])
-        pts = [(float(wp.get("x",0.0)), float(wp.get("y",0.0)),
-                str(wp.get("label","?"))) for wp in waypoints]
+        WM.normalize(waypoints)          # route cũ: bổ sung type/node (không ghi lại file)
+        pts = [(float(wp.get("x", 0.0)), float(wp.get("y", 0.0)), str(wp.get("label", "?")),
+                str(wp.get("name", "") or ""), str(wp.get("type", "")), str(wp.get("node", "")))
+               for wp in waypoints]
         try:
             self.map_widget.set_waypoints(pts)
             self.map_widget.update()
@@ -1074,7 +1090,8 @@ class RoutesPage(QWidget):
         for wp in waypoints:
             x = float(wp.get("x", 0.0)); y = float(wp.get("y", 0.0))
             n = len(wp.get("tasks", []))
-            text = f"□ {wp.get('label','?')} ({x:.2f}, {y:.2f})"
+            nm = str(wp.get("name", "") or "").strip()
+            text = f"□ {wp.get('label','?')}" + (f" · {nm}" if nm else "") + f" ({x:.2f}, {y:.2f})"
             if n: text += f" | {n}T"
             lbl = QLabel(text)
             lbl.setStyleSheet(
@@ -1170,6 +1187,7 @@ class RoutesPage(QWidget):
 
     def retranslate(self):
         self.error_header.retranslate()
+        self._route_legend.retranslate()
         # [E] Không ghi đè nhãn động ("Đến WP2"...) nếu đang chờ bước Manual
         if not self._awaiting_manual_step:
             self._start_btn.setText(tr("nav_start"))

@@ -228,3 +228,43 @@ def test_map_sync_can_be_disabled(env):
     assert not (env.tmp / "r").exists()
     robot = next(r for r in env.snapshots[-1]["robots"] if r["robot_id"] == "AGV002")
     assert robot["map_sync_state"] == ""
+
+
+def test_route_path_travels_hmi_to_agent_to_server_snapshot(env):
+    """4.16: HMI gửi route_path trong /fleet/map_context -> Agent -> snapshot của Server (để Fleet vẽ lộ trình)."""
+    server = _make(env, env.server_mod.FleetServer, map_root=str(env.tmp / "s"))
+    agent = _make(env, env.agent_mod.FleetAgent, robot_id="AGV002", map_root=str(env.tmp / "r"),
+                  persist_map_context=False)
+    path = [[0, 0, "1", "Home", "home", "n1"], [4, 0, "2", "Ngã 3 A", "junction", "n2"],
+            [4, 3.5, "3", "Kho B", "work", "n3"], [4, 0, "4", "Ngã 3 A", "junction", "n2"]]
+    ctx = {"robot_id": "AGV002", "map_id": "AGV002_20261219_KHO-A", "map_version": 1, "route_id": "r1",
+           "route_name": "CAB", "waypoint_current": 0, "waypoint_total": 4, "route_path": path}
+    env.bus.publish("/fleet/map_context", json.dumps(ctx), True)
+    _run([server, agent], 3)
+    robot = next(r for r in env.snapshots[-1]["robots"] if r["robot_id"] == "AGV002")
+    assert robot["route_path"][1] == [4.0, 0.0, "2", "Ngã 3 A", "junction", "n2"] and len(robot["route_path"]) == 4
+    # tiến độ: HMI publish lại cùng route với waypoint_current mới -> giữ route_path (không gửi lại vẫn giữ)
+    ctx2 = dict(ctx, waypoint_current=3); ctx2.pop("route_path")
+    env.bus.publish("/fleet/map_context", json.dumps(ctx2), True)
+    _run([server, agent], 2)
+    robot = next(r for r in env.snapshots[-1]["robots"] if r["robot_id"] == "AGV002")
+    assert robot["waypoint_current"] == 3 and len(robot["route_path"]) == 4
+    # đổi sang route khác mà không có route_path -> xoá đường cũ
+    env.bus.publish("/fleet/map_context", json.dumps(dict(ctx2, route_id="r2", route_name="X")), True)
+    _run([server, agent], 2)
+    robot = next(r for r in env.snapshots[-1]["robots"] if r["robot_id"] == "AGV002")
+    assert robot["route_path"] == []
+
+
+def test_route_path_is_sanitized():
+    from agv_fleet.protocol import sanitize_route_path, RobotState, MAX_ROUTE_PATH_POINTS
+    bad = [[1, 2], "x", [float("nan"), 0, "a"], [1e9, 0, "a"], [1, 2, "L" * 20, "N" * 40, "weird", "n" * 30],
+           None, [1, "y", "a"]]
+    out = sanitize_route_path(bad)
+    assert out == [[1.0, 2.0, "L" * 6, "N" * 24, "", "n" * 12]]
+    assert sanitize_route_path("nope") == [] and sanitize_route_path(None) == []
+    many = [[i, 0, str(i)] for i in range(MAX_ROUTE_PATH_POINTS + 30)]
+    assert len(sanitize_route_path(many)) == MAX_ROUTE_PATH_POINTS
+    # state cũ (không có route_path) vẫn nạp được; khoá lạ bị bỏ
+    st = RobotState.from_dict({"robot_id": "AGV002", "robot_name": "x", "bogus": 1})
+    assert st.route_path == [] and "route_path" in st.to_dict()

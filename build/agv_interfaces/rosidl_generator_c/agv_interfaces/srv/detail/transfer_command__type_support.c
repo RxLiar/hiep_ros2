@@ -4,9 +4,9 @@
 
 #include <string.h>
 
-#include "agv_interfaces/srv/detail/transfer_command__functions.h"
 #include "agv_interfaces/srv/detail/transfer_command__struct.h"
 #include "agv_interfaces/srv/detail/transfer_command__type_support.h"
+#include "agv_interfaces/srv/detail/transfer_command__functions.h"
 #include "rosidl_typesupport_interface/macros.h"
 
 #ifdef __cplusplus

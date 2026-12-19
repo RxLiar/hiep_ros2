@@ -20,6 +20,8 @@ from agv_interfaces.msg import (
     ActiveErrors, CommLink, ConfigInfo, ErrorEvent, Heartbeat, MissionState, ModeState, PioState, PlcIoState,
 )
 
+from agv_comm_mqtt.acs_link_core import AcsLinkTracker
+
 MODE_STR = {
     ModeState.MODE_AUTO: "AUTO",
     ModeState.MODE_MANUAL: "MANUAL",
@@ -41,6 +43,7 @@ MISSION_STR = {
     MissionState.STATE_COMPLETED: "COMPLETED",
     MissionState.STATE_FAILED: "FAILED",
     MissionState.STATE_CANCELLED: "CANCELLED",
+    getattr(MissionState, "STATE_WAITING_CONFIRM", 8): "WAITING_CONFIRM",
 }
 ERR_CLASS_STR = {
     ErrorEvent.CLASS_WARNING: "warning",
@@ -82,6 +85,17 @@ class MqttBridgeNode(Node):
             ("teleop_timeout_s", 0.30),
             ("max_teleop_linear_mps", 0.50),
             ("max_teleop_angular_rps", 0.60),
+            ("acs_heartbeat_topic", "acs/v1/server/heartbeat"),   # ACS server gửi định kỳ; robot dùng để biết ACS còn sống
+            ("acs_heartbeat_timeout_s", 15.0),
+            ("acs_heartbeat_required", False),                     # True: không có heartbeat = coi như mất ACS
+            # --- 4.18: đồng bộ map với ACS qua MQTT (map_sync_mqtt.py) ---
+            ("map_sync_enabled", True),
+            ("map_upload_enabled", True),        # ACS được xin robot tải map lên
+            ("map_download_enabled", True),      # robot nhận map ACS phát (không tự kích hoạt cho Nav2)
+            ("fleet_map_root", ""),              # mặc định ~/.agv_hmi/fleet_maps (chung kho với Fleet DDS)
+            ("map_library_dir", ""),             # mặc định ~/maps (thư viện map của HMI)
+            ("map_chunks_per_tick", 2),          # mảnh 24 KB mỗi 0,1 s (~480 KB/s)
+            ("fleet_robot_id", ""),              # lọc /fleet/map_context theo robot_id Fleet; rỗng = nhận mọi
         ):
             self.declare_parameter(name, val)
 
@@ -100,6 +114,9 @@ class MqttBridgeNode(Node):
         self.topic_teleop = f"acs/v1/{self.robot_id}/teleop"
         self.topic_state = f"acs/v1/{self.robot_id}/state"
         self.topic_conn = f"acs/v1/{self.robot_id}/connection"
+        self.topic_history = f"acs/v1/{self.robot_id}/history"
+        self.topic_acs_hb = str(gp("acs_heartbeat_topic"))
+        self._acs_link = AcsLinkTracker(float(gp("acs_heartbeat_timeout_s")), bool(gp("acs_heartbeat_required")))
 
         # ROS Publishers
         self.order_pub = self.create_publisher(String, "/agv/acs/order_raw", 10)
@@ -107,6 +124,7 @@ class MqttBridgeNode(Node):
         self.teleop_pub = self.create_publisher(Twist, str(gp("teleop_topic")), 10)
         self.link_pub = self.create_publisher(CommLink, "/agv/comm/link", 10)
         self.hb_pub = self.create_publisher(Heartbeat, "/agv/heartbeat/agv_comm_mqtt", 10)
+        self.acs_link_pub = self.create_publisher(String, "/agv/acs/link", 10)   # executive/HMI dùng để quyết định tự chủ
 
         # Caches trạng thái ROS -> MQTT
         self._mode = "MANUAL"
@@ -129,6 +147,10 @@ class MqttBridgeNode(Node):
             "tr_req": False, "busy": False, "compt": False, "state": "IDLE",
         }
         self._transfer_state = "IDLE"
+        self._history_json = ""          # lịch sử order gần nhất từ executive, gửi ACS khi nối lại để đối soát
+        self._autonomy: dict = {}
+        self._active_map_id = ""         # 4.18: map thật đang chạy (từ /fleet/map_context), thay cho param map_id
+        self._fleet_robot_id = str(gp("fleet_robot_id")).strip().upper()
 
         # Teleop Engineer watchdog state
         self._teleop_active = False
@@ -147,6 +169,10 @@ class MqttBridgeNode(Node):
         self.create_subscription(PlcIoState, "/agv/plc/io_state", self._on_plc_io, 10)
         self.create_subscription(PioState, "/agv/pio/state", self._on_pio, 10)
         self.create_subscription(String, "/agv/transfer/status", self._on_transfer_status, 10)
+        self.create_subscription(String, "/agv/mission/history", self._on_history, latched)
+        self.create_subscription(String, "/agv/standalone/status", self._on_autonomy, latched)
+        ctx_qos = QoSProfile(depth=20, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(String, "/fleet/map_context", self._on_map_context, ctx_qos)
 
         self._mqtt_connected = False
         self._last_rx: float | None = None
@@ -155,6 +181,7 @@ class MqttBridgeNode(Node):
         self._err_count = 0
         self._last_conn_state = ""
         self._client = None
+        self._map_sync = self._make_map_sync(gp) if bool(gp("map_sync_enabled")) else None
 
         self._setup_mqtt(
             os.path.expanduser(str(gp("ca_cert"))),
@@ -166,6 +193,36 @@ class MqttBridgeNode(Node):
         self.create_timer(1.0 / max(1.0, float(gp("state_rate_hz"))), self._publish_state)
         self.create_timer(0.05, self._teleop_watchdog)
         self.create_timer(1.0, self._publish_health)
+        if self._map_sync is not None:
+            self.create_timer(0.1, self._map_sync.tick)
+
+    def _make_map_sync(self, gp):
+        try:
+            from agv_comm_mqtt.map_sync_mqtt import RobotMapSync
+        except ImportError as exc:
+            self.get_logger().warning(f"Tắt đồng bộ map (thiếu agv_fleet?): {exc}")
+            return None
+        kw = {}
+        if str(gp("fleet_map_root")):
+            kw["root"] = os.path.expanduser(str(gp("fleet_map_root")))
+        if str(gp("map_library_dir")):
+            kw["library_dir"] = os.path.expanduser(str(gp("map_library_dir")))
+        return RobotMapSync(
+            self.robot_id, self._mqtt_publish,
+            upload_enabled=bool(gp("map_upload_enabled")),
+            download_enabled=bool(gp("map_download_enabled")),
+            chunks_per_tick=int(gp("map_chunks_per_tick")),
+            log=lambda m: self.get_logger().info(f"[map_sync] {m}"),
+            **kw,
+        )
+
+    def _mqtt_publish(self, topic: str, payload: str, qos: int, retain: bool) -> None:
+        if self._mqtt_connected and self._client is not None:
+            self._client.publish(topic, payload, qos=qos, retain=retain)
+            self._tx_count += 1
+
+    def _current_map_id(self) -> str:
+        return self._active_map_id or self.map_id
 
     def _setup_mqtt(self, ca_cert: str, client_cert: str, client_key: str, user: str, pwd: str) -> None:
         try:
@@ -211,8 +268,15 @@ class MqttBridgeNode(Node):
         ok = (reason_code == 0) or (getattr(reason_code, "is_failure", True) is False)
         self._mqtt_connected = ok
         if ok:
-            client.subscribe([(self.topic_order, 1), (self.topic_actions, 1), (self.topic_teleop, 0)])
+            subs = [(self.topic_order, 1), (self.topic_actions, 1), (self.topic_teleop, 0), (self.topic_acs_hb, 0)]
+            if self._map_sync is not None:
+                subs += self._map_sync.subscriptions()
+            client.subscribe(subs)
+            self._acs_link.on_broker(True, time.monotonic())
             self._publish_connection(force=True)
+            self._publish_history()                      # đối soát: báo ACS các order đã xong/dở trong lúc mất liên lạc
+            if self._map_sync is not None:
+                self._map_sync.on_connect()              # catalog + status (retained)
             self.get_logger().info(f"MQTT connected & subscribed ({self.robot_id})")
         else:
             self._err_count += 1
@@ -220,13 +284,21 @@ class MqttBridgeNode(Node):
 
     def _on_mqtt_disconnect(self, client, userdata, *args):
         self._mqtt_connected = False
+        self._acs_link.on_broker(False, time.monotonic())
+        if self._map_sync is not None:
+            self._map_sync.on_disconnect()
         self._stop_teleop_if_active()
         self.get_logger().warning(f"MQTT disconnected ({args})")
 
     def _on_mqtt_message(self, client, userdata, msg):
         self._last_rx = time.monotonic()
         self._rx_count += 1
+        if msg.topic == self.topic_acs_hb:
+            self._acs_link.on_heartbeat(self._last_rx)
+            return
         text = msg.payload.decode("utf-8", errors="ignore")
+        if self._map_sync is not None and self._map_sync.handle(msg.topic, text):
+            return
         if msg.topic == self.topic_order:
             self.order_pub.publish(String(data=text))
         elif msg.topic == self.topic_actions:
@@ -307,7 +379,7 @@ class MqttBridgeNode(Node):
     def _on_pose(self, m: PoseWithCovarianceStamped) -> None:
         p = m.pose.pose
         self._pose = {
-            "map_id": self.map_id,
+            "map_id": self._current_map_id(),
             "x": round(float(p.position.x), 3),
             "y": round(float(p.position.y), 3),
             "yaw": round(_yaw(p.orientation), 4),
@@ -351,6 +423,40 @@ class MqttBridgeNode(Node):
             "state": self._transfer_state,
         }
 
+    def _on_history(self, m: String) -> None:
+        if m.data != self._history_json:
+            self._history_json = m.data
+            self._publish_history()
+
+    def _on_autonomy(self, m: String) -> None:
+        try:
+            d = json.loads(m.data)
+            self._autonomy = d if isinstance(d, dict) else {}
+        except ValueError:
+            pass
+
+    def _on_map_context(self, m: String) -> None:
+        """4.18: map thật đang chạy do HMI phát khi bắt đầu route; dùng cho state.pose.map_id."""
+        try:
+            d = json.loads(m.data)
+            rid = str(d.get("robot_id", "") or "").strip().upper()
+            if self._fleet_robot_id and rid and rid != self._fleet_robot_id:
+                return
+            mid = str(d.get("map_id", "") or "").strip().upper()
+        except (ValueError, AttributeError):
+            return
+        if not mid or len(mid) > 64:
+            return
+        self._active_map_id = mid
+        self._pose["map_id"] = mid
+        if self._map_sync is not None:
+            self._map_sync.set_active_map(mid)
+
+    def _publish_history(self) -> None:
+        if self._mqtt_connected and self._client is not None and self._history_json:
+            self._client.publish(self.topic_history, self._history_json, qos=1, retain=False)
+            self._tx_count += 1
+
     def _on_transfer_status(self, m: String) -> None:
         try:
             self._transfer_state = str(json.loads(m.data).get("state", "IDLE"))
@@ -389,37 +495,52 @@ class MqttBridgeNode(Node):
             "estop_hw": self._estop_hw,
             "estop_soft": self._mode == "ESTOP" and not self._estop_hw,
             "carrying_load": self._carrying,
-            "pose": self._pose,
+            "pose": self._pose_with_floor(),
             "velocity": self._vel,
             "battery": self._battery,
             "mission": self._mission,
             "plc_io": self._plc_io,
             "pio": self._pio,
             "active_errors": self._errors,
+            "autonomy": self._autonomy,          # failover/tự chủ: ACS thấy robot đang chạy chương trình cục bộ
         }
         self._client.publish(self.topic_state, json.dumps(payload), qos=0, retain=False)
         self._tx_count += 1
 
+    def _pose_with_floor(self) -> dict:
+        pose = dict(self._pose)
+        pose["map_id"] = self._current_map_id()
+        if self._map_sync is not None:
+            fl = self._map_sync.floor_of(pose["map_id"])
+            if fl.get("floor_id"):
+                pose["floor_id"] = fl["floor_id"]
+                pose["floor_level"] = fl.get("floor_level")
+        return pose
+
     def _publish_health(self) -> None:
         stamp = self.get_clock().now().to_msg()
+        acs = self._acs_link.status(time.monotonic())
+        acs_ok = acs["state"] == "online"
+        self.acs_link_pub.publish(String(data=json.dumps(acs)))
         link = CommLink()
         link.name = "mqtt"
         link.protocol = "mqtt"
-        link.state = CommLink.STATE_CONNECTED if self._mqtt_connected else CommLink.STATE_DISCONNECTED
+        link.state = CommLink.STATE_CONNECTED if acs_ok else CommLink.STATE_DISCONNECTED
         link.last_rx_age_s = -1.0 if self._last_rx is None else float(time.monotonic() - self._last_rx)
         link.rx_count = self._rx_count
         link.tx_count = self._tx_count
         link.error_count = self._err_count
         link.latency_ms = -1.0
-        link.last_error_code = "" if self._mqtt_connected else "E015"
-        link.detail = f"{self.broker_host}:{self.broker_port} ({self._last_conn_state or 'INIT'})"
+        link.last_error_code = "" if acs_ok else "E015"
+        link.detail = (f"{self.broker_host}:{self.broker_port} ({self._last_conn_state or 'INIT'}) "
+                       f"acs={acs['state']}/{acs['reason']}")
         self.link_pub.publish(link)
 
         hb = Heartbeat()
         hb.header.stamp = stamp
         hb.node = "agv_comm_mqtt"
-        hb.state = Heartbeat.STATE_OK if self._mqtt_connected else Heartbeat.STATE_DEGRADED
-        hb.detail = "connected" if self._mqtt_connected else "disconnected"
+        hb.state = Heartbeat.STATE_OK if acs_ok else Heartbeat.STATE_DEGRADED
+        hb.detail = "connected" if acs_ok else f"acs_{acs['reason']}"
         self.hb_pub.publish(hb)
 
     def destroy_node(self):

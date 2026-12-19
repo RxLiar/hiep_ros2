@@ -74,6 +74,14 @@ from agv_hmi.core import nav_groups as NG
 from agv_hmi.ui.joystick_widget import JoystickWidget
 from agv_hmi.ui.forklift_page import ForkliftPage
 from agv_hmi.core import robot_profile as RP
+from agv_hmi.core import waypoint_model as WM
+from agv_hmi.core import order_builder as OB
+from agv_hmi.core import authority_policy as AP
+from agv_hmi.core import charge_cfg as CC
+from agv_hmi.core import stations as ST
+from agv_hmi.core.exec_mirror import ExecMirror
+from agv_hmi.ui.authority_banner import AuthorityBanner
+from agv_hmi.ui.charge_banner import ChargeBanner
 import time as _time
 import uuid as _uuid
 from agv_hmi.ui.map_widget import MapWidget
@@ -123,6 +131,12 @@ NAV_KILL_PATTERNS = [
 
 
 # ── Sidebar ──────────────────────────────────────────────────────────
+
+def _wp_disp(wp: dict, default: str = "?") -> str:
+    """Tên hiển thị của waypoint trong thông báo mission: tên nếu có, không thì số thứ tự như trước."""
+    name = str((wp or {}).get("name", "") or "").strip()
+    return name or str((wp or {}).get("label", default))
+
 
 class Sidebar(QWidget):
     """Main navigation. Animated: expanded (labels) <-> compact icon rail <-> hidden (focus mode)."""
@@ -358,6 +372,13 @@ class MainWindow(QMainWindow):
     safety_override_signal = pyqtSignal(bool)  # -> RosInterface.publish_safety_override (Engineer teleop, 5 Hz)
     fleet_robot_id_signal = pyqtSignal(str)    # -> RosInterface.set_fleet_robot_id (Fleet control panel)
     forklift_cmd_signal  = pyqtSignal(str)    # -> RosInterface.publish_forklift_command
+    exec_order_signal    = pyqtSignal(str)    # -> RosInterface.publish_hmi_order (order JSON cho agv_executive)
+    exec_action_signal   = pyqtSignal(str, str)  # (action_type, params JSON) -> publish_hmi_action_json
+    standalone_program_signal = pyqtSignal(str)  # chương trình tự chủ JSON -> executive
+    standalone_ctl_signal = pyqtSignal(str)   # {"cmd": start|stop|isolate|handback} -> executive
+    charge_config_signal = pyqtSignal(str)    # 4.17: cấu hình tự về sạc JSON -> executive (/agv/charge/config)
+    charge_stations_signal = pyqtSignal(str)  # 4.17: danh sách trạm sạc JSON -> executive (/agv/charge/stations)
+    charge_ctl_signal = pyqtSignal(str)       # 4.17: {"cmd": cancel|reset|release} -> executive
 
     # [NEW] Đổi người vận hành: quay về màn hình Login, ROS node vẫn sống.
     switch_user_signal   = pyqtSignal()
@@ -409,6 +430,7 @@ class MainWindow(QMainWindow):
         self.map_saver        = None
         self._conveyor_cmd_cb = None
         self._fleet_map_context_cb = None
+        self._fleet_ctx_payload = None
         self._fleet_map_registry = HmiFleetMapRegistry()
 
         self._mission_wps:     list[dict] = []
@@ -438,6 +460,23 @@ class MainWindow(QMainWindow):
         # == "routes", để không ảnh hưởng luồng test waypoint hiện có
         # của Engineer trên Navigation screen.
         self._mission_source:  str = "routes"
+
+        # 4.13: bộ điều phối agv_executive — mission chạy qua executive khi nó sống, quyền LOCAL và robot ở AUTO
+        self._exec_run = False                 # mission hiện tại đang do executive chạy
+        self._exec_order: dict | None = None
+        self._exec_mirror: ExecMirror | None = None
+        self._exec_pending: str | None = None  # order_id chưa nhận được ack / state
+        self._exec_step = 0
+        self._exec_seen = 0.0                  # lần cuối nhận /agv/mission/state
+        self._charge_status: dict | None = None   # 4.17: /agv/charge/status mới nhất
+        self._charge_seen = 0.0
+        self._charge_stations_sent = None
+        self._exec_ms: dict = {}
+        self._exec_mode: str | None = None
+        self._exec_authority: str | None = None
+        self._acs_state: str | None = None
+        self._acs_seen = 0.0
+        self._standalone: dict = {}
 
         # [D] Stuck-handling state
         self._mission_stuck: bool = False
@@ -489,6 +528,7 @@ class MainWindow(QMainWindow):
         self._housekeeping_timer.timeout.connect(self._housekeeping)
         self._housekeeping_timer.start(1000)
         QTimer.singleShot(2500, self.publish_saved_safety_config)
+        QTimer.singleShot(3000, self._charge_startup_publish)
         audit_log.audit("app_start")
 
     # ── Build ────────────────────────────────────────────────────────
@@ -508,6 +548,20 @@ class MainWindow(QMainWindow):
             "background:#B62324;color:white;font-size:15px;font-weight:800;padding:8px;")
         self._estop_banner.setVisible(False)
         root.addWidget(self._estop_banner)
+
+        # 4.13: quyền điều phối / tự chủ khi mất ACS
+        self._auth_banner = AuthorityBanner()
+        self._auth_banner.take_local.connect(self._banner_take_local)
+        self._auth_banner.isolate.connect(self._banner_isolate)
+        self._auth_banner.handback.connect(self._banner_handback)
+        self._auth_banner.set_auto.connect(self._banner_set_auto)
+        root.addWidget(self._auth_banner)
+
+        # 4.17: tự về sạc khi pin yếu
+        self._charge_banner = ChargeBanner()
+        self._charge_banner.cancel_requested.connect(lambda: self.charge_ctl_signal.emit(json.dumps({"cmd": "cancel"})))
+        self._charge_banner.reset_requested.connect(lambda: self.charge_ctl_signal.emit(json.dumps({"cmd": "reset"})))
+        root.addWidget(self._charge_banner)
 
         # 4.9.0: progress of a running mission while another page is open
         self._mission_bar = QWidget()
@@ -621,6 +675,7 @@ class MainWindow(QMainWindow):
         self._stations.goto_requested.connect(self._goto_station)
         self._schedule.run_queue_requested.connect(lambda: self._try_run_queue(manual=True))
         self._settings._sys_box.touch_mode_changed.connect(self.apply_touch_mode)
+        self._settings.charge_box.apply_requested.connect(self._on_charge_apply)
         self.alarms.changed.connect(self._on_alarms_changed)
         self.alarms.raised.connect(self._on_alarm_raised)
         self.alarms.raised.connect(self._diag.on_alarm)
@@ -649,6 +704,8 @@ class MainWindow(QMainWindow):
         self._nav.pose_estimate_signal.connect(self.pose_estimate_signal)
         self._nav.run_mission_signal.connect(self._run_navigation_mission)
         self._nav.stop_signal.connect(self._stop_mission)
+        self._nav.standalone_sync_signal.connect(self.standalone_program_signal)
+        self._nav.standalone_ctl_signal.connect(self.standalone_ctl_signal)
         self._nav.pause_signal.connect(self._pause_mission)
         self._nav.resume_signal.connect(self._resume_mission)
         self._nav.save_route_signal.connect(self._save_route)
@@ -671,6 +728,7 @@ class MainWindow(QMainWindow):
         # [E] Auto/Manual mode + bước tiếp theo trong Manual
         self._routes.mode_changed.connect(self._on_mode_changed)
         self._routes.manual_continue_signal.connect(self._on_manual_continue)
+        self._routes.wp_progress_signal.connect(self._on_wp_progress)
 
         # [D] Stuck-handling: Thử lại / Bỏ qua / Huỷ
         self._routes.retry_wp_signal.connect(self._on_retry_wp)
@@ -1256,7 +1314,7 @@ class MainWindow(QMainWindow):
             return
         total = len(self._mission_wps)
         pos = self._mission_idx
-        label = self._mission_wps[pos].get("label", "?") if 0 <= pos < total else "?"
+        label = _wp_disp(self._mission_wps[pos]) if 0 <= pos < total else "?"
         waiting = self._confirm_continue is not None
         if self._mission_stuck:
             key, color = "mb_stuck", "#F85149"
@@ -1295,6 +1353,7 @@ class MainWindow(QMainWindow):
 
     def _housekeeping(self):
         self._update_mission_bar()
+        self._refresh_banner()
         self._update_tower()
         if self.health.safety_ever and not self.health.safety_fresh():
             self._safety.mark_state_stale()
@@ -1304,6 +1363,7 @@ class MainWindow(QMainWindow):
         self._forklift.set_node_alive(_time.monotonic() - self._fork_seen_status < 3.0 if self._fork_seen_status else False)
         if self._housekeeping_ticks % 15 == 0:
             self._schedule_tick()
+        self._charge_housekeeping()
 
     # ── Fork lift tasks ─────────────────────────────────────────────
 
@@ -1473,6 +1533,28 @@ class MainWindow(QMainWindow):
                 print(f"[Fleet auto map] Không migrate được route {route_id}: {exc}")
         return record
 
+    def _on_wp_progress(self, idx: int, status: str):
+        """Tiến độ waypoint (từ RoutesPage): tô trên map Navigation nếu đang chạy từ đó, và báo Fleet điểm đang đi."""
+        if self._mission_source != "routes":
+            try:
+                self._nav.map_widget.set_waypoint_status(idx, status)
+            except Exception:
+                pass
+        if status in ("moving", "task", "done"):
+            self._fleet_publish_progress(idx + 1)
+
+    def _fleet_publish_progress(self, current: int):
+        """Cập nhật waypoint_current cho Fleet (chỉ khi route này đã gắn map context và giá trị đổi)."""
+        ctx = getattr(self, "_fleet_ctx_payload", None)
+        cb = self._fleet_map_context_cb
+        if not ctx or cb is None or ctx.get("waypoint_current") == current:
+            return
+        ctx["waypoint_current"] = int(current)
+        try:
+            cb(dict(ctx))
+        except Exception as exc:
+            print(f"[Fleet] publish tiến độ lỗi: {exc}")
+
     def _publish_fleet_route_context(self, route: dict, record: dict) -> bool:
         cb = self._fleet_map_context_cb
         if cb is None:
@@ -1487,8 +1569,11 @@ class MainWindow(QMainWindow):
             "route_name": str(route.get("name", "")),
             "waypoint_current": 0,
             "waypoint_total": len(route.get("waypoints", []) or []),
+            # 4.16: đường đi gọn để Fleet vẽ lên bản đồ chung (robot vẫn chạy route đầy đủ)
+            "route_path": WM.compact_path(route.get("waypoints", []) or []),
             "frame_id": "map",
         }
+        self._fleet_ctx_payload = dict(payload)
         try:
             return bool(cb(payload))
         except Exception as exc:
@@ -1894,6 +1979,21 @@ class MainWindow(QMainWindow):
                        token: int | None = None):
         if not waypoints or not self.nav_client:
             return
+        ok, why = AP.start_gate(exec_alive=self._exec_alive(), authority=self._exec_authority,
+                                acs=self._acs_effective(), isolated=bool(self._standalone.get("isolated")),
+                                mode=self._exec_mode)
+        if not ok:
+            msg = tr(why)
+            self._nav.set_status(msg)
+            self._nav.set_mission_running(False)
+            if self._mission_source == "routes":
+                self._routes.set_status(msg)
+                try:
+                    self._routes.set_mission_done()
+                except Exception:
+                    pass
+            self._toasts.show_toast(msg, "warn", 7000)
+            return
         OVERRIDE.set(False)          # an autonomous mission never runs with the safety zones off
         if token is None:
             token = self._new_mission_token()
@@ -1916,6 +2016,8 @@ class MainWindow(QMainWindow):
 
         if self._mission_running:
             self._cancel_reason = "restart"
+            if self._exec_run:
+                self._exec_end()          # order mới sẽ thay order đang chạy bên executive
             self.nav_client.cancel_goal()
 
         self._mission_wps = copy.deepcopy(waypoints)
@@ -1942,6 +2044,8 @@ class MainWindow(QMainWindow):
                 except Exception as e:
                     print(f"[Mission] _start_logging failed: {e}")
 
+        if self._exec_start_if_enabled(token):
+            return
         self._run_next(token=token)
 
     def _run_next(self, token: int | None = None):
@@ -1956,7 +2060,7 @@ class MainWindow(QMainWindow):
 
         wp = self._mission_wps[self._mission_idx]
         idx = self._mission_idx
-        msg = tr("nav_going", wp["label"], wp["x"], wp["y"])
+        msg = tr("nav_going", _wp_disp(wp), wp["x"], wp["y"])
         self._nav.set_status(msg)
         if self._mission_source == "routes":
             self._routes.set_status(msg)
@@ -2010,9 +2114,9 @@ class MainWindow(QMainWindow):
             self._mission_stuck = True
             self._stuck_wp_idx = idx
             self._routes.set_wp_status(idx, WP_STUCK)
-            label = (self._mission_wps[idx].get("label", "?")
+            label = (_wp_disp(self._mission_wps[idx])
                      if 0 <= idx < len(self._mission_wps) else "?")
-            msg = f"⚠ Gặp sự cố tại WP {label} — xem lựa chọn bên dưới"
+            msg = f"⚠ Gặp sự cố tại điểm {label} — xem lựa chọn bên dưới"
             self._nav.set_status(msg)
             self._routes.on_mission_stuck(label)
             self._notify_away(tr("mb_stuck_toast", label), "error", 10000)
@@ -2027,7 +2131,7 @@ class MainWindow(QMainWindow):
 
         if self._mission_source == "routes" and self._manual_mode:
             self._mission_phase = "manual_wait"
-            label = self._mission_wps[idx].get("label", "?")
+            label = _wp_disp(self._mission_wps[idx])
             self._manual_pending_action = ("task", idx)
             if tasks:
                 self._routes.manual_prompt(tr("manual_step_task", label))
@@ -2102,6 +2206,9 @@ class MainWindow(QMainWindow):
         cont = self._confirm_continue
         self._confirm_continue = None; self._clear_route_confirm()
         if not cont: return
+        if cont == ("exec",):
+            self._exec_send("CONFIRM")
+            return
         tasks, idx, on_done, token = cont
         if not self._mission_active(token): return
         self._run_sequential(tasks, idx, on_done, token=token)
@@ -2170,7 +2277,7 @@ class MainWindow(QMainWindow):
         self._manual_pending_action = ("move", idx)
         next_idx = idx + 1
         if next_idx < len(self._mission_wps):
-            next_label = self._mission_wps[next_idx].get("label", "?")
+            next_label = _wp_disp(self._mission_wps[next_idx])
             self._routes.manual_prompt(tr("manual_step_move", next_label))
         else:
             self._routes.manual_prompt(tr("manual_step_finish"))
@@ -2180,6 +2287,12 @@ class MainWindow(QMainWindow):
         if self._mission_source != "routes" or not self._manual_mode:
             return
         if self._manual_pending_action is None:
+            return
+
+        if self._exec_run:
+            self._manual_pending_action = None
+            self._mission_phase = "task"
+            self._exec_send("CONFIRM")
             return
 
         kind, idx = self._manual_pending_action
@@ -2224,9 +2337,14 @@ class MainWindow(QMainWindow):
         self._routes.clear_stuck()
         if not (0 <= idx < len(self._mission_wps)):
             return
+        if self._exec_run:
+            self._routes.set_wp_status(idx, WP_MOVING)
+            self._mission_phase = "moving"
+            self._exec_send("RETRY_STEP")
+            return
         self._routes.set_wp_status(idx, WP_MOVING)
         wp = self._mission_wps[idx]
-        msg = tr("nav_going", wp.get("label", "?"), wp.get("x", 0.0), wp.get("y", 0.0))
+        msg = tr("nav_going", _wp_disp(wp), wp.get("x", 0.0), wp.get("y", 0.0))
         self._nav.set_status(msg); self._routes.set_status(msg)
         self._run_next(token=self._mission_token)
 
@@ -2244,6 +2362,11 @@ class MainWindow(QMainWindow):
         self._routes.set_wp_status(idx, WP_DONE)
         self._mission_idx = idx + 1
 
+        if self._exec_run and self._exec_order is not None:
+            # bỏ qua trọn waypoint (kể cả task của nó) như bộ chạy cũ: executive bỏ N step liên tiếp
+            self._exec_send("SKIP_STEP", count=OB.count_wp_steps(self._exec_order, idx, self._exec_step))
+            return
+
         if self._mission_idx >= len(self._mission_wps):
             self._on_mission_done()
             return
@@ -2251,7 +2374,7 @@ class MainWindow(QMainWindow):
         if self._manual_mode:
             self._mission_phase = "manual_wait"
             self._set_pause_controls(can_pause=False, paused=False)
-            next_label = self._mission_wps[self._mission_idx].get("label", "?")
+            next_label = _wp_disp(self._mission_wps[self._mission_idx])
             self._manual_pending_action = (
                 "move_after_skip", self._mission_idx)
             self._routes.manual_prompt(tr("manual_step_move", next_label))
@@ -2308,6 +2431,8 @@ class MainWindow(QMainWindow):
             self._set_pause_controls(can_pause=False, paused=False)
             return
 
+        if self._exec_run:
+            self._exec_send("PAUSE")
         self._mission_paused = True
         self._mission_phase = "paused_moving"
         self._cancel_reason = "pause"
@@ -2329,11 +2454,17 @@ class MainWindow(QMainWindow):
             self._cancel_reason = None
             self._nav.set_mission_paused(False)
             self._set_pause_controls(can_pause=True, paused=False)
+            if self._exec_run:
+                self._exec_send("RESUME")      # executive tự gửi lại goal; HMI không gửi Nav2 trực tiếp
+                return
             self._run_next(token=self._mission_token)
 
     def _stop_mission(self, log_status: str = "cancelled"):
         source = self._mission_source
         was_running = self._mission_running
+        if self._exec_run:
+            self._exec_send("CANCEL")
+            self._exec_end()
         if was_running:
             audit_log.audit("mission_stop", log_status)
         self._queue_run_active = False
@@ -2383,6 +2514,298 @@ class MainWindow(QMainWindow):
                 self._routes.set_mission_done()
             except Exception:
                 pass
+
+    # ── 4.13: bộ điều phối agv_executive ─────────────────────────────
+    #
+    # Khi executive sống, quyền là LOCAL_HMI và robot ở AUTO, mission cục bộ được đổi thành order JSON và giao cho
+    # executive (bộ chạy duy nhất trên robot). HMI chỉ phản chiếu /agv/mission/state lên các thành phần UI cũ
+    # (trạng thái từng waypoint, kẹt/thử lại/bỏ qua, Manual, xác nhận). Các trường hợp khác dùng bộ chạy cũ như trước.
+
+    def _exec_alive(self) -> bool:
+        return self._exec_seen > 0 and (_time.monotonic() - self._exec_seen) < 3.0
+
+    def _acs_effective(self):
+        """online | lost | None. Cầu nối MQTT im lặng quá 6 s cũng tính là mất ACS (khớp executive)."""
+        if self._acs_state is None:
+            return None
+        if _time.monotonic() - self._acs_seen > 6.0:
+            return "lost"
+        return self._acs_state
+
+    def _exec_send(self, action: str, **params):
+        self.exec_action_signal.emit(action, json.dumps(params))
+
+    def _exec_end(self):
+        self._exec_run = False
+        self._exec_order = None
+        self._exec_mirror = None
+        self._exec_pending = None
+
+    def _exec_start_if_enabled(self, token) -> bool:
+        if not AP.use_executive(setting=str(prefs.get("exec_mode") or "auto"), exec_alive=self._exec_alive(),
+                                authority=self._exec_authority, mode=self._exec_mode):
+            return False
+        routes = self._mission_source == "routes"
+        cur = getattr(self._routes, "_current_route", None) if routes else None
+        name = str(cur.get("name", "")) if isinstance(cur, dict) else ""
+        try:
+            order = OB.route_to_order(self._mission_wps, name=name, manual=bool(routes and self._manual_mode))
+        except (ValueError, KeyError, TypeError) as exc:
+            print(f"[Mission] order build failed, dùng bộ chạy cũ: {exc}")
+            return False
+        self._exec_order = order
+        self._exec_mirror = ExecMirror(order)
+        self._exec_run = True
+        self._exec_pending = order["order_id"]
+        self._exec_step = 0
+        self._mission_phase = "moving"
+        self._nav.set_status(tr("exec_sending"))
+        if routes:
+            self._routes.set_status(tr("exec_sending"))
+        self.exec_order_signal.emit(json.dumps(order, ensure_ascii=False))
+        oid = order["order_id"]
+        QTimer.singleShot(3500, lambda: self._exec_ack_timeout(oid, token))
+        return True
+
+    def _exec_ack_timeout(self, order_id: str, token):
+        """Executive im lặng (không ack, không MissionState): quay về bộ chạy cũ, không để mission treo."""
+        if not (self._exec_run and self._exec_pending == order_id and self._mission_running):
+            return
+        msg = tr("exec_fallback")
+        self._nav.set_status(msg)
+        if self._mission_source == "routes":
+            self._routes.set_status(msg)
+        self._exec_end()
+        self._run_next(token=token if token is not None else self._mission_token)
+
+    def on_exec_mode(self, mode: str, authority: str):
+        self._exec_mode, self._exec_authority = mode, authority
+        self._refresh_banner()
+
+    def on_acs_link(self, payload: str):
+        try:
+            st = str(json.loads(payload).get("state", ""))
+        except (ValueError, AttributeError):
+            return
+        self._acs_state = "online" if st == "online" else "lost"
+        self._acs_seen = _time.monotonic()
+        self._refresh_banner()
+
+    def on_standalone_status(self, payload: str):
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        self._standalone = d if isinstance(d, dict) else {}
+        self._nav.set_autonomy_status(self._standalone)
+        self._refresh_banner()
+
+    def on_exec_ack(self, payload: str):
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        if not (self._exec_run and self._exec_mirror and d.get("order_id") == self._exec_mirror.order_id):
+            return
+        self._exec_pending = None
+        if d.get("accepted"):
+            return
+        msg = tr("exec_rejected", d.get("reason", ""))
+        self._nav.set_status(msg)
+        if self._mission_source == "routes":
+            self._routes.set_status(msg)
+        self._toasts.show_toast(msg, "error", 8000)
+        self._exec_end()                     # bị từ chối: không có gì để CANCEL bên executive
+        self._stop_mission(log_status="failed")
+
+    def on_exec_mission(self, ms: dict):
+        self._exec_seen = _time.monotonic()
+        self._exec_ms = ms
+        self._nav.set_exec_alive(True)
+        if self._exec_run and self._exec_mirror is not None:
+            if ms.get("order_id") == self._exec_mirror.order_id:
+                self._exec_pending = None
+                self._exec_step = int(ms.get("step", 0))
+            self._exec_apply(self._exec_mirror.feed(ms))
+        self._refresh_banner()
+
+    def _exec_apply(self, events: list):
+        routes = self._mission_source == "routes"
+        status = {"moving": WP_MOVING, "task": WP_TASK, "done": WP_DONE, "stuck": WP_STUCK}
+
+        def wp_label(i: int) -> str:
+            return _wp_disp(self._mission_wps[i]) if 0 <= i < len(self._mission_wps) else "?"
+
+        for ev in events:
+            kind = ev[0]
+            if kind == "wp_status":
+                _, wp, st = ev
+                if routes:
+                    self._routes.set_wp_status(wp, status[st])
+                if st == "moving" and 0 <= wp < len(self._mission_wps):
+                    self._mission_idx = wp
+                    self._mission_phase = "moving"
+                    self._set_pause_controls(can_pause=True, paused=False)
+                    w = self._mission_wps[wp]
+                    msg = tr("nav_going", _wp_disp(w), w.get("x", 0.0), w.get("y", 0.0))
+                    self._nav.set_status(msg)
+                    if routes:
+                        self._routes.set_status(msg)
+                elif st == "task":
+                    self._mission_idx = max(wp, 0)
+                    if self._mission_phase not in ("manual_wait", "stuck"):
+                        self._mission_phase = "task"
+                    self._set_pause_controls(can_pause=False, paused=False)
+            elif kind == "confirm":
+                _, wp, ckind, _prompt = ev
+                self._mission_idx = max(wp, 0)
+                self._set_pause_controls(can_pause=False, paused=False)
+                if ckind in ("manual_arrive", "manual_leave") and routes and self._manual_mode:
+                    self._mission_phase = "manual_wait"
+                    self._manual_pending_action = ("task" if ckind == "manual_arrive" else "move", wp)
+                    has_tasks = bool(self._mission_wps[wp].get("tasks")) if 0 <= wp < len(self._mission_wps) else False
+                    if ckind == "manual_arrive":
+                        self._routes.manual_prompt(tr("manual_step_task" if has_tasks else "manual_step_confirm", wp_label(wp)))
+                    elif wp + 1 < len(self._mission_wps):
+                        self._routes.manual_prompt(tr("manual_step_move", wp_label(wp + 1)))
+                    else:
+                        self._routes.manual_prompt(tr("manual_step_finish"))
+                else:
+                    self._mission_phase = "task"
+                    self._confirm_continue = ("exec",)
+                    if routes:
+                        self._routes.set_task_status("⏸ Chờ xác nhận")
+                        self._routes.set_status("⏸ Chờ người vận hành xác nhận để tiếp tục.")
+                    self._nav.set_status(tr("nav_confirm"))
+                    self._notify_away(tr("mb_confirm_toast"), "warn", 10000)
+                    self._request_route_confirm()
+            elif kind == "stuck":
+                wp = ev[1]
+                self._set_pause_controls(can_pause=False, paused=False)
+                if not routes:                                  # test waypoint trên Navigation: như bộ chạy cũ, kết thúc
+                    self._nav.set_status(tr("nav_failed"))
+                    self._exec_end_and_stop("failed")
+                    return
+                self._mission_phase = "stuck"
+                self._mission_stuck = True
+                self._stuck_wp_idx = wp
+                msg = f"⚠ Gặp sự cố tại điểm {wp_label(wp)} — xem lựa chọn bên dưới"
+                self._nav.set_status(msg)
+                self._routes.on_mission_stuck(wp_label(wp))
+                self._notify_away(tr("mb_stuck_toast", wp_label(wp)), "error", 10000)
+            elif kind == "paused":
+                if not self._mission_paused:
+                    self._mission_paused = True
+                    self._mission_phase = "paused_moving"
+                    self._nav.set_mission_paused(True)
+                    self._set_pause_controls(can_pause=False, paused=True)
+                    self._nav.set_status("⏸ Đã tạm dừng.")
+                    if routes:
+                        self._routes.set_status("⏸ Đã tạm dừng.")
+            elif kind == "resumed":
+                if self._mission_paused:
+                    self._mission_paused = False
+                    self._nav.set_mission_paused(False)
+                    self._set_pause_controls(can_pause=True, paused=False)
+            elif kind == "restored":
+                self._toasts.show_toast(tr("exec_restored"), "warn", 10000)
+                self._nav.set_status(tr("exec_restored"))
+            elif kind == "done":
+                self._exec_end()
+                self._on_mission_done()
+                return
+            elif kind == "cancelled":
+                msg = tr("exec_cancelled", ev[1])
+                self._nav.set_status(msg)
+                self._toasts.show_toast(msg, "warn", 7000)
+                self._exec_end_and_stop("cancelled")
+                return
+
+    def _exec_end_and_stop(self, log_status: str):
+        """Executive đã tự kết thúc order (huỷ/thất bại): dọn UI mà không gửi CANCEL nữa."""
+        self._exec_end()
+        self._stop_mission(log_status=log_status)
+
+    # ── tự về sạc (4.17) ─────────────────────────────────────────────
+
+    def _charge_startup_publish(self):
+        """Gửi lại cấu hình đã áp dụng (nếu có) và danh sách trạm sạc khi HMI khởi động."""
+        if prefs.get("charge_cfg_applied") and isinstance(prefs.get("charge_cfg"), dict):
+            self.charge_config_signal.emit(json.dumps(CC.sanitize(prefs.get("charge_cfg"))[0]))
+        self._publish_charge_stations(force=True)
+
+    def _on_charge_apply(self, cfg: dict):
+        audit_log.audit("charge_config", json.dumps(cfg, sort_keys=True))
+        self.charge_config_signal.emit(json.dumps(cfg))
+        self._publish_charge_stations(force=True)
+
+    def _publish_charge_stations(self, force: bool = False):
+        map_path = getattr(self._nav, "_selected_map_path", "") or ""
+        payload = json.dumps(CC.charge_stations_payload(ST.load(), map_path), sort_keys=True)
+        if force or payload != self._charge_stations_sent:
+            self._charge_stations_sent = payload
+            self.charge_stations_signal.emit(payload)
+
+    def _charge_housekeeping(self):
+        if self._housekeeping_ticks % 5 == 0:
+            self._publish_charge_stations()
+        if self._charge_status is not None and _time.monotonic() - self._charge_seen > 10.0:
+            self._charge_status = None                       # executive không còn báo: ẩn banner, không hiện số liệu cũ
+            self._charge_banner.apply_status(None)
+            self._settings.charge_box.set_status(None)
+
+    def on_charge_status(self, payload: str):
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        if not isinstance(d, dict):
+            return
+        self._charge_status, self._charge_seen = d, _time.monotonic()
+        prev = getattr(self, "_charge_prev_state", "NORMAL")
+        self._charge_banner.apply_status(d)
+        self._settings.charge_box.set_status(d)
+        st = str(d.get("state", "NORMAL"))
+        if st != prev:                                       # chỉ thông báo khi đổi trạng thái
+            self._charge_prev_state = st
+            if st == "GOING":
+                self._toasts.show_toast(tr("bc_going_emg" if d.get("emergency") else "bc_going",
+                                           "?" if d.get("pct") is None else f"{d['pct']:.0f}", d.get("target") or "?"),
+                                        "error" if d.get("emergency") else "warn", 6000)
+            elif st == "FAULT":
+                self._toasts.show_toast(tr("bc_fault", "?" if d.get("pct") is None else f"{d['pct']:.0f}"), "error", 9000)
+            elif st == "NORMAL" and prev == "CHARGING":
+                self._toasts.show_toast(tr("bc_charged", "?" if d.get("pct") is None else f"{d['pct']:.0f}"), "info", 5000)
+        self.alarms.set_condition("charge.fault", st == "FAULT", "error", tr("bc_fault", "?"), "Charge")
+
+    def on_plc_io(self, online: bool, sensor_mask: int, pio_in_mask: int):
+        self._settings.charge_box.set_plc(online, sensor_mask, pio_in_mask)
+
+    # ── banner quyền điều phối ───────────────────────────────────────
+
+    def _refresh_banner(self):
+        alive = self._exec_alive()
+        self._nav.set_exec_alive(alive)
+        model = AP.banner_state(exec_alive=alive, authority=self._exec_authority, mode=self._exec_mode,
+                                acs=self._acs_effective(), status=self._standalone)
+        self._auth_banner.apply(model, (self._standalone.get("program", ""), self._standalone.get("cycles", 0)))
+
+    def _banner_take_local(self):
+        self._exec_send("SET_AUTHORITY", authority="LOCAL_HMI")
+
+    def _banner_isolate(self, on: bool):
+        if on:
+            box = QMessageBox(QMessageBox.Icon.Warning, tr("bn_btn_isolate"), tr("bn_iso_confirm"),
+                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+            if box.exec() != QMessageBox.StandardButton.Yes:
+                return
+        self.standalone_ctl_signal.emit(json.dumps({"cmd": "isolate", "on": bool(on)}))
+
+    def _banner_handback(self):
+        self.standalone_ctl_signal.emit(json.dumps({"cmd": "handback"}))
+
+    def _banner_set_auto(self):
+        self._exec_send("SET_MODE", mode="AUTO")
 
     # ── Window controls ───────────────────────────────────────────────
 
@@ -2478,6 +2901,7 @@ class MainWindow(QMainWindow):
         self._titlebar.retranslate(); self._sidebar.retranslate()
         self._home.retranslate(); self._mapping.retranslate()
         self._nav.retranslate(); self._routes.retranslate()
+        self._auth_banner.retranslate()
         self._conveyor.retranslate(); self._maplib.retranslate()
         self._settings.retranslate(); self._fleet.retranslate()
         self._alarm_page.retranslate(); self._diag.retranslate()

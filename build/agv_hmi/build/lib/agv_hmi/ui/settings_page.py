@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal
 
 from agv_hmi.ui.system_settings import SystemSettingsBox
+from agv_hmi.ui.charge_settings import ChargeSettingsBox
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.language_selector import LanguageSelector
 from agv_hmi.ui.login_dialog import (
@@ -159,6 +160,9 @@ class SettingsPage(QWidget):
         self._sys_box = SystemSettingsBox(self._role)
         content.addWidget(self._sys_box)
 
+        self.charge_box = ChargeSettingsBox(self._role)     # 4.17: tự về sạc khi pin yếu
+        content.addWidget(self.charge_box)
+
         self._future_box = QGroupBox(tr("settings_future"))
         future_layout = QVBoxLayout(self._future_box)
         placeholder = QLabel("—")
@@ -253,3 +257,4 @@ class SettingsPage(QWidget):
         self._save_password_button.setText(tr("settings_pw_save"))
         self._future_box.setTitle(tr("settings_future"))
         self._sys_box.retranslate()
+        self.charge_box.retranslate()

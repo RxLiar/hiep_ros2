@@ -1018,6 +1018,11 @@ impl MissionState {
     #[allow(missing_docs)]
     pub const STATE_CANCELLED: u8 = 7;
 
+
+    // This constant is not documented.
+    #[allow(missing_docs)]
+    pub const STATE_WAITING_CONFIRM: u8 = 8;
+
 }
 
 

@@ -23,7 +23,7 @@ import math
 import json
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QSplitter,
+    QWidget, QVBoxLayout, QHBoxLayout, QSplitter, QSpinBox,
     QGroupBox, QLabel, QPushButton, QScrollArea,
     QListWidget, QListWidgetItem, QLineEdit,
     QFileDialog, QMessageBox, QFrame, QComboBox,
@@ -40,6 +40,10 @@ from agv_hmi.ui.task_editor import TaskEditor
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui import nav_i18n  # noqa: F401  (đăng ký chuỗi navp_*)
 from agv_hmi.core import stations as ST
+from agv_hmi.core import order_builder as OB
+from agv_hmi.core import waypoint_model as WM
+from agv_hmi.ui import route_style as RS
+from agv_hmi.ui import exec_i18n  # noqa: F401  (đăng ký chuỗi bn_*/aut_*)
 import agv_hmi.ui.route_manager as RM
 
 NEAR_WP_M = 0.30     # click gần điểm có sẵn hơn ngưỡng này (m) => chọn điểm thay vì thêm mới
@@ -73,6 +77,8 @@ class NavigationPage(QWidget):
     pose_estimate_signal = pyqtSignal(float, float, float)   # → /initialpose
     run_mission_signal   = pyqtSignal(list)                  # waypoints → MainWindow
     stop_signal          = pyqtSignal()
+    standalone_sync_signal = pyqtSignal(str)   # JSON chương trình tự chủ ("" = xoá) -> executive
+    standalone_ctl_signal = pyqtSignal(str)    # JSON {"cmd": start|stop}
     pause_signal         = pyqtSignal()   # FIX: thêm signal pause
     resume_signal        = pyqtSignal()   # FIX: thêm signal resume
     save_route_signal    = pyqtSignal(str, str, list, str)   # name, map_path, wps, route_id
@@ -86,6 +92,8 @@ class NavigationPage(QWidget):
         self._selected_wp_idx  = -1
         self._selected_map_path = ""
         self._editing_route_id = ""
+        self._click_mode = "add"           # 4.15: "add" (thêm / đi lại nút) | "select"
+        self._new_type = WM.DEFAULT_TYPE
 
         self._build()
 
@@ -216,6 +224,31 @@ class NavigationPage(QWidget):
         self._wp_hint.setWordWrap(True)
         wl.addWidget(self._wp_hint)
 
+        if self._role == "engineer":
+            mrow = QHBoxLayout()
+            self._mode_btns = {}
+            grp = QButtonGroup(self)
+            grp.setExclusive(True)
+            for key in ("add", "select"):
+                b = QPushButton()
+                b.setCheckable(True)
+                b.setFixedHeight(28)
+                grp.addButton(b)
+                b.clicked.connect(lambda _=False, k=key: self._set_click_mode(k))
+                self._mode_btns[key] = b
+                mrow.addWidget(b, 1)
+            self._mode_group = grp
+            self._mode_btns["add"].setChecked(True)
+            wl.addLayout(mrow)
+            trow = QHBoxLayout()
+            self._newtype_title = _lbl(tr("navp_type_new"))
+            self._newtype_combo = QComboBox()
+            self._newtype_combo.currentIndexChanged.connect(self._on_newtype_changed)
+            trow.addWidget(self._newtype_title)
+            trow.addWidget(self._newtype_combo, 1)
+            wl.addLayout(trow)
+            self._fill_type_combo(self._newtype_combo, with_end=False)
+
         self._wp_list = QListWidget()
         self._wp_list.setMinimumHeight(170)
         self._wp_list.setSpacing(2)
@@ -227,9 +260,14 @@ class NavigationPage(QWidget):
         self._path_chk.toggled.connect(self.map_widget.set_route_overlay)
         self.map_widget.set_route_overlay(True)
         wl.addWidget(self._path_chk)
+        self._legend = RS.make_legend(tr)
+        wl.addWidget(self._legend)
 
         if self._role == "engineer":
             row = QHBoxLayout()
+            self._revisit_btn = _btn(tr("navp_revisit_btn"), h=28, enabled=False)
+            self._revisit_btn.clicked.connect(self._revisit_selected)
+            wl.addWidget(self._revisit_btn)
             self._up_btn = _btn("▲", h=28, enabled=False)
             self._down_btn = _btn("▼", h=28, enabled=False)
             self._del_wp_btn = _btn("🗑", "BtnDanger", h=28, enabled=False)
@@ -266,9 +304,26 @@ class NavigationPage(QWidget):
             tbl.addWidget(self._name_title)
             tbl.addWidget(self._name_edit)
 
+            self._type_title = _lbl(tr("navp_type"))
+            self._type_combo = QComboBox()
+            self._fill_type_combo(self._type_combo, with_end=True)
+            self._type_combo.activated.connect(self._on_type_activated)
+            self._visits_lbl = _lbl("")
+            self._visits_lbl.setWordWrap(True)
+            self._junction_note = _lbl(tr("navp_junction_note"))
+            self._junction_note.setWordWrap(True)
+            tbl.addWidget(self._type_title)
+            tbl.addWidget(self._type_combo)
+            tbl.addWidget(self._visits_lbl)
+            tbl.addWidget(self._junction_note)
+
             self._st_title = _lbl(tr("navp_station"))
             st_row = QHBoxLayout()
             self._station_combo = QComboBox()
+            # item dài (vd. thông báo "chưa có station…") không được kéo rộng panel 392px
+            self._station_combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self._station_combo.setMinimumContentsLength(10)
             self._station_apply_btn = _btn(tr("navp_station_apply"), "BtnPrimary", h=28)
             self._station_apply_btn.clicked.connect(self._apply_station)
             st_row.addWidget(self._station_combo, 1)
@@ -348,7 +403,110 @@ class NavigationPage(QWidget):
         pel.addWidget(hint)
         pel.addWidget(self._pose_btn)
         lay.addWidget(pe_box)
+        self._build_autonomy_group(lay)
         lay.addStretch()
+
+    # ── Tự chủ khi mất ACS (4.13) ────────────────────────────────────
+
+    def _build_autonomy_group(self, lay):
+        self._aut_box = QGroupBox(tr("aut_group"))
+        al = QVBoxLayout(self._aut_box)
+        al.setSpacing(6)
+        self._aut_status = _lbl(tr("aut_status_none"))
+        self._aut_status.setWordWrap(True)
+        self._aut_hint = _lbl(tr("aut_hint"))
+        self._aut_hint.setWordWrap(True)
+        al.addWidget(self._aut_status)
+        al.addWidget(self._aut_hint)
+        eng = self._role == "engineer"
+        self._aut_route = QComboBox()
+        self._aut_loop = QCheckBox(tr("aut_loop"))
+        self._aut_loop.setChecked(True)
+        self._aut_speed = QSpinBox()
+        self._aut_speed.setRange(10, 100)
+        self._aut_speed.setValue(60)
+        self._aut_interval = QSpinBox()
+        self._aut_interval.setRange(0, 3600)
+        self._aut_interval.setValue(5)
+        self._aut_route_title = _lbl(tr("aut_route"))
+        self._aut_speed_title = _lbl(tr("aut_speed"))
+        self._aut_interval_title = _lbl(tr("aut_interval"))
+        self._aut_sync_btn = _btn(tr("aut_sync"), "BtnPrimary", h=30)
+        self._aut_test_btn = _btn(tr("aut_test"), h=28)
+        self._aut_stop_btn = _btn(tr("aut_stop"), "BtnDanger", h=28)
+        self._aut_clear_btn = _btn(tr("aut_clear"), h=28)
+        self._aut_sync_btn.clicked.connect(self._aut_sync)
+        self._aut_test_btn.clicked.connect(lambda: self.standalone_ctl_signal.emit(json.dumps({"cmd": "start"})))
+        self._aut_stop_btn.clicked.connect(lambda: self.standalone_ctl_signal.emit(json.dumps({"cmd": "stop"})))
+        self._aut_clear_btn.clicked.connect(lambda: self.standalone_sync_signal.emit(""))
+        self._aut_msg = _lbl("")
+        self._aut_msg.setWordWrap(True)
+        for w in (self._aut_route_title, self._aut_route, self._aut_loop, self._aut_speed_title, self._aut_speed,
+                  self._aut_interval_title, self._aut_interval):
+            al.addWidget(w)
+        row = QHBoxLayout()
+        row.addWidget(self._aut_sync_btn, 2)
+        row.addWidget(self._aut_clear_btn, 1)
+        al.addLayout(row)
+        row2 = QHBoxLayout()
+        row2.addWidget(self._aut_test_btn, 1)
+        row2.addWidget(self._aut_stop_btn, 1)
+        al.addLayout(row2)
+        al.addWidget(self._aut_msg)
+        if not eng:                                   # Operator chỉ xem trạng thái
+            for w in (self._aut_route_title, self._aut_route, self._aut_loop, self._aut_speed_title, self._aut_speed,
+                      self._aut_interval_title, self._aut_interval, self._aut_sync_btn, self._aut_test_btn,
+                      self._aut_clear_btn, self._aut_hint):
+                w.setVisible(False)
+        self._exec_alive = False
+        self._reload_aut_routes()
+        self._tab_group.idClicked.connect(lambda i: self._reload_aut_routes() if i == 1 else None)
+        lay.addWidget(self._aut_box)
+
+    def _reload_aut_routes(self):
+        cur = self._aut_route.currentData()
+        self._aut_route.blockSignals(True)
+        self._aut_route.clear()
+        self._aut_route.addItem(tr("aut_none"), None)
+        try:
+            routes = RM.load_all()
+        except Exception:
+            routes = []
+        for r in routes:
+            if r.get("waypoints"):
+                self._aut_route.addItem(str(r.get("name", r.get("id", "?"))), r.get("id"))
+        i = self._aut_route.findData(cur)
+        self._aut_route.setCurrentIndex(i if i >= 0 else 0)
+        self._aut_route.blockSignals(False)
+
+    def _aut_sync(self):
+        rid = self._aut_route.currentData()
+        if not rid:
+            self._aut_msg.setText(tr("aut_pick_route"))
+            return
+        if not self._exec_alive:
+            self._aut_msg.setText(tr("aut_no_exec"))
+            return
+        route = RM.get_route(rid)
+        if not route:
+            return
+        prog = OB.program_from_route(route, repeat=self._aut_loop.isChecked(),
+                                     speed_pct=float(self._aut_speed.value()),
+                                     interval_s=float(self._aut_interval.value()))
+        self.standalone_sync_signal.emit(json.dumps(prog, ensure_ascii=False))
+        self._aut_msg.setText(tr("aut_synced", prog["name"]))
+
+    def set_exec_alive(self, alive: bool):
+        self._exec_alive = bool(alive)
+        for b in (self._aut_sync_btn, self._aut_test_btn, self._aut_stop_btn, self._aut_clear_btn):
+            b.setEnabled(self._exec_alive)
+
+    def set_autonomy_status(self, st: dict | None):
+        if not st or not st.get("has_program"):
+            self._aut_status.setText(tr("aut_status_none"))
+            return
+        self._aut_status.setText(tr("aut_status", st.get("failover", "?"), st.get("acs", "?"),
+                                    st.get("program", ""), st.get("cycles", 0)))
 
     def _build_mission_box(self):
         """Điều khiển mission — ghim ở cuối panel, thấy được ở mọi tab."""
@@ -390,9 +548,18 @@ class NavigationPage(QWidget):
         self._map_box.setTitle(tr("navp_map_group"))
         self._wp_box.setTitle(tr("navp_wp_group"))
         self._path_chk.setText(tr("navp_show_path"))
-        self._wp_hint.setText(tr("navp_hint_engineer") if self._role == "engineer"
-                              else tr("navp_hint_operator"))
+        self._wp_hint.setText(self._hint_text())
+        self._legend.retranslate()
         if self._role == "engineer":
+            self._mode_btns["add"].setText(tr("navp_mode_add"))
+            self._mode_btns["select"].setText(tr("navp_mode_select"))
+            self._newtype_title.setText(tr("navp_type_new"))
+            self._type_title.setText(tr("navp_type"))
+            self._revisit_btn.setText(tr("navp_revisit_btn"))
+            self._revisit_btn.setToolTip(tr("navp_revisit_tip"))
+            self._junction_note.setText(tr("navp_junction_note"))
+            self._fill_type_combo(self._newtype_combo, with_end=False)
+            self._fill_type_combo(self._type_combo, with_end=True)
             self._task_box.setTitle(tr("navp_detail_group"))
             self._name_title.setText(tr("navp_name"))
             self._name_edit.setPlaceholderText(tr("navp_name_ph"))
@@ -404,6 +571,16 @@ class NavigationPage(QWidget):
             if not (0 <= self._selected_wp_idx < len(self._waypoints)):
                 self._wp_info_lbl.setText(tr("navp_pick_wp"))
         self._update_summary()
+        if hasattr(self, "_aut_box"):
+            self._aut_box.setTitle(tr("aut_group"))
+            self._aut_hint.setText(tr("aut_hint"))
+            self._aut_loop.setText(tr("aut_loop"))
+            self._aut_route_title.setText(tr("aut_route"))
+            self._aut_speed_title.setText(tr("aut_speed"))
+            self._aut_interval_title.setText(tr("aut_interval"))
+            for b, k in ((self._aut_sync_btn, "aut_sync"), (self._aut_test_btn, "aut_test"),
+                         (self._aut_stop_btn, "aut_stop"), (self._aut_clear_btn, "aut_clear")):
+                b.setText(tr(k))
 
     def _on_nav_toggle(self, checked: bool):
         self.nav_launch_toggle_signal.emit(checked)
@@ -525,7 +702,7 @@ class NavigationPage(QWidget):
         """Operator: load lộ trình để xem + chạy."""
         self.set_robot_type(str(route.get("robot_type", "agv")))
         self._editing_route_id = ""
-        self._waypoints = copy.deepcopy(route.get("waypoints", []))
+        self._waypoints = WM.normalize(copy.deepcopy(route.get("waypoints", [])))
         map_ok = self.load_map_path(route.get("map_path", ""))
         self._refresh_wp_list()
         self._start_btn.setEnabled(bool(self._waypoints) and map_ok)
@@ -534,7 +711,7 @@ class NavigationPage(QWidget):
         """Engineer: load route vào Navigation để chỉnh sửa và lưu đè."""
         self.set_robot_type(str(route.get("robot_type", "agv")))
         self._editing_route_id = str(route.get("id", ""))
-        self._waypoints = copy.deepcopy(route.get("waypoints", []))
+        self._waypoints = WM.normalize(copy.deepcopy(route.get("waypoints", [])))
         map_ok = self.load_map_path(route.get("map_path", ""))
         self._refresh_wp_list()
         if hasattr(self, "_route_name"):
@@ -546,16 +723,20 @@ class NavigationPage(QWidget):
 
     @staticmethod
     def _is_end(wp: dict) -> bool:
-        return wp.get("label") == "E"
+        return WM.is_end(wp)
 
-    def _wp_title(self, wp: dict) -> str:
-        """Tên hiển thị: name nếu có, ngược lại 'Điểm n' / 'Điểm kết thúc'."""
+    def _wp_title(self, idx: int) -> str:
+        """Tên hiển thị: name nếu có, ngược lại 'Điểm n' / 'Nút giao n' / 'Điểm kết thúc'."""
+        wp = self._waypoints[idx]
         name = str(wp.get("name", "") or "").strip()
         if name:
             return name
         if self._is_end(wp):
             return tr("navp_end_name")
-        return tr("navp_default_name", wp.get("label", "?"))
+        lab = WM.node_title_label(self._waypoints, idx)
+        if WM.type_of(wp) == WM.JUNCTION:
+            return tr("navp_default_junction", lab)
+        return tr("navp_default_name", lab)
 
     def _prev_distance(self, idx: int):
         """Khoảng cách thẳng từ điểm trước (bỏ qua E); None nếu là điểm đầu / điểm E."""
@@ -566,15 +747,77 @@ class NavigationPage(QWidget):
         return math.hypot(wp["x"] - prev["x"], wp["y"] - prev["y"])
 
     def _route_length(self) -> float:
-        pts = [w for w in self._waypoints if not self._is_end(w)]
-        return sum(math.hypot(b["x"] - a["x"], b["y"] - a["y"]) for a, b in zip(pts, pts[1:]))
+        return WM.route_length(self._waypoints)
 
     def _update_summary(self):
-        n = sum(1 for w in self._waypoints if not self._is_end(w))
-        if n == 0:
+        s = WM.summary(self._waypoints)
+        if s["visits"] == 0:
             self._summary_lbl.setText(tr("navp_summary_empty"))
+        elif s["revisits"] or s["junctions"]:
+            self._summary_lbl.setText(tr("navp_summary2", s["visits"], s["nodes"],
+                                         s["junctions"], self._route_length()))
         else:
-            self._summary_lbl.setText(tr("navp_summary", n, self._route_length()))
+            self._summary_lbl.setText(tr("navp_summary", s["visits"], self._route_length()))
+
+    # ── Loại điểm / chế độ click (4.15) ──────────────────────────────
+
+    def _type_name(self, t: str) -> str:
+        return tr("navp_type_" + t)
+
+    def _fill_type_combo(self, combo, with_end: bool):
+        combo.blockSignals(True)
+        cur = combo.currentData()
+        combo.clear()
+        types = WM.ALL_TYPES if with_end else WM.PICKABLE
+        for t in types:
+            combo.addItem(RS.type_icon(t), self._type_name(t), t)
+        i = combo.findData(cur) if cur else combo.findData(WM.DEFAULT_TYPE)
+        combo.setCurrentIndex(max(0, i))
+        combo.blockSignals(False)
+
+    def _on_newtype_changed(self, _i: int):
+        self._new_type = self._newtype_combo.currentData() or WM.DEFAULT_TYPE
+
+    def _hint_text(self) -> str:
+        if self._role != "engineer":
+            return tr("navp_hint_operator")
+        return tr("navp_hint_add" if self._click_mode == "add" else "navp_hint_select")
+
+    def _set_click_mode(self, mode: str):
+        self._click_mode = mode if mode in ("add", "select") else "add"
+        self._wp_hint.setText(self._hint_text())
+
+    def _on_type_activated(self, _i: int):
+        """Người dùng đổi loại của nút đang chọn (áp cho mọi lượt ghé của nút)."""
+        i = self._selected_wp_idx
+        if not (0 <= i < len(self._waypoints)) or self._is_end(self._waypoints[i]):
+            return
+        t = self._type_combo.currentData()
+        if t == WM.JUNCTION:
+            n = WM.tasks_that_would_be_lost(self._waypoints, i)
+            if n and QMessageBox.question(
+                    self, tr("navp_type"), tr("navp_lose_tasks", n)) != QMessageBox.StandardButton.Yes:
+                self._on_wp_select(i)          # trả combo về loại cũ
+                return
+        WM.set_node_type(self._waypoints, i, t)
+        self._refresh_wp_list(keep=i)
+        self._on_wp_select(i)
+
+    def _revisit_selected(self):
+        """Nút «Đi lại điểm này»: thêm một lượt ghé lại nút đang chọn (trước E)."""
+        i = self._selected_wp_idx
+        if not (0 <= i < len(self._waypoints)) or self._is_end(self._waypoints[i]):
+            return
+        pos = WM.insert_pos(self._waypoints)
+        if pos > 0 and self._waypoints[pos - 1].get("node") == self._waypoints[i].get("node"):
+            self._wp_hint.setText(tr("navp_same_node"))
+            return
+        self._waypoints.insert(pos, WM.make_visit(self._waypoints[i], ""))
+        WM.relabel(self._waypoints)
+        self._refresh_wp_list(keep=pos)
+        self._on_wp_select(pos)
+        self._wp_hint.setText(tr("navp_revisited", self._wp_title(pos)))
+        self._start_btn.setEnabled(True)
 
     def _wp_at(self, wx: float, wy: float) -> int:
         """Chỉ số waypoint gần (wx,wy) trong NEAR_WP_M, -1 nếu không có."""
@@ -586,25 +829,26 @@ class NavigationPage(QWidget):
         return best
 
     def _on_map_click(self, wx: float, wy: float):
-        """Engineer: click trái map → chọn điểm có sẵn, hoặc thêm waypoint mới."""
-        hit = self._wp_at(wx, wy)
-        if hit >= 0:
-            self._wp_list.setCurrentRow(hit)
+        """Engineer: click trái map.
+
+        Chế độ «Thêm / đi lại» (mặc định): click chỗ trống → nút mới (loại đang chọn);
+        click vào nút có sẵn → thêm một LƯỢT GHÉ LẠI nút đó (A→B→A không cần tạo điểm mới).
+        Chế độ «Chọn»: click vào điểm chỉ để chọn (hành vi 4.13).
+        """
+        if self._click_mode == "select":
+            hit = self._wp_at(wx, wy)
+            if hit >= 0:
+                self._wp_list.setCurrentRow(hit)
             return
-        if any(self._is_end(w) for w in self._waypoints):
-            self._wp_hint.setText(tr("navp_end_exists"))
+        act, pos = WM.append_click(self._waypoints, wx, wy, self._new_type, NEAR_WP_M)
+        if act == "same":
+            self._wp_hint.setText(tr("navp_same_node"))
+            self._wp_list.setCurrentRow(pos)
             return
-        self._wp_hint.setText(tr("navp_hint_engineer"))
-        idx = len(self._waypoints)
-        wp = {
-            "label": str(idx + 1),
-            "name": "",
-            "x": wx, "y": wy,
-            "tasks": []
-        }
-        self._waypoints.append(wp)
-        self._refresh_wp_list()
-        self._wp_list.setCurrentRow(idx)
+        self._refresh_wp_list(keep=pos)
+        self._on_wp_select(pos)
+        self._wp_hint.setText(tr("navp_revisited", self._wp_title(pos)) if act == "revisit"
+                              else self._hint_text())
         self._start_btn.setEnabled(True)
 
     def _add_end(self):
@@ -612,7 +856,8 @@ class NavigationPage(QWidget):
             return
         last = self._waypoints[-1]
         self._waypoints.append({
-            "label": "E", "name": "", "x": last["x"], "y": last["y"], "tasks": []})
+            "label": "E", "name": "", "x": last["x"], "y": last["y"], "tasks": [],
+            "type": WM.END, "node": WM.next_node_id(self._waypoints)})
         self._refresh_wp_list()
 
     def _del_wp(self):
@@ -653,17 +898,14 @@ class NavigationPage(QWidget):
 
     def _relabel(self):
         """Re-index labels 1,2,3,... sau khi xoá / đổi thứ tự (E giữ nguyên)."""
-        n = 1
-        for wp in self._waypoints:
-            if wp["label"] != "E":
-                wp["label"] = str(n)
-                n += 1
+        WM.relabel(self._waypoints)
 
     def _update_wp_buttons(self, row: int):
         if self._role != "engineer":
             return
         ok = 0 <= row < len(self._waypoints)
         self._del_wp_btn.setEnabled(ok)
+        self._revisit_btn.setEnabled(ok and not self._is_end(self._waypoints[row]))
         movable = ok and not self._is_end(self._waypoints[row])
         self._up_btn.setEnabled(movable and row > 0)
         self._down_btn.setEnabled(
@@ -682,8 +924,22 @@ class NavigationPage(QWidget):
             self._name_edit.blockSignals(True)
             self._name_edit.setText(str(wp.get("name", "") or ""))
             self._name_edit.blockSignals(False)
+            t = WM.type_of(wp)
+            self._type_combo.blockSignals(True)
+            self._type_combo.setCurrentIndex(max(0, self._type_combo.findData(t)))
+            self._type_combo.blockSignals(False)
+            self._type_combo.setEnabled(t != WM.END)
+            vs = WM.visits_of(self._waypoints, wp.get("node"))
+            if len(vs) > 1:
+                self._visits_lbl.setText(tr("navp_visits", len(vs),
+                                            ", ".join(f"[{self._waypoints[k]['label']}]" for k in vs)))
+            else:
+                self._visits_lbl.setText("")
+            self._visits_lbl.setVisible(len(vs) > 1)
+            self._junction_note.setVisible(t == WM.JUNCTION)
             self._reload_stations()
             self._task_editor.load_tasks(wp.get("tasks", []))
+            self._task_editor.setVisible(WM.allows_tasks(t))
             self._task_box.setVisible(True)
 
     def _on_tasks_changed(self, tasks: list[dict]):
@@ -703,6 +959,7 @@ class NavigationPage(QWidget):
             wp = self._waypoints[i]
             wp["name"] = text.strip()
             wp.pop("station_id", None)           # sửa tay => không còn gắn station
+            WM.sync_node(self._waypoints, i)     # mọi lượt ghé cùng nút cùng tên
             self._refresh_wp_list(keep=i)
 
     def _station_matches_map(self, st: dict) -> bool:
@@ -720,8 +977,8 @@ class NavigationPage(QWidget):
         self._station_combo.addItem(tr("navp_station_none"), None)
         for s in items:
             kind = s.get("kind", "normal")
-            icon = {"charge": "⚡ ", "home": "🏠 "}.get(kind, "")
-            self._station_combo.addItem(f"{icon}{s.get('name', 'Station')}", s)
+            ic = RS.type_icon(kind) if kind in ("charge", "home") else RS.type_icon(WM.WORK)
+            self._station_combo.addItem(ic, f"{s.get('name', 'Station')}", s)
         self._station_apply_btn.setEnabled(True)
 
     def _apply_station(self):
@@ -733,6 +990,10 @@ class NavigationPage(QWidget):
         wp["name"] = str(st.get("name", "") or "")
         wp["station_id"] = st.get("id", "")
         wp["x"], wp["y"] = float(st["x"]), float(st["y"])
+        kind = st.get("kind", "normal")
+        if kind in ("charge", "home") and WM.type_of(wp) == WM.WORK:
+            wp["type"] = kind
+        WM.sync_node(self._waypoints, i)         # nút di chuyển => mọi lượt ghé cùng nút theo
         self._name_edit.blockSignals(True)
         self._name_edit.setText(wp["name"])
         self._name_edit.blockSignals(False)
@@ -749,16 +1010,21 @@ class NavigationPage(QWidget):
         pts = []
         for i, wp in enumerate(self._waypoints):
             n_tasks = len(wp.get("tasks", []))
-            lines = [f"[{wp['label']}]  {self._wp_title(wp)}"]
+            t = WM.type_of(wp)
+            lines = [f"[{wp['label']}]  {self._wp_title(i)}"]
             sub = f"({wp['x']:.2f}, {wp['y']:.2f})"
             d = self._prev_distance(i)
             if d is not None:
                 sub += "  ·  " + tr("navp_seg", d)
             if n_tasks:
                 sub += "  ·  " + tr("navp_tasks", n_tasks)
+            if t != WM.END and WM.is_revisit(self._waypoints, i):
+                f0 = WM.first_visit(self._waypoints, wp.get("node"))
+                sub += "  ·  " + tr("navp_revisit_tag", self._waypoints[f0]["label"])
             lines.append("      " + sub)
-            self._wp_list.addItem("\n".join(lines))
-            pts.append((wp["x"], wp["y"], wp["label"], str(wp.get("name", "") or "")))
+            self._wp_list.addItem(QListWidgetItem(RS.type_icon(t, 22), "\n".join(lines)))
+            pts.append((wp["x"], wp["y"], wp["label"], str(wp.get("name", "") or ""),
+                        t, str(wp.get("node", ""))))
         if keep is not None and 0 <= keep < len(self._waypoints):
             self._wp_list.setCurrentRow(keep)
             self._selected_wp_idx = keep
