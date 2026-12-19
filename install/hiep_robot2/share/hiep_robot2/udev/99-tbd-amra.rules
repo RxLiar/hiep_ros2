@@ -1,5 +1,0 @@
-# Quy tắc udev cố định cổng serial trên Thái Bình Dương AMRA (TBD_AMR_01_RSA)
-# Mega2560 PLC qua RS232 (FTDI / PL2303 / CH340 — sửa lại idVendor/idProduct/serial theo cáp RS232 thực tế)
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="agv_plc_rs232", MODE="0666"
-# KEYA Traction Driver
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="keya_driver", MODE="0666"

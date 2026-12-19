@@ -1,6 +1,0 @@
-# Ask mode_manager to change the mode. The gateway and the HMI only ask; mode_manager decides.
-uint8  mode                # ModeState.MODE_*
-string requested_by        # user name or client id, goes to the audit log
----
-bool   accepted
-string reason              # "" when accepted

@@ -1,1 +1,0 @@
-"""AGV fleet communication prototype."""

@@ -1,8 +1,0 @@
-# Software emergency stop (it does NOT replace the hardware E-stop).
-# engage=true  -> mode ESTOP, all motion commands become zero.
-# engage=false -> release the soft latch; the robot comes back in MANUAL, never in AUTO.
-bool   engage
-string requested_by        # "operator:<name>" | "engineer:<name>" | "local:<button>"
----
-bool   accepted
-string reason
