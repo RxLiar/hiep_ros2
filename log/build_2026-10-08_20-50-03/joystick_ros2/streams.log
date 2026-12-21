@@ -1,0 +1,53 @@
+[1.644s] Invoking command in '/home/hiep0247/hiep_ros2/src/joystick_ros2': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/joystick_ros2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/joystick_ros2 build --build-base /home/hiep0247/hiep_ros2/build/joystick_ros2/build install --record /home/hiep0247/hiep_ros2/build/joystick_ros2/install.log --install-scripts $base/lib/joystick_ros2 --single-version-externally-managed install_data
+[1.763s] /usr/lib/python3/dist-packages/setuptools/dist.py:744: SetuptoolsDeprecationWarning: Invalid dash-separated options
+[1.763s] !!
+[1.763s] 
+[1.763s]         ********************************************************************************
+[1.763s]         Usage of dash-separated 'script-dir' will not be supported in future
+[1.763s]         versions. Please use the underscore name 'script_dir' instead.
+[1.763s] 
+[1.763s]         This deprecation is overdue, please update your project and remove deprecated
+[1.763s]         calls to avoid build errors in the future.
+[1.763s] 
+[1.763s]         See https://setuptools.pypa.io/en/latest/userguide/declarative_config.html for details.
+[1.763s]         ********************************************************************************
+[1.764s] 
+[1.764s] !!
+[1.764s]   opt = self.warn_dash_deprecation(opt, section)
+[1.885s] running egg_info
+[1.885s] creating ../../build/joystick_ros2/joystick_ros2.egg-info
+[1.905s] writing ../../build/joystick_ros2/joystick_ros2.egg-info/PKG-INFO
+[1.905s] writing dependency_links to ../../build/joystick_ros2/joystick_ros2.egg-info/dependency_links.txt
+[1.905s] writing entry points to ../../build/joystick_ros2/joystick_ros2.egg-info/entry_points.txt
+[1.905s] writing requirements to ../../build/joystick_ros2/joystick_ros2.egg-info/requires.txt
+[1.905s] writing top-level names to ../../build/joystick_ros2/joystick_ros2.egg-info/top_level.txt
+[1.906s] writing manifest file '../../build/joystick_ros2/joystick_ros2.egg-info/SOURCES.txt'
+[1.942s] reading manifest file '../../build/joystick_ros2/joystick_ros2.egg-info/SOURCES.txt'
+[1.942s] adding license file 'LICENSE'
+[1.943s] writing manifest file '../../build/joystick_ros2/joystick_ros2.egg-info/SOURCES.txt'
+[1.943s] running build
+[1.943s] running build_py
+[1.943s] creating /home/hiep0247/hiep_ros2/build/joystick_ros2/build
+[1.943s] creating /home/hiep0247/hiep_ros2/build/joystick_ros2/build/lib
+[1.943s] copying joystick_ros2.py -> /home/hiep0247/hiep_ros2/build/joystick_ros2/build/lib
+[1.943s] copying inputs.py -> /home/hiep0247/hiep_ros2/build/joystick_ros2/build/lib
+[1.944s] running install
+[1.950s] running install_lib
+[1.967s] copying /home/hiep0247/hiep_ros2/build/joystick_ros2/build/lib/inputs.py -> /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages
+[1.967s] copying /home/hiep0247/hiep_ros2/build/joystick_ros2/build/lib/joystick_ros2.py -> /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages
+[1.968s] byte-compiling /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages/inputs.py to inputs.cpython-312.pyc
+[1.983s] byte-compiling /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages/joystick_ros2.py to joystick_ros2.cpython-312.pyc
+[1.984s] running install_data
+[1.984s] creating /home/hiep0247/hiep_ros2/install/joystick_ros2/share/ament_index
+[1.984s] creating /home/hiep0247/hiep_ros2/install/joystick_ros2/share/ament_index/resource_index
+[1.984s] creating /home/hiep0247/hiep_ros2/install/joystick_ros2/share/ament_index/resource_index/packages
+[1.984s] copying resource/joystick_ros2 -> /home/hiep0247/hiep_ros2/install/joystick_ros2/share/ament_index/resource_index/packages
+[1.984s] creating /home/hiep0247/hiep_ros2/install/joystick_ros2/shared
+[1.984s] creating /home/hiep0247/hiep_ros2/install/joystick_ros2/shared/joystick_ros2
+[1.985s] copying package.xml -> /home/hiep0247/hiep_ros2/install/joystick_ros2/shared/joystick_ros2
+[1.985s] running install_egg_info
+[2.009s] Copying ../../build/joystick_ros2/joystick_ros2.egg-info to /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages/joystick_ros2-0.0.1-py3.12.egg-info
+[2.010s] running install_scripts
+[2.132s] Installing joystick_ros2 script to /home/hiep0247/hiep_ros2/install/joystick_ros2/lib/joystick_ros2
+[2.132s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/joystick_ros2/install.log'
+[2.170s] Invoked command in '/home/hiep0247/hiep_ros2/src/joystick_ros2' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/build/joystick_ros2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/joystick_ros2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/joystick_ros2 build --build-base /home/hiep0247/hiep_ros2/build/joystick_ros2/build install --record /home/hiep0247/hiep_ros2/build/joystick_ros2/install.log --install-scripts $base/lib/joystick_ros2 --single-version-externally-managed install_data

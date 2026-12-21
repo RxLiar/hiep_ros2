@@ -448,6 +448,61 @@ _add("fk_guide",
 # ── 4.7.0: collapsible bars / animation ─────────────────────────────────
 _add("panel_hide", "Ẩn thanh này", "Hide this panel", "패널 숨기기", "パネルを隠す", "隐藏此面板")
 _add("panel_show", "Hiện thanh này", "Show this panel", "패널 표시", "パネルを表示", "显示此面板")
+_add("panel_drag_hint", "Kéo để đổi độ rộng · nhấp đúp = mặc định", "Drag to resize · double-click = default", "드래그하여 너비 조절 · 더블클릭 = 기본값", "ドラッグで幅を変更 · ダブルクリック = 既定", "拖动调整宽度 · 双击 = 默认")
+# 4.26 bảng người vận hành (vi, en, ko)
+_add("op_no_exec", "Chưa nối được bộ điều khiển nhiệm vụ (executive)", "Mission executive not connected", "임무 실행기 연결 안 됨")
+_add("op_running", "Đang chạy → {}", "Driving → {}", "주행 중 → {}")
+_add("op_transfer", "Đang chuyển hàng tại {}", "Transferring cargo at {}", "{}에서 화물 이송 중")
+_add("op_confirm_wait", "Chờ xác nhận: {}", "Waiting for confirmation: {}", "확인 대기: {}")
+_add("op_paused", "Đang tạm dừng", "Paused", "일시 정지")
+_add("op_failed", "Lỗi {} — cần xử lý", "Error {} — action needed", "오류 {} — 조치 필요")
+_add("op_charging", "Đang sạc", "Charging", "충전 중")
+_add("op_done", "Đã xong nhiệm vụ", "Mission completed", "임무 완료")
+_add("op_cancelled", "Nhiệm vụ đã huỷ", "Mission cancelled", "임무 취소됨")
+_add("op_idle", "Rảnh — chờ nhiệm vụ", "Idle — waiting for a mission", "대기 — 임무 대기 중")
+_add("op_order", "Nhiệm vụ {} ({})", "Order {} ({})", "작업 {} ({})")
+_add("op_step", "bước {}/{}", "step {}/{}", "단계 {}/{}")
+_add("op_loc_lost", "Mất định vị: đặt lại vị trí rồi bấm Tiếp tục", "Localization lost: set the pose, then press Resume",
+     "위치 상실: 위치를 다시 설정한 후 재개를 누르세요")
+_add("op_loc_degraded", "Định vị kém: xe tự giảm tốc", "Localization degraded: the robot slows down", "위치 추정 저하: 로봇이 감속합니다")
+_add("op_acs_off", "Mất liên lạc ACS", "No connection to ACS", "ACS 연결 끊김")
+_add("op_resume_acs", "ACS đã tạm dừng xe này — chỉ ACS cho chạy tiếp được.", "ACS paused this robot — only ACS can resume it.",
+     "ACS가 이 로봇을 일시 정지했습니다 — ACS에서만 재개할 수 있습니다.")
+_add("op_btn_confirm", "✔ Xác nhận", "✔ Confirm", "✔ 확인")
+_add("op_btn_pause", "⏸ Tạm dừng", "⏸ Pause", "⏸ 일시 정지")
+_add("op_btn_resume", "▶ Tiếp tục", "▶ Resume", "▶ 재개")
+_add("op_btn_pose", "📍 Đặt vị trí", "📍 Set pose", "📍 위치 설정")
+_add("op_btn_report", "⚠ Báo sự cố", "⚠ Report issue", "⚠ 문제 신고")
+_add("op_report_title", "Báo sự cố lên ACS", "Report an issue to ACS", "ACS에 문제 신고")
+_add("op_report_reason", "Lý do", "Reason", "사유")
+_add("op_report_note", "Ghi chú (không bắt buộc)", "Note (optional)", "메모 (선택)")
+_add("op_report_send", "Gửi", "Send", "보내기")
+_add("op_cancel", "Huỷ", "Cancel", "취소")
+_add("op_reason_cargo_jam", "Kẹt / rơi hàng", "Cargo jammed / dropped", "화물 걸림 / 떨어짐")
+_add("op_reason_wrong_station", "Sai trạm / sai hàng", "Wrong station / wrong cargo", "잘못된 스테이션 / 화물")
+_add("op_reason_blocked", "Đường bị chặn", "Path blocked", "경로 막힘")
+_add("op_reason_robot_fault", "Xe hỏng / kêu lạ", "Robot fault / strange noise", "로봇 고장 / 이상 소음")
+_add("op_reason_safety", "Nguy hiểm an toàn", "Safety hazard", "안전 위험")
+_add("op_reason_other", "Khác", "Other", "기타")
+_add("op_report_sent", "Đã gửi báo sự cố lên ACS", "Issue reported to ACS", "ACS에 문제를 신고했습니다")
+
+# 4.25 kiểm tra trước khi chạy
+_add("pf_loc_q", "Chất lượng định vị (scan khớp map)", "Localization quality (scan vs map)", "위치 추정 품질", "自己位置推定の品質", "定位质量")
+_add("pf_motor", "Motor đã bật", "Motors enabled", "모터 활성화", "モーター有効", "电机已使能")
+_add("pf_nav2", "Nav2 sẵn sàng", "Nav2 ready", "Nav2 준비됨", "Nav2 準備完了", "Nav2 就绪")
+_add("pf_speed", "Tốc độ đặt so với trần an toàn", "Set speed vs safety ceiling", "설정 속도 / 안전 한계", "設定速度と安全上限", "设定速度与安全上限")
+_add("pf_route_model", "Route khớp model xe", "Route matches robot model", "경로-로봇 모델 일치", "ルートと車両モデルの整合", "路线与车型匹配")
+# 4.24.2 tốc độ
+_add("vel_linear2", "Thẳng tối đa (m/s)", "Max forward (m/s)", "최대 전진 (m/s)", "最大前進 (m/s)", "最大前进 (m/s)")
+_add("vel_angular2", "Quay tối đa (rad/s)", "Max turn rate (rad/s)", "최대 회전 (rad/s)", "最大旋回 (rad/s)", "最大转速 (rad/s)")
+_add("vel_reverse", "Lùi tối đa (m/s)", "Max reverse (m/s)", "최대 후진 (m/s)", "最大後退 (m/s)", "最大倒车 (m/s)")
+_add("vel_rotate", "Quay tại chỗ (rad/s)", "Rotate in place (rad/s)", "제자리 회전 (rad/s)", "その場旋回 (rad/s)", "原地旋转 (rad/s)")
+_add("vel_apply_save", "Áp dụng & lưu", "Apply & save", "적용 및 저장", "適用して保存", "应用并保存")
+_add("vel_info2", "Tốc độ khi chạy lộ trình (Nav2) và giới hạn joystick. Được lưu và tự áp dụng lại khi Nav2 khởi động.",
+     "Speed for route driving (Nav2) and joystick limit. Saved and re-applied when Nav2 starts.",
+     "경로 주행(Nav2) 속도 및 조이스틱 제한. 저장되며 Nav2 시작 시 다시 적용됩니다.",
+     "ルート走行(Nav2)の速度とジョイスティック上限。保存され、Nav2起動時に再適用されます。",
+     "路线行驶(Nav2)速度及摇杆上限。已保存，Nav2 启动时自动重新应用。")
 _add("sb_collapse", "Thu gọn", "Collapse", "접기", "折りたたむ", "收起")
 _add("sb_expand", "Mở rộng", "Expand", "펼치기", "展開", "展开")
 _add("tb_menu_tip", "Thu gọn / mở rộng menu (Ctrl+B)", "Collapse / expand menu (Ctrl+B)",

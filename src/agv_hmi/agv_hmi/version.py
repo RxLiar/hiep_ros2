@@ -1,5 +1,14 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v4.27.0: hồ sơ gia tốc theo loại hàng (hệ số tăng dần riêng cho tăng / giảm tốc, robot định hình trong safety_monitor),
+        bù sai số docking băng tải (dọc / ngang / góc) theo từng tác vụ.
+v4.26.1: cài đặt gia tốc / giảm tốc (trang Cài đặt -> Nav2 velocity_smoother + joystick), panel phải Dựng Maps / Lộ trình
+        dạng tab, sửa Nav lỗi sau khi Dựng Maps, Fleet monitor nạp JSON đồ thị ACS + hiện ảnh map.
+v4.26.0: bảng người vận hành (Xác nhận / Tạm dừng / Tiếp tục / Đặt vị trí / Báo sự cố lên ACS), model xe gửi lên ACS,
+        hoàn thiện tiếng Việt / Anh / Hàn (chuỗi viết cứng -> T() tra theo câu gốc, bổ sung tiếng Hàn cho khoá cũ).
+v4.25.0: an toàn chủ động — giảm tốc theo khoảng trống trước/sau (tới 2 m/s), giám sát chất lượng định vị,
+        nhớ & khôi phục vị trí có xác nhận, kiểm tra trước khi chạy mở rộng (motor, Nav2, định vị, route ↔ model xe).
+        Từ bản này số phiên bản HMI đi theo số bản phát hành của hệ thống (4.18 … 4.25).
 v4.12.1: Fleet — map chia sẻ cũng nằm trong ~/maps với tên file = Map ID trên mọi máy (Map Library + "Dùng trong Nav"), hiện tên gốc
         và mô tả/ngày; hộp thoại chia sẻ liệt kê map theo tên file, cảnh báo trùng; cùng nội dung map luôn báo cùng một Map ID.
 v4.12.0: Fleet — chia sẻ map từ máy server tới mọi robot (Map ID = mã AGV + ngày + mô tả, robot bắt buộc nhận), ô IP máy server
@@ -22,7 +31,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "4.12.1"
+APP_VERSION = "4.27.0"
 ROS_DISTRO = "ROS2 Jazzy"
 
 

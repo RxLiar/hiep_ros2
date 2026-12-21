@@ -95,9 +95,10 @@ class ForkliftPage(QWidget):
         for w in (self._state, self._step, self._progress, self._carry, self._bypass, self._msg, self._node):
             col.addWidget(w)
         col.addStretch()
-        root.addWidget(self._status_box, 2)
-
-        right = QVBoxLayout(); root.addLayout(right, 3)
+        # 4.24.1: hai cột kéo đổi độ rộng được (nhớ kích thước)
+        right_w = QWidget(); right = QVBoxLayout(right_w); right.setContentsMargins(0, 0, 0, 0)
+        from agv_hmi.ui.collapsible import persistent_splitter
+        root.addWidget(persistent_splitter("forklift", [self._status_box, right_w], [2, 3]))
         self._manual_box = QGroupBox(); mg = QGridLayout(self._manual_box)
         self._h_lbl = QLabel(); self._h_spin = self._spin(0, 8000, 10, 0, 200)
         mg.addWidget(self._h_lbl, 0, 0); mg.addWidget(self._h_spin, 0, 1)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 @dataclass
@@ -36,6 +37,11 @@ class HealthModel:
         self.safety_state: str | None = None
         self._safety_t = 0.0
         self.safety_ever = False
+        # 4.25
+        self.loc_quality: dict | None = None        # /localization/quality
+        self._loc_q_t = 0.0
+        self.nav2_ready: bool | None = None         # None = chưa biết (không kiểm)
+        self.speed_note: str = ""                   # cảnh báo tốc độ đặt > trần an toàn (không chặn)
 
     # -- feeders --------------------------------------------------------------
     def set_driver_payload(self, payload: str):
@@ -71,6 +77,20 @@ class HealthModel:
         self.amcl_sigma_m = sigma_m
         self.pose_seen_t = time.monotonic()
 
+    def set_loc_quality(self, payload: str):
+        try:
+            d = json.loads(payload or "{}")
+        except ValueError:
+            return
+        if isinstance(d, dict) and d.get("state"):
+            self.loc_quality, self._loc_q_t = d, time.monotonic()
+
+    def loc_quality_state(self) -> str | None:
+        """ok|degraded|lost|unknown; None = chưa có node giám sát định vị (bản cũ)."""
+        if self.loc_quality is None:
+            return None
+        return self.loc_quality["state"] if time.monotonic() - self._loc_q_t < 5.0 else "unknown"
+
     # -- evaluation -----------------------------------------------------------
     def checks(self, min_scan_hz: float = 3.0, max_sigma_m: float = 0.35,
                min_battery_pct: int = 15) -> list[Check]:
@@ -89,6 +109,8 @@ class HealthModel:
                 fault = [int(x) for x in (d.get("fault") or [0, 0])]
                 out.append(Check("driver", "pf_driver", bool(d.get("online")) and not any(fault),
                                  "" if d.get("online") else "offline"))
+                if "armed" in d:                                          # 4.25: motor đã bật
+                    out.append(Check("motor", "pf_motor", bool(d.get("armed")), "" if d.get("armed") else "OFF"))
             else:
                 out.append(Check("driver", "pf_driver", False, "no /keya_driver_status"))
         if self.safety_ever:
@@ -98,6 +120,15 @@ class HealthModel:
         fresh = time.monotonic() - self.pose_seen_t < 5.0
         out.append(Check("loc", "pf_loc", fresh and sig is not None and sig <= max_sigma_m,
                          "no pose" if not fresh or sig is None else f"σ={sig:.2f} m"))
+        lq = self.loc_quality_state()                                      # 4.25
+        if lq is not None:
+            q = self.loc_quality or {}
+            det = T("{} (khớp map {}, σ {})", lq, q.get('match'), q.get('cov_m')) + (f" — {q['reason']}" if q.get("reason") else "")
+            out.append(Check("loc_q", "pf_loc_q", lq == "ok", det, blocking=lq != "degraded"))
+        if self.nav2_ready is not None:
+            out.append(Check("nav2", "pf_nav2", bool(self.nav2_ready), "" if self.nav2_ready else "controller_server"))
+        if self.speed_note:
+            out.append(Check("speed", "pf_speed", False, self.speed_note, blocking=False))
         if self.battery_pct is not None:
             out.append(Check("battery", "pf_battery", self.battery_pct >= min_battery_pct,
                              f"{self.battery_pct}%", blocking=False))

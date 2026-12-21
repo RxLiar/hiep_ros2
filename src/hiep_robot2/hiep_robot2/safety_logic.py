@@ -15,6 +15,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from hiep_robot2.speed_guard import GuardCfg
+
 SIDES = ("front", "rear", "left", "right")
 LIDAR_MODES = ("merged", "dual")
 
@@ -61,6 +63,8 @@ class Profile:
     lidar2_x_m: float = -0.9
     lidar2_y_m: float = 0.0
     lidar2_yaw_deg: float = 180.0
+    # 4.25: giới hạn tốc độ theo khoảng trống (speed_guard.GuardCfg)
+    speed_guard: Dict[str, float] = field(default_factory=lambda: GuardCfg().to_dict())
 
     @classmethod
     def from_dict(cls, d: Optional[dict]) -> "Profile":
@@ -103,7 +107,11 @@ class Profile:
         p.lidar2_x_m = num("lidar2_x_m", -5.0, 5.0, p.lidar2_x_m)
         p.lidar2_y_m = num("lidar2_y_m", -2.0, 2.0, p.lidar2_y_m)
         p.lidar2_yaw_deg = num("lidar2_yaw_deg", -180.0, 180.0, p.lidar2_yaw_deg)
+        p.speed_guard = GuardCfg.from_dict(d.get("speed_guard")).to_dict()
         return p
+
+    def guard_cfg(self) -> GuardCfg:
+        return GuardCfg.from_dict(self.speed_guard)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -119,6 +127,8 @@ class Profile:
                 r(self.lidar_x_m), r(self.lidar_y_m), r(self.lidar_yaw_deg),
                 str(self.lidar_mode), str(self.lidar1_topic), str(self.lidar2_topic),
                 r(self.lidar2_x_m), r(self.lidar2_y_m), r(self.lidar2_yaw_deg)]
+        g = self.speed_guard                                   # 4.25
+        data.append([bool(g["enabled"]), r(g["decel_mps2"]), r(g["reaction_s"]), r(g["margin_m"]), r(g["range_m"])])
         return hashlib.sha1(json.dumps(data).encode()).hexdigest()[:8]
 
     # -- geometry -----------------------------------------------------------
@@ -201,11 +211,11 @@ class ZoneResult:
     def slow_any(self): return self.slow_front + self.slow_rear + self.slow_side
 
 
-def classify(points: np.ndarray, prof: Profile, self_margin: float = 0.03,
-             ignore_rects: Optional[List[Tuple[float, float, float, float]]] = None) -> ZoneResult:
-    res = ZoneResult()
+def relevant_points(points: Optional[np.ndarray], prof: Profile, self_margin: float = 0.03,
+                    ignore_rects: Optional[List[Tuple[float, float, float, float]]] = None) -> Optional[np.ndarray]:
+    """Points that count as obstacles: drop the robot's own body and the bypass rectangles."""
     if points is None or len(points) == 0:
-        return res
+        return points
     fx0, fx1, fy0, fy1 = prof.footprint_rect()
     x, y = points[:, 0], points[:, 1]
     # the lidar sees the robot's own body: drop returns inside the footprint
@@ -214,7 +224,16 @@ def classify(points: np.ndarray, prof: Profile, self_margin: float = 0.03,
     # everything else around the robot still counts
     for (bx0, bx1, by0, by1) in (ignore_rects or []):
         own |= (x >= bx0) & (x <= bx1) & (y >= by0) & (y <= by1)
-    pts = points[~own]
+    return points[~own]
+
+
+def classify(points: np.ndarray, prof: Profile, self_margin: float = 0.03,
+             ignore_rects: Optional[List[Tuple[float, float, float, float]]] = None) -> ZoneResult:
+    res = ZoneResult()
+    if points is None or len(points) == 0:
+        return res
+    fx0, fx1, fy0, fy1 = prof.footprint_rect()
+    pts = relevant_points(points, prof, self_margin, ignore_rects)
     if len(pts) == 0:
         return res
     x, y = pts[:, 0], pts[:, 1]

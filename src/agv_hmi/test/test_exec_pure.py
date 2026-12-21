@@ -1,3 +1,4 @@
+import math
 """order_builder / exec_mirror / authority_policy + hợp đồng với agv_executive (nếu có mặt trong cây mã)."""
 import importlib.util, json, os, sys
 
@@ -41,7 +42,10 @@ def test_builder_matches_legacy_task_semantics():
     assert [t["type"] for t in g] == ["conveyor", "buzzer"] and all("order" not in t for t in g)
     assert o["steps"][4]["params"] == {"height_mm": 300}
     assert o["steps"][1]["station_id"] == "Kho A" and o["steps"][-1]["station_id"] == "E"      # tên điểm -> station_id
-    assert o["steps"][0]["pose"] == {"x": 1.0, "y": 1.0, "yaw": 0.0}
+    # 4.23: hướng không còn luôn 0 — điểm 1 (đi qua) nhìn theo đoạn đi tiếp tới điểm 2
+    p0, p1 = WPS[0], WPS[1]
+    assert o["steps"][0]["pose"] == {"x": 1.0, "y": 1.0,
+                                     "yaw": round(math.atan2(p1["y"] - p0["y"], p1["x"] - p0["x"]), 4)}
 
 
 def test_builder_manual_mode_inserts_confirms_like_legacy():

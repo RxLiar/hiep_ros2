@@ -1,6 +1,7 @@
 """collapsible.py - toolbars / panels that hide with a slide and come back on click (4.7.0).
 
 * ``CollapsiblePanel``  - wraps a side panel; a slim handle on its inner edge hides / shows it.
+                         4.24.1: KÉO thanh đó sang trái/phải để đổi độ rộng panel (nhớ theo máy, nhấp đúp = mặc định).
 * ``attach_group_collapse`` / ``make_groups_collapsible`` - click a group-box title to fold it.
 * ``collapse_panels``   - collapse / restore every panel inside a page (focus mode).
 
@@ -8,7 +9,7 @@ Collapsed state is remembered in ``~/.agv_hmi/hmi_prefs.json`` (keys ``ui_panels
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation
+from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QPainter, QPen
 from PyQt6.QtWidgets import QAbstractButton, QGroupBox, QHBoxLayout, QSizePolicy, QWidget
 
@@ -43,9 +44,16 @@ class _EdgeHandle(QAbstractButton):
     """Thin strip with a chevron pill. Always visible, even when the panel is hidden."""
 
     WIDTH = 16
+    DRAG_PX = 4
+    drag_started = pyqtSignal()
+    dragged = pyqtSignal(int)          # dịch chuyển (px) từ lúc bấm, dương = sang phải
+    drag_finished = pyqtSignal()
+    reset_requested = pyqtSignal()
 
     def __init__(self, side: str, parent=None):
         super().__init__(parent)
+        self._press_x: float | None = None
+        self._dragging = False
         self._side = side                        # side of the SCREEN the panel lives on
         self._open_dir = 1 if side == "right" else -1
         self._hover = 0.0
@@ -97,6 +105,38 @@ class _EdgeHandle(QAbstractButton):
     def enterEvent(self, e):
         self._go(1.0)
         super().enterEvent(e)
+
+    # 4.24.1: kéo để đổi độ rộng; bấm (không kéo) vẫn là ẩn/hiện
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._press_x = e.globalPosition().x()
+            self._dragging = False
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self._press_x is not None:
+            dx = e.globalPosition().x() - self._press_x
+            if not self._dragging and abs(dx) >= self.DRAG_PX:
+                self._dragging = True
+                self.setCursor(Qt.CursorShape.SplitHCursor)
+                self.drag_started.emit()
+            if self._dragging:
+                self.dragged.emit(int(dx))
+                return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        was = self._dragging
+        self._press_x, self._dragging = None, False
+        if was:
+            self.setDown(False)                 # không coi là bấm -> không ẩn panel
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.drag_finished.emit()
+            return
+        super().mouseReleaseEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        self.reset_requested.emit()
 
     def leaveEvent(self, e):
         self._go(0.0)
@@ -172,9 +212,11 @@ class CollapsiblePanel(QWidget):
         super().__init__(parent)
         self._side = side
         self._key = key
-        self._expanded_w = int(expanded_width)
+        self._default_w = int(expanded_width)
+        self._expanded_w = self._load_width(key, int(expanded_width))
         self._content = content
         self._collapsed = False
+        self._drag_w0 = self._expanded_w
 
         self._clip = _Clip(side, self)
         content.setFixedWidth(self._expanded_w)
@@ -183,6 +225,10 @@ class CollapsiblePanel(QWidget):
 
         self._handle = _EdgeHandle(side, self)
         self._handle.clicked.connect(self.toggle)
+        self._handle.drag_started.connect(self._on_drag_start)
+        self._handle.dragged.connect(self._on_drag)
+        self._handle.drag_finished.connect(self._on_drag_end)
+        self._handle.reset_requested.connect(lambda: (self.set_expanded_width(self._default_w), self._save_width()))
         self._update_tip()
 
         lay = QHBoxLayout(self)
@@ -203,6 +249,52 @@ class CollapsiblePanel(QWidget):
 
         if key and _saved("ui_panels", key):
             self.set_collapsed(True, animate=False, persist=False)
+
+    # 4.24.1: độ rộng kéo được -------------------------------------
+    MIN_W = 220
+
+    def _max_w(self) -> int:
+        win = self.window()
+        ww = win.width() if win is not None and win.width() > 0 else 1600
+        return max(self.MIN_W + 40, int(ww * 0.65))
+
+    @staticmethod
+    def _load_width(key: str, default: int) -> int:
+        try:
+            w = int((prefs.get("ui_panel_widths") or {}).get(key, default)) if key else default
+        except Exception:
+            w = default
+        return max(CollapsiblePanel.MIN_W, min(1400, w))
+
+    def _save_width(self) -> None:
+        if not self._key:
+            return
+        try:
+            data = dict(prefs.get("ui_panel_widths") or {})
+            data[self._key] = int(self._expanded_w)
+            prefs.set("ui_panel_widths", data)
+        except Exception:
+            pass
+
+    def set_expanded_width(self, w: int) -> None:
+        w = max(self.MIN_W, min(self._max_w(), int(w)))
+        self._expanded_w = w
+        self._content.setFixedWidth(w)
+        if not self._collapsed:
+            self._anim.stop()
+            self._clip.setFixedWidth(w)
+        self._clip._place()
+
+    def _on_drag_start(self):
+        if self._collapsed:                       # kéo khi đang ẩn: mở ra rồi kéo
+            self.set_collapsed(False, animate=False)
+        self._drag_w0 = self._expanded_w
+
+    def _on_drag(self, dx: int):
+        self.set_expanded_width(self._drag_w0 + (-dx if self._side == "right" else dx))
+
+    def _on_drag_end(self):
+        self._save_width()
 
     # public ---------------------------------------------------------
     def is_collapsed(self) -> bool:
@@ -251,7 +343,7 @@ class CollapsiblePanel(QWidget):
             self._content.show()
 
     def _update_tip(self):
-        self._handle.setToolTip(tr("panel_show") if self._collapsed else tr("panel_hide"))
+        self._handle.setToolTip((tr("panel_show") if self._collapsed else tr("panel_hide")) + "\n" + tr("panel_drag_hint"))
 
 
 def collapse_panels(widget: QWidget, collapse: bool, animate: bool = True,
@@ -423,3 +515,32 @@ def make_groups_collapsible(container: QWidget, prefix: str) -> list[GroupCollap
         if c is not None:
             out.append(c)
     return out
+
+
+# ── 4.24.1: thanh chia kéo được, nhớ kích thước ───────────────────────
+
+def persistent_splitter(key: str, widgets: list, stretches: list | None = None, min_w: int = 260):
+    """QSplitter ngang chứa ``widgets``; người dùng kéo vạch chia để đổi độ rộng, kích thước được nhớ trong
+    prefs ``ui_splitters[key]`` (double-click vạch chia không cần: kéo lại là xong)."""
+    from PyQt6.QtWidgets import QSplitter
+    sp = QSplitter(Qt.Orientation.Horizontal)
+    sp.setChildrenCollapsible(False)
+    sp.setHandleWidth(8)
+    for i, w in enumerate(widgets):
+        w.setMinimumWidth(min_w)
+        sp.addWidget(w)
+        sp.setStretchFactor(i, int((stretches or [1] * len(widgets))[i]))
+    try:
+        sz = (prefs.get("ui_splitters") or {}).get(key)
+        if sz and len(sz) == len(widgets):
+            sp.setSizes([int(x) for x in sz])
+    except Exception:
+        pass
+
+    def _save(*_):
+        try:
+            prefs.set("ui_splitters", {**(prefs.get("ui_splitters") or {}), key: sp.sizes()})
+        except Exception:
+            pass
+    sp.splitterMoved.connect(_save)
+    return sp

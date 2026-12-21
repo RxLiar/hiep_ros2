@@ -20,9 +20,11 @@ import math
 from typing import Optional
 
 JUNCTION, WORK, CHARGE, HOME, END = "junction", "work", "charge", "home", "end"
+ELEVATOR = "elevator"          # 4.19: cửa thang máy (điểm robot chờ trước thang; ACS điều phối thang ở 4.21)
 
 # thứ tự hiển thị trong combo chọn loại (END không chọn tay: dùng nút "Thêm điểm kết thúc")
-PICKABLE = (JUNCTION, WORK, CHARGE, HOME)
+PICKABLE = (JUNCTION, WORK, CHARGE, HOME, ELEVATOR)
+NO_TASK_TYPES = (JUNCTION, ELEVATOR)   # điểm chỉ đi qua / chờ: không gắn task
 ALL_TYPES = PICKABLE + (END,)
 DEFAULT_TYPE = WORK            # route cũ / điểm không khai báo => hành vi như trước (có thể gắn task)
 
@@ -46,7 +48,7 @@ def type_of(wp: dict) -> str:
 
 def allows_tasks(wp_or_type) -> bool:
     t = wp_or_type if isinstance(wp_or_type, str) else type_of(wp_or_type)
-    return t != JUNCTION
+    return t not in NO_TASK_TYPES
 
 
 def next_node_id(wps: list[dict]) -> str:
@@ -70,7 +72,7 @@ def normalize(wps: list[dict]) -> list[dict]:
     """
     for w in wps:
         w["type"] = type_of(w)
-        if w["type"] == JUNCTION:
+        if w["type"] in NO_TASK_TYPES:
             w["tasks"] = []
         elif "tasks" not in w or not isinstance(w.get("tasks"), list):
             w["tasks"] = []
@@ -114,7 +116,7 @@ def sync_node(wps: list[dict], idx: int, keys=NODE_KEYS) -> None:
                 w[k] = src[k]
             else:
                 w.pop(k, None)
-        if w.get("type") == JUNCTION:
+        if w.get("type") in NO_TASK_TYPES:
             w["tasks"] = []
 
 
@@ -197,7 +199,7 @@ def set_node_type(wps: list[dict], idx: int, typ: str) -> int:
     for w in wps:
         if w.get("node") == node and not is_end(w):
             w["type"] = typ
-            if typ == JUNCTION:
+            if typ in NO_TASK_TYPES:
                 cleared += len(w.get("tasks") or [])
                 w["tasks"] = []
     return cleared
@@ -252,3 +254,62 @@ def compact_path(wps: list[dict], limit: int = MAX_PATH_POINTS) -> list[list]:
         except (TypeError, ValueError):
             continue
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------- 4.23
+# HƯỚNG ROBOT TẠI ĐIỂM + ĐIỂM ĐI QUA
+# Quy ước (REP-103, giống Nav2/RViz): 0° = đầu robot nhìn sang PHẢI trên bản đồ HMI (trục +X của map),
+# 90° = nhìn LÊN trên, góc dương = quay TRÁI (ngược chiều kim đồng hồ), -90° = nhìn XUỐNG.
+#   wp["heading"]  None/không có = TỰ ĐỘNG; số (độ) = CỐ ĐỊNH
+#   wp["stop"]     None/không có = tự suy ra (xem stops_at); True/False = người dùng chọn
+STOP_TYPES = (CHARGE, HOME, ELEVATOR, END)
+
+
+def heading_deg(wp: dict) -> Optional[float]:
+    h = wp.get("heading")
+    try:
+        return None if h is None or h == "" else float(h)
+    except (TypeError, ValueError):
+        return None
+
+
+def stops_at(wps: list[dict], i: int) -> bool:
+    """Robot DỪNG ở điểm i? Mặc định: dừng nếu có task, là điểm cuối, hoặc loại sạc/home/cửa thang/kết thúc;
+    điểm giao và điểm làm việc không có task thì ĐI QUA (không giảm tốc về 0)."""
+    wp = wps[i]
+    if wp.get("stop") is not None:
+        return bool(wp["stop"])
+    if i == len(wps) - 1 or (wp.get("tasks") or []) or type_of(wp) in STOP_TYPES:
+        return True
+    return False
+
+
+def _seg_yaw(a: dict, b: dict) -> Optional[float]:
+    dx, dy = float(b["x"]) - float(a["x"]), float(b["y"]) - float(a["y"])
+    return math.atan2(dy, dx) if math.hypot(dx, dy) > 1e-3 else None
+
+
+def auto_yaw(wps: list[dict], i: int) -> float:
+    """Hướng tự động (rad): điểm đi qua -> hướng đoạn ĐI TIẾP; điểm dừng -> hướng đoạn ĐI TỚI (khỏi xoay khi tới).
+    Điểm đầu tiên / không có đoạn hợp lệ -> hướng đoạn còn lại; không có gì -> 0."""
+    prev = _seg_yaw(wps[i - 1], wps[i]) if i > 0 else None
+    nxt = _seg_yaw(wps[i], wps[i + 1]) if i + 1 < len(wps) else None
+    first, second = (prev, nxt) if stops_at(wps, i) else (nxt, prev)
+    for y in (first, second):
+        if y is not None:
+            return y
+    return 0.0
+
+
+def yaw_of(wps: list[dict], i: int) -> float:
+    """Hướng gửi cho robot tại điểm i (rad, map frame)."""
+    h = heading_deg(wps[i])
+    return math.radians(h) if h is not None else auto_yaw(wps, i)
+
+
+def dock_task(wp: dict) -> Optional[dict]:
+    """Task băng tải có bật docking của điểm (task đầu tiên như vậy) hoặc None."""
+    for t in wp.get("tasks") or []:
+        if isinstance(t, dict) and t.get("type") == "conveyor" and (t.get("dock") or {}).get("enabled"):
+            return t
+    return None

@@ -109,6 +109,9 @@ def normalize(d: dict | None) -> dict:
     out["lidar2_topic"] = _topic(d.get("lidar2_topic"), base["lidar2_topic"])
     out["safety_enabled"] = bool(d.get("safety_enabled", base["safety_enabled"]))
     out["require_scan"] = bool(d.get("require_scan", base["require_scan"]))
+    from agv_hmi.core import robot_model as _RM          # 4.24.1: thiết bị chuyển hàng + hướng thực tế
+    out["transfer"] = _RM.normalize_transfer(d.get("transfer"))
+    out["speed_guard"] = normalize_guard(d.get("speed_guard"))       # 4.25: tốc độ theo khoảng trống
     try:
         out["min_points"] = max(1, min(50, int(d.get("min_points", base["min_points"]))))
     except (TypeError, ValueError):
@@ -204,6 +207,41 @@ def fork_bypass_rect(p: dict, carrying: bool = False):
     return (front - p["fork_length_m"], front + p["fork"]["bypass_ahead_m"], -half, half)
 
 
+GUARD_DEFAULT = {"enabled": True, "decel_mps2": 0.3, "reaction_s": 0.3, "margin_m": 0.15, "range_m": 3.0,
+                 "overspeed_tol_mps": 0.10}
+_GUARD_RANGES = {"decel_mps2": (0.1, 3.0), "reaction_s": (0.05, 1.5), "margin_m": (0.0, 1.0), "range_m": (0.5, 10.0),
+                 "overspeed_tol_mps": (0.02, 0.5)}
+
+
+def normalize_guard(g) -> dict:
+    """Cùng quy tắc với hiep_robot2/speed_guard.GuardCfg.from_dict."""
+    out = dict(GUARD_DEFAULT)
+    if not isinstance(g, dict):
+        return out
+    out["enabled"] = bool(g.get("enabled", True))
+    for k, (lo, hi) in _GUARD_RANGES.items():
+        try:
+            v = float(g[k])
+            if math.isfinite(v):
+                out[k] = max(lo, min(hi, v))
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
+
+
+def guard_allowed_speed(d_m: float, g: dict) -> float:
+    """Tốc độ lớn nhất mà quãng dừng v²/2a + v·t + lề ≤ d (giống speed_guard.allowed_speed)."""
+    a, t = g["decel_mps2"], g["reaction_s"]
+    free = max(0.0, d_m - g["margin_m"])
+    return max(0.0, -a * t + math.sqrt((a * t) ** 2 + 2.0 * a * free))
+
+
+def guard_ceiling(p: dict) -> float:
+    """Trần tốc độ an toàn của hồ sơ (không thấy vật nào: giới hạn bởi tầm lidar tin cậy). 0 nếu tắt -> không giới hạn."""
+    g = normalize_guard(p.get("speed_guard"))
+    return guard_allowed_speed(g["range_m"], g) if g["enabled"] else float("inf")
+
+
 def signature(p: dict) -> str:
     """Same hash as hiep_robot2 Profile.signature(): lets the HMI check what the safety node really runs."""
     r = lambda v: round(float(v), 3)
@@ -214,6 +252,8 @@ def signature(p: dict) -> str:
             r(p["lidar_x_m"]), r(p["lidar_y_m"]), r(p["lidar_yaw_deg"]),
             str(p["lidar_mode"]), str(p["lidar1_topic"]), str(p["lidar2_topic"]),
             r(p["lidar2_x_m"]), r(p["lidar2_y_m"]), r(p["lidar2_yaw_deg"])]
+    g = normalize_guard(p.get("speed_guard"))                                     # 4.25
+    data.append([bool(g["enabled"]), r(g["decel_mps2"]), r(g["reaction_s"]), r(g["margin_m"]), r(g["range_m"])])
     return hashlib.sha1(json.dumps(data).encode()).hexdigest()[:8]
 
 

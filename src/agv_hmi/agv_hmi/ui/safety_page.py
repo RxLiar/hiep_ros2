@@ -14,8 +14,12 @@ from PyQt6.QtWidgets import (
 
 from agv_hmi.core import robot_profile as RP
 from agv_hmi.core import safety_diag as SD
+from agv_hmi.core import robot_model as RM                 # 4.24.1
+from agv_hmi.ui.model_transfer import TransferEditor
+from agv_hmi.ui.speed_guard_box import SpeedGuardBox      # 4.25
 import time as _time
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 _STATE_COLOR = {"ok": "#3FB950", "slow": "#E3B341", "stop": "#F85149", "no_scan": "#F85149",
                 "disabled": "#8B949E", "unknown": "#8B949E"}
@@ -251,15 +255,29 @@ class SafetyPage(QWidget):
 
     def _build(self):
         root = QHBoxLayout(self); root.setContentsMargins(10, 10, 10, 10)
-        left = QVBoxLayout(); root.addLayout(left, 3)
+        # 4.24.1: bản vẽ | bảng cài đặt chia bằng thanh kéo (nhớ kích thước theo máy)
+        self._split = QSplitter(Qt.Orientation.Horizontal); self._split.setChildrenCollapsible(False)
+        root.addWidget(self._split)
+        left_w = QWidget(); left = QVBoxLayout(left_w); left.setContentsMargins(0, 0, 0, 0)
+        self._split.addWidget(left_w)
         self.editor = SafetyEditor(); self.editor.changed.connect(self._on_editor_changed)
         left.addWidget(self.editor, 1)
         self._legend = QLabel(); self._hint = QLabel()
         left.addWidget(self._legend); left.addWidget(self._hint)
 
-        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setMinimumWidth(420); scroll.setMaximumWidth(540)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setMinimumWidth(320)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        panel = QWidget(); v = QVBoxLayout(panel); scroll.setWidget(panel); root.addWidget(scroll, 2)
+        panel = QWidget(); v = QVBoxLayout(panel); scroll.setWidget(panel); self._split.addWidget(scroll)
+        self._split.setStretchFactor(0, 3); self._split.setStretchFactor(1, 2)
+        try:
+            from agv_hmi.core import prefs as _prefs
+            sz = (_prefs.get("ui_splitters") or {}).get("safety")
+            if sz:
+                self._split.setSizes([int(x) for x in sz])
+            self._split.splitterMoved.connect(
+                lambda *_: _prefs.set("ui_splitters", {**(_prefs.get("ui_splitters") or {}), "safety": self._split.sizes()}))
+        except Exception:
+            pass
 
         self._active_lbl = QLabel(); self._active_lbl.setStyleSheet("font-weight:700;")
         v.addWidget(self._active_lbl)
@@ -305,6 +323,13 @@ class SafetyPage(QWidget):
                      ("fahead", self._fahead), ("fspeed", self._fspeed)):
             ffl.addRow(self._flbl[k], w)
         v.addWidget(self._fork_box)
+
+        # 4.24.1: model xe — thiết bị chuyển hàng + hướng chuyển hàng thực tế + xuất/nhập file model
+        self._transfer = TransferEditor()
+        self._transfer.changed.connect(self._on_form_changed)
+        self._transfer.export_requested.connect(self._export_model)
+        self._transfer.import_requested.connect(self._import_model)
+        v.addWidget(self._transfer)
 
         # lidar: ONE merged scan, or TWO lidars (each with its own topic and pose)
         self._lidar_box = QGroupBox(); lv = QVBoxLayout(self._lidar_box)
@@ -356,6 +381,11 @@ class SafetyPage(QWidget):
         f.addRow(self._enabled); f.addRow(self._require)
         v.addWidget(self._beh_box)
 
+        # 4.25: tốc độ theo khoảng trống (an toàn chủ động)
+        self._guard = SpeedGuardBox()
+        self._guard.changed.connect(self._on_form_changed)
+        v.addWidget(self._guard)
+
         self._fp = QLabel(); self._fp.setWordWrap(True); self._fp.setStyleSheet("color:#8B949E;font-size:11px;")
         self._warn = QLabel(); self._warn.setWordWrap(True); self._warn.setStyleSheet("color:#E3B341;")
         self._status = QLabel(); self._status.setWordWrap(True)
@@ -385,7 +415,9 @@ class SafetyPage(QWidget):
             "robot_type": self._type.currentData(),
             "fork_length_m": self._flen.value(), "fork_width_m": self._fwid.value(),
             "load_width_m": self._lwid.value(), "max_height_mm": self._fmax.value(),
-            "fork": dict(self.editor.p["fork"], bypass_ahead_m=self._fahead.value(), insert_speed_mps=self._fspeed.value())})
+            "fork": dict(self.editor.p["fork"], bypass_ahead_m=self._fahead.value(), insert_speed_mps=self._fspeed.value()),
+            "transfer": self._transfer.transfer(),
+            "speed_guard": self._guard.guard()})
 
     def _fill_form(self, p: dict):
         self._loading = True
@@ -404,6 +436,8 @@ class SafetyPage(QWidget):
         self._flen.setValue(p["fork_length_m"]); self._fwid.setValue(p["fork_width_m"]); self._lwid.setValue(p["load_width_m"])
         self._fmax.setValue(p["max_height_mm"]); self._fahead.setValue(p["fork"]["bypass_ahead_m"]); self._fspeed.setValue(p["fork"]["insert_speed_mps"])
         self._fork_box.setVisible(p["robot_type"] == "forklift")
+        self._transfer.set_transfer(p.get("transfer")); self._transfer.setVisible(p["robot_type"] != "forklift")
+        self._guard.set_guard(p.get("speed_guard"))
         self._loading = False
         self._update_lidar_visibility(p["lidar_mode"])
         self.editor.set_profile(p); self._update_fp()
@@ -421,6 +455,7 @@ class SafetyPage(QWidget):
             return
         self.editor.set_profile(self._current())
         self._fork_box.setVisible(self._type.currentData() == "forklift")
+        self._transfer.setVisible(self._type.currentData() != "forklift")
         self._update_lidar_visibility(self._lmode.currentData())
         self._fill_zone_spins_from_editor()
         self._update_fp(); self._set_dirty(True)
@@ -498,6 +533,45 @@ class SafetyPage(QWidget):
 
     def active_profile(self) -> dict:
         return RP.active_profile(self._store)
+
+    # -- 4.24.1 xuất / nhập file model ------------------------------------------------------
+    def _export_model(self, path: str | None = None):
+        from PyQt6.QtWidgets import QFileDialog
+        p = self._current()
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(self, T("Xuất file model"), f"{p['name']}.agvmodel.json",
+                                                  "AGV model (*.agvmodel.json *.json)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(RM.export_model(p))
+            self._status.setStyleSheet("color:#3FB950;"); self._status.setText(T("✅ Đã xuất model: {}", path))
+        except OSError as exc:
+            self._status.setStyleSheet("color:#F85149;"); self._status.setText(T("❌ Không ghi được file: {}", exc))
+
+    def _import_model(self, path: str | None = None):
+        from PyQt6.QtWidgets import QFileDialog
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, T("Nhập file model"), "", "AGV model (*.agvmodel.json *.json)")
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as fh:
+                prof = RM.import_model(fh.read(), RP.normalize)
+        except (OSError, ValueError) as exc:
+            self._status.setStyleSheet("color:#F85149;"); self._status.setText(f"❌ {exc}")
+            return
+        name, k = prof["name"], 2
+        while name in self._store["profiles"]:            # không ghi đè model đang có: thêm hậu tố
+            name = f"{prof['name']} ({k})"; k += 1
+        prof["name"] = name
+        self._store["profiles"][name] = prof
+        self._loading = True; self._combo.clear(); self._combo.addItems(list(self._store["profiles"]))
+        self._combo.setCurrentText(name); self._loading = False
+        self._fill_form(prof); self._set_dirty(True)
+        self._status.setStyleSheet("color:#E3B341;")
+        self._status.setText(T("Đã nạp model '{}'. Kiểm tra rồi bấm Áp dụng để dùng cho xe này.", name))
 
     def apply_external(self, patch: dict):
         """Merge values edited elsewhere (the Fork lift page) into the profile shown here, then apply & save.
@@ -583,7 +657,7 @@ class SafetyPage(QWidget):
             self._flbl[k].setText(tr(key))
         for b, k in ((self._b_new, "sf_new"), (self._b_dup, "sf_dup"), (self._b_del, "sf_del"),
                      (self._b_apply, "sf_apply"), (self._b_revert, "sf_revert")):
-            b.setText(tr(k))
+            b.setText(tr(k).replace("&", "&&"))
         for k, key in (("name", "sf_name"), ("len", "sf_length"), ("wid", "sf_width"), ("cx", "sf_cx"), ("cy", "sf_cy")):
             self._lbl[k].setText(tr(key))
         for k, key in (("lx", "sf_lx"), ("ly", "sf_ly"), ("lyaw", "sf_lyaw"), ("l2x", "sf_lx"), ("l2y", "sf_ly"),

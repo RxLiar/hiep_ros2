@@ -54,6 +54,12 @@ class JoystickWidget(QWidget):
         # Multiplier từ velocity panel (1.0 mặc định)
         self._max_linear  = 1.0
         self._max_angular = 1.5
+        # 4.26.1 dốc tăng/giảm tốc ngay trên HMI. 4.27.0: việc này chuyển về ROBOT (safety_monitor/motion_shaper,
+        # theo hồ sơ loại hàng) cho cả Nav2 lẫn joystick -> mặc định HMI không tự dốc nữa (tránh dốc hai lần).
+        # set_accel_limits() vẫn giữ để dùng khi chạy không có safety_monitor.
+        self._out_lin = 0.0
+        self._out_ang = 0.0
+        self._acc = {"accel_mps2": 0.0, "decel_mps2": 0.0, "angular_accel_rps2": 0.0}   # 0 = không dốc
 
         # 4.7.0: the joystick can be folded into a small chip (bottom-left) to free the map
         self._chip_c = QPointF(17, 133)
@@ -87,6 +93,25 @@ class JoystickWidget(QWidget):
         """Gọi mỗi khi user thay đổi velocity setup panel."""
         self._max_linear  = max(0.01, linear)
         self._max_angular = max(0.01, angular)
+
+    def set_accel_limits(self, cfg: dict):
+        for k in self._acc:
+            try:
+                self._acc[k] = max(0.0, float(cfg.get(k, 0.0)))
+            except (TypeError, ValueError):
+                pass
+
+    def is_moving(self) -> bool:
+        return abs(self._out_lin) > 1e-6 or abs(self._out_ang) > 1e-6
+
+    def stop_now(self):
+        """Dừng NGAY (không dốc): gập joystick, đổi trang, dừng khẩn."""
+        self._pressed = False
+        self._knob = QPointF(self._center)
+        self._timer.stop()
+        self._out_lin = self._out_ang = 0.0
+        self.velocity_signal.emit(0.0, 0.0)
+        self.update()
 
     def set_engineer(self, engineer: bool):
         """Show the 'safety off' button (Engineer role only) and make room for it above the stick."""
@@ -148,11 +173,8 @@ class JoystickWidget(QWidget):
         if collapsed == self._collapsed and self._t_anim.state() == QVariantAnimation.State.Stopped:
             return
         self._collapsed = collapsed
-        if collapsed and self._pressed:
-            self._pressed = False
-            self._knob = QPointF(self._center)
-            self._timer.stop()
-            self.velocity_signal.emit(0.0, 0.0)
+        if collapsed and (self._pressed or self.is_moving()):
+            self.stop_now()
         if not collapsed:
             self.clearMask()
         end = 0.0 if collapsed else 1.0
@@ -197,6 +219,12 @@ class JoystickWidget(QWidget):
             return True
         return super().event(ev)
 
+    def hideEvent(self, ev):
+        """4.26.1: rời trang khi đang giữ / đang giảm dốc -> dừng ngay, không để timer gửi tiếp /cmd_vel."""
+        if self._pressed or self.is_moving() or self._timer.isActive():
+            self.stop_now()
+        super().hideEvent(ev)
+
     # ── Mouse events ────────────────────────────────────────────────
 
     def mousePressEvent(self, ev):
@@ -215,11 +243,15 @@ class JoystickWidget(QWidget):
             self._update_knob(ev.position())
 
     def mouseReleaseEvent(self, ev):
-        if ev.button() == Qt.MouseButton.LeftButton:
+        if ev.button() == Qt.MouseButton.LeftButton and self._pressed:
             self._pressed = False
             self._knob = QPointF(self._center)
-            self._timer.stop()
-            self.velocity_signal.emit(0.0, 0.0)   # Stop
+            if self._acc["decel_mps2"] > 0 and self.is_moving():
+                self._emit_velocity()             # 4.26.1: giảm dần về 0 (timer tự tắt khi đã dừng)
+            else:
+                self._timer.stop()
+                self._out_lin = self._out_ang = 0.0
+                self.velocity_signal.emit(0.0, 0.0)   # Stop
             self.update()
 
     def _update_knob(self, pos: QPointF):
@@ -245,8 +277,18 @@ class JoystickWidget(QWidget):
         # Clamp
         linear  = max(-self._max_linear,  min(self._max_linear,  linear))
         angular = max(-self._max_angular, min(self._max_angular, angular))
+        if not self._pressed:
+            linear = angular = 0.0
 
-        self.velocity_signal.emit(linear, angular)
+        # 4.26.1: dốc theo gia tốc cấu hình
+        from agv_hmi.core.speed_config import ramp
+        dt = self._timer.interval() / 1000.0
+        a, d, al = self._acc["accel_mps2"], self._acc["decel_mps2"], self._acc["angular_accel_rps2"]
+        self._out_lin = ramp(self._out_lin, linear, a, d, dt)
+        self._out_ang = ramp(self._out_ang, angular, al, al, dt)
+        self.velocity_signal.emit(self._out_lin, self._out_ang)
+        if not self._pressed and not self.is_moving():
+            self._timer.stop()
 
     # ── Paint ────────────────────────────────────────────────────────
 

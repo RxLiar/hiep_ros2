@@ -60,6 +60,7 @@ class PreflightDialog(QDialog):
             icon = "✅" if c.ok else ("❌" if c.blocking else "⚠️")
             blocked |= (not c.ok and c.blocking)
             lbl = QLabel(f"{icon}  {tr(c.label_key)}" + (f"   — {c.detail}" if c.detail and not c.ok else ""))
+            lbl.setWordWrap(True)                                           # 4.25: chi tiết dài
             lbl.setStyleSheet("font-size:14px;" + ("" if c.ok else "color:#FF7B72;" if c.blocking else "color:#E3B341;"))
             self._rows.addWidget(lbl)
         self._start.setEnabled(not blocked)

@@ -1,0 +1,92 @@
+[2.296s] Invoking command in '/home/hiep0247/hiep_ros2/src/hiep_robot2': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/hiep_robot2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/hiep_robot2 build --build-base /home/hiep0247/hiep_ros2/build/hiep_robot2/build install --record /home/hiep0247/hiep_ros2/build/hiep_robot2/install.log --install-scripts $base/lib/hiep_robot2 --single-version-externally-managed install_data
+[2.664s] running egg_info
+[2.665s] creating ../../build/hiep_robot2/hiep_robot2.egg-info
+[2.694s] writing ../../build/hiep_robot2/hiep_robot2.egg-info/PKG-INFO
+[2.694s] writing dependency_links to ../../build/hiep_robot2/hiep_robot2.egg-info/dependency_links.txt
+[2.695s] writing entry points to ../../build/hiep_robot2/hiep_robot2.egg-info/entry_points.txt
+[2.695s] writing requirements to ../../build/hiep_robot2/hiep_robot2.egg-info/requires.txt
+[2.695s] writing top-level names to ../../build/hiep_robot2/hiep_robot2.egg-info/top_level.txt
+[2.695s] writing manifest file '../../build/hiep_robot2/hiep_robot2.egg-info/SOURCES.txt'
+[2.755s] reading manifest file '../../build/hiep_robot2/hiep_robot2.egg-info/SOURCES.txt'
+[2.756s] writing manifest file '../../build/hiep_robot2/hiep_robot2.egg-info/SOURCES.txt'
+[2.756s] running build
+[2.756s] running build_py
+[2.756s] creating /home/hiep0247/hiep_ros2/build/hiep_robot2/build
+[2.756s] creating /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib
+[2.757s] creating /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/forklift_logic.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/__init__.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/plc_io_protocol.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/loc_quality.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/keya_protocol.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/keya_driver_bridge_node.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.757s] copying hiep_robot2/forklift_node.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.758s] copying hiep_robot2/mega2560_plc_bridge_node.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.758s] copying hiep_robot2/safety_check.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.758s] copying hiep_robot2/localization_monitor_node.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.758s] copying hiep_robot2/safety_logic.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.759s] copying hiep_robot2/safety_monitor_node.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.759s] copying hiep_robot2/speed_guard.py -> /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2
+[2.759s] running install
+[2.769s] running install_lib
+[2.797s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.797s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/forklift_logic.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.797s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/__init__.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.797s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/plc_io_protocol.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.797s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/loc_quality.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.797s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/keya_protocol.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/keya_driver_bridge_node.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/forklift_node.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/mega2560_plc_bridge_node.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/safety_check.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/localization_monitor_node.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/safety_logic.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/safety_monitor_node.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.798s] copying /home/hiep0247/hiep_ros2/build/hiep_robot2/build/lib/hiep_robot2/speed_guard.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2
+[2.799s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/forklift_logic.py to forklift_logic.cpython-312.pyc
+[2.803s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/__init__.py to __init__.cpython-312.pyc
+[2.804s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/plc_io_protocol.py to plc_io_protocol.cpython-312.pyc
+[2.807s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/loc_quality.py to loc_quality.cpython-312.pyc
+[2.809s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/keya_protocol.py to keya_protocol.cpython-312.pyc
+[2.810s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/keya_driver_bridge_node.py to keya_driver_bridge_node.cpython-312.pyc
+[2.817s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/forklift_node.py to forklift_node.cpython-312.pyc
+[2.821s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/mega2560_plc_bridge_node.py to mega2560_plc_bridge_node.cpython-312.pyc
+[2.831s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/safety_check.py to safety_check.cpython-312.pyc
+[2.833s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/localization_monitor_node.py to localization_monitor_node.cpython-312.pyc
+[2.835s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/safety_logic.py to safety_logic.cpython-312.pyc
+[2.841s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/safety_monitor_node.py to safety_monitor_node.cpython-312.pyc
+[2.849s] byte-compiling /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2/speed_guard.py to speed_guard.cpython-312.pyc
+[2.850s] running install_data
+[2.850s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/ament_index
+[2.851s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/ament_index/resource_index
+[2.851s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/ament_index/resource_index/packages
+[2.851s] copying resource/hiep_robot2 -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/ament_index/resource_index/packages
+[2.851s] copying package.xml -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2
+[2.851s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.851s] copying launch/keya_hardware.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.851s] copying launch/forklift.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.851s] copying launch/safety_monitor.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.851s] copying launch/mega2560_plc.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.852s] copying launch/keya_with_mega2560_plc.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.852s] copying launch/agv_hardware.launch.py -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/launch
+[2.852s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/config
+[2.852s] copying config/mega2560_plc.yaml -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/config
+[2.852s] copying config/forklift.yaml -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/config
+[2.852s] copying config/safety_monitor.yaml -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/config
+[2.853s] copying config/keya_hardware.yaml -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/config
+[2.853s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/udev
+[2.853s] copying udev/99-tbd-amra.rules -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/udev
+[2.853s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/firmware
+[2.853s] creating /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/firmware/mega2560_plc
+[2.853s] copying firmware/mega2560_plc/mega2560_plc.ino -> /home/hiep0247/hiep_ros2/install/hiep_robot2/share/hiep_robot2/firmware/mega2560_plc
+[2.854s] running install_egg_info
+[2.886s] Copying ../../build/hiep_robot2/hiep_robot2.egg-info to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages/hiep_robot2-0.8.0-py3.12.egg-info
+[2.887s] running install_scripts
+[3.035s] Installing forklift_node script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.035s] Installing keya_driver_bridge_node script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.035s] Installing localization_monitor_node script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.036s] Installing mega2560_plc_bridge_node script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.036s] Installing safety_check script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.036s] Installing safety_monitor_node script to /home/hiep0247/hiep_ros2/install/hiep_robot2/lib/hiep_robot2
+[3.036s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/hiep_robot2/install.log'
+[3.243s] Invoked command in '/home/hiep0247/hiep_ros2/src/hiep_robot2' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/hiep_robot2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/hiep_robot2 build --build-base /home/hiep0247/hiep_ros2/build/hiep_robot2/build install --record /home/hiep0247/hiep_ros2/build/hiep_robot2/install.log --install-scripts $base/lib/hiep_robot2 --single-version-externally-managed install_data

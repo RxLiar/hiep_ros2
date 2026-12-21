@@ -23,6 +23,7 @@ def build_profile(resolved) -> dict:
         "stop": dict(d["zones"]["stop"]), "slow": dict(d["zones"]["slow"]),
         "slow_linear_mps": s["slow_speed_mps"], "slow_angular_rps": s["slow_angular_rps"],
         "safety_enabled": True, "require_scan": s["require_scan"], "min_points": s["min_points"],
+        "speed_guard": dict(d["speed_guard"]),                                         # 4.25
     }
 
 

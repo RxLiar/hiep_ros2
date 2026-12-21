@@ -19,6 +19,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 
 from agv_hmi.ui.system_settings import SystemSettingsBox
 from agv_hmi.ui.charge_settings import ChargeSettingsBox
+from agv_hmi.ui.accel_settings import AccelSettingsBox
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.language_selector import LanguageSelector
 from agv_hmi.ui.login_dialog import (
@@ -61,9 +62,7 @@ class SettingsPage(QWidget):
         root.setSpacing(14)
 
         self._title = QLabel(tr("settings_title"))
-        self._title.setStyleSheet(
-            "font-size:18px;font-weight:700;color:#E6EDF3;"
-        )
+        self._title.setObjectName("PageTitle")          # 4.26.1: màu theo giao diện (trước cố định chữ trắng)
         root.addWidget(self._title)
 
         scroll = QScrollArea()
@@ -72,7 +71,8 @@ class SettingsPage(QWidget):
         scroll.setStyleSheet("QScrollArea{border:none;background:transparent;}")
 
         inner = QWidget()
-        inner.setStyleSheet("background:transparent;")
+        inner.setObjectName("SettingsInner")   # 4.26.1: có bộ chọn, không làm mất nền của nút con
+        inner.setStyleSheet("QWidget#SettingsInner{background:transparent;}")
         content = QVBoxLayout(inner)
         content.setContentsMargins(4, 4, 8, 8)
         content.setSpacing(16)
@@ -159,6 +159,9 @@ class SettingsPage(QWidget):
 
         self._sys_box = SystemSettingsBox(self._role)
         content.addWidget(self._sys_box)
+
+        self.accel_box = AccelSettingsBox(self._role)       # 4.26.1: gia tốc / giảm tốc (Nav2 + joystick)
+        content.addWidget(self.accel_box)
 
         self.charge_box = ChargeSettingsBox(self._role)     # 4.17: tự về sạc khi pin yếu
         content.addWidget(self.charge_box)
@@ -258,3 +261,4 @@ class SettingsPage(QWidget):
         self._future_box.setTitle(tr("settings_future"))
         self._sys_box.retranslate()
         self.charge_box.retranslate()
+        self.accel_box.retranslate()

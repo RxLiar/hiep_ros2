@@ -15,6 +15,7 @@ from agv_hmi.ros.ros_node import RosInterface
 from agv_hmi.ui.login_dialog import LoginDialog
 from agv_hmi.ui.main_window import MainWindow
 from agv_hmi.ui.theme_manager import ThemeManager
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 def _safe_connect(signal_owner, signal_name: str, slot):
@@ -51,7 +52,7 @@ class Session:
 
     def _build_window(self, role: str) -> MainWindow:
         if self.ros is None or self.nav_client is None or self.map_saver is None:
-            raise RuntimeError("ROS interface chưa được khởi tạo")
+            raise RuntimeError(T("ROS interface chưa được khởi tạo"))
 
         window = MainWindow(role=role, theme_mgr=self.theme_mgr)
         window.nav_client = self.nav_client
@@ -60,6 +61,12 @@ class Session:
         window.set_fleet_map_context_callback(self.ros.publish_fleet_map_context)
 
         ros = self.ros
+        try:                                             # 4.24.2: tốc độ lưu trên HMI -> Nav2 (tự áp lại khi Nav2 lên)
+            from agv_hmi.ui.speed_control import SpeedController
+            from agv_hmi.core.speed_config import config_robot_id
+            SpeedController.instance().attach_ros(ros, config_robot_id())
+        except Exception as exc:
+            print(f"[HMI] Warning: không bật được điều khiển tốc độ: {exc}")
         _safe_connect(ros, "pose_signal", window.on_pose_update)
         _safe_connect(ros, "mapping_pose_signal", window.on_mapping_pose_update)
         _safe_connect(ros, "odom_signal", window.on_odom_update)
@@ -97,11 +104,21 @@ class Session:
         _safe_connect(ros, "standalone_status_signal", window.on_standalone_status)
         _safe_connect(ros, "charge_status_signal", window.on_charge_status)
         _safe_connect(ros, "plc_io_signal", window.on_plc_io)
+        _safe_connect(ros, "acs_route_ack_signal", window.on_acs_route_ack)     # 4.19
+        _safe_connect(ros, "dock_status_signal", window.on_dock_status)         # 4.23
+        _safe_connect(ros, "loc_quality_signal", window.on_loc_quality)         # 4.25
+        _safe_connect(ros, "acs_graph_signal", window.on_acs_graph)             # 4.19
 
         window.velocity_signal.connect(ros.publish_velocity)
         window.motor_enable_signal.connect(ros.set_motor_enable)
         window.soft_estop_signal.connect(ros.soft_estop)
         window.safety_config_signal.connect(ros.publish_safety_config)
+        if hasattr(ros, "publish_robot_model"):                                  # 4.26
+            window.robot_model_signal.connect(ros.publish_robot_model)
+            window.incident_signal.connect(ros.publish_incident)
+        if hasattr(ros, "publish_motion_profile"):                               # 4.27
+            window.motion_profile_signal.connect(ros.publish_motion_profile)
+            QTimer.singleShot(1500, window.publish_motion_profile)
         window.safety_override_signal.connect(ros.publish_safety_override)
         window.fleet_robot_id_signal.connect(ros.set_fleet_robot_id)
         window.forklift_cmd_signal.connect(ros.publish_forklift_command)
@@ -112,6 +129,10 @@ class Session:
         window.charge_config_signal.connect(ros.publish_charge_config)
         window.charge_stations_signal.connect(ros.publish_charge_stations)
         window.charge_ctl_signal.connect(ros.publish_charge_ctl)
+        if hasattr(ros, "publish_acs_route_proposal"):
+            window.acs_proposal_signal.connect(ros.publish_acs_route_proposal)   # 4.19
+        if hasattr(ros, "publish_dock_command"):
+            window.dock_cmd_signal.connect(ros.publish_dock_command)            # 4.23
         window.light_mask_signal.connect(ros.publish_light_mask)
         window.pose_estimate_signal.connect(ros.publish_initial_pose)
         window.switch_user_signal.connect(self._on_switch_user)

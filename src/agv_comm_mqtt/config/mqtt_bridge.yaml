@@ -27,3 +27,7 @@ agv_comm_mqtt:
     map_library_dir: ""            # rỗng = ~/maps
     map_chunks_per_tick: 2         # mảnh 24 KB mỗi 0,1 s
     fleet_robot_id: ""             # robot_id Fleet (vd AGV001) để lọc /fleet/map_context; rỗng = nhận mọi
+    # --- 4.19: đề xuất route lên ACS + đồ thị làn chung (lưu đĩa, dùng được khi mất ACS) ---
+    acs_routes_enabled: true
+    acs_outbox_path: ""            # rỗng = ~/.agv_hmi/acs_outbox.json
+    acs_graph_dir: ""              # rỗng = ~/.agv_hmi/acs_graph

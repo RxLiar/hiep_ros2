@@ -34,7 +34,7 @@ def generate_launch_description():
     default_nav_params_path = os.path.join(
         pkg_mec_mobile_navigation,
         'config',
-        'navigation_ekf.yaml'
+        'navigation_diff.yaml'      # 4.23: Nav2 cho xe vi sai (bản cũ: navigation_ekf.yaml)
     )
 
     rviz_launch_arg = DeclareLaunchArgument(
@@ -70,7 +70,7 @@ def generate_launch_description():
     nav_params_file_arg = DeclareLaunchArgument(
         'nav_params_file',
         default_value=default_nav_params_path,
-        description='Full path to Nav2 parameters YAML (default: navigation_ekf.yaml)'
+        description='Full path to Nav2 parameters YAML (default: navigation_diff.yaml; cũ: navigation_ekf.yaml)'
     )
 
     map_arg = DeclareLaunchArgument(

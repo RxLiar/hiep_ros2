@@ -180,7 +180,9 @@ class BridgeNodeMapSyncTests(unittest.TestCase):
         root = Path(self.tmp.name) / "fleet_maps"
         make_map(root, "AGV001_20261219_KHO-A")
         _Node.overrides = {"robot_id": "TBD_AMR_01_RSA", "fleet_map_root": str(root),
-                           "map_library_dir": str(Path(self.tmp.name) / "maps"), "use_tls": False}
+                           "map_library_dir": str(Path(self.tmp.name) / "maps"), "use_tls": False,
+                           "acs_outbox_path": str(Path(self.tmp.name) / "outbox.json"),
+                           "acs_graph_dir": str(Path(self.tmp.name) / "acs_graph")}
         FakeMqttClient.instances.clear()
         self.node = mbn.MqttBridgeNode()
         self.client = FakeMqttClient.instances[-1]
@@ -238,6 +240,28 @@ class BridgeNodeMapSyncTests(unittest.TestCase):
         self.node.subs["/fleet/map_context"](String(data=json.dumps({"robot_id": "AGV002", "map_id": "M00002"})))
         self.assertEqual(self.node._current_map_id(), "factory_main")
 
+    def test_route_proposal_ack_and_graph_hooks(self):
+        self._connect()
+        subs = dict(self.client.subscribed)
+        for t in ("acs/v1/TBD_AMR_01_RSA/routes/ack", "acs/v1/fleet/graph", "acs/v1/fleet/graph/maps/+"):
+            self.assertIn(t, subs)
+        self.node.subs["/agv/acs/route_proposal"](String(data=json.dumps({
+            "map_id": "AGV001_20261219_KHO-A", "visits": [{"x": 0, "y": 0, "type": "work", "node": "n1"}]})))
+        p = self._pub("acs/v1/TBD_AMR_01_RSA/routes/proposal")[-1][0]
+        self.assertEqual(p["robot_id"], "TBD_AMR_01_RSA")
+        self.node._on_mqtt_message(self.client, None, _Obj(topic="acs/v1/TBD_AMR_01_RSA/routes/ack", payload=json.dumps(
+            {"schema": "acs_route_ack_v1", "proposal_id": p["proposal_id"], "status": "merged"}).encode()))
+        self.assertEqual(json.loads(self.node.route_ack_pub.sent[-1].data)["status"], "merged")
+        self.node._on_mqtt_message(self.client, None, _Obj(topic="acs/v1/fleet/graph", payload=json.dumps(
+            {"schema": "acs_graph_index_v1", "version": 4, "maps": {}}).encode()))
+        self.assertEqual(json.loads(self.node.graph_pub.sent[-1].data)["version"], 4)
+        self.node._publish_state()
+        self.assertEqual(self._pub("acs/v1/TBD_AMR_01_RSA/state")[-1][0]["graph_version"], 4)
+        self.assertFalse(self.node.order_pub.sent)
+        # đề xuất sai => HMI nhận ack 'invalid' ngay
+        self.node.subs["/agv/acs/route_proposal"](String(data="not json"))
+        self.assertEqual(json.loads(self.node.route_ack_pub.sent[-1].data)["status"], "invalid")
+
     def test_map_sync_disabled(self):
         _Node.overrides["map_sync_enabled"] = False
         node = mbn.MqttBridgeNode()
@@ -250,3 +274,33 @@ class BridgeNodeMapSyncTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BridgeFactsheetIncident426(BridgeNodeMapSyncTests):
+    """4.26: model xe -> acs/v1/<robot>/factsheet (retained, gửi lại khi nối lại); sự cố người vận hành."""
+
+    def test_factsheet_retained_and_resent_on_reconnect(self):
+        self._connect()
+        String = sys.modules["std_msgs.msg"].String
+        self.node.subs["/agv/robot_model"](String(data=json.dumps({"model": "M2", "transfer": {"devices": []}})))
+        pub = self._pub("acs/v1/TBD_AMR_01_RSA/factsheet")
+        self.assertTrue(pub and pub[-1][1] is True)
+        self.assertEqual(pub[-1][0]["model"], "M2")
+        self.assertEqual(pub[-1][0]["robot_id"], "TBD_AMR_01_RSA")
+        n = len(pub)
+        self.node._on_mqtt_connect(self.client, None, None, 0)
+        self.assertEqual(len(self._pub("acs/v1/TBD_AMR_01_RSA/factsheet")), n + 1)
+        self.node.subs["/agv/robot_model"](String(data="not json"))
+        self.assertEqual(len(self._pub("acs/v1/TBD_AMR_01_RSA/factsheet")), n + 1)
+
+    def test_operator_incident(self):
+        self._connect()
+        String = sys.modules["std_msgs.msg"].String
+        self.node._mission = {"order_id": "J-7", "current_station": "ST3"}
+        self.node.subs["/agv/hmi/incident"](String(data=json.dumps({"reason": "cargo_jam", "note": "kẹt"})))
+        inc = self._pub("acs/v1/TBD_AMR_01_RSA/incident")
+        self.assertEqual(inc[-1][0]["order_id"], "J-7")
+        self.assertEqual(inc[-1][0]["station"], "ST3")
+        self.assertFalse(inc[-1][1])
+        self.node.subs["/agv/hmi/incident"](String(data=json.dumps({"note": "thiếu lý do"})))
+        self.assertEqual(len(self._pub("acs/v1/TBD_AMR_01_RSA/incident")), 1)

@@ -27,11 +27,14 @@ keya_driver_bridge:
     estop_topic: /agv/estop_hw
 
     # Ignore encoder deltas implying a wheel speed above this (m/s) - driver reset.
-    encoder_jump_speed_limit: 2.0
+    # 4.25: phải lớn hơn tốc độ bánh tối đa (2.2 m/s) — bản cũ 2.0 sẽ loại nhầm odometry khi chạy 2 m/s.
+    encoder_jump_speed_limit: 3.3
 
-    max_linear_speed: 1.0
+    # 4.25: trần điều khiển 2.0 m/s; tốc độ thực do safety_monitor (speed_guard) giới hạn theo khoảng trống.
+    # Khi chạy qua robot_edge_bringup, agv_config generate ghi đè các giá trị này từ motion.*
+    max_linear_speed: 2.0
     max_angular_speed: 1.0
-    max_wheel_speed: 1.2
+    max_wheel_speed: 2.2
 
     # MUST BE MEASURED / confirmed from the actual robot and KEYA motor+gearbox.
     wheel_radius: 0.10

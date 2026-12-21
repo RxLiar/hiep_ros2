@@ -18,6 +18,7 @@ from PyQt6.QtGui import (
 from agv_hmi.core.map_editor import MapEditor, snap_angle, WALL, FREE, UNKNOWN
 from agv_hmi.ui import route_style as RS
 from PyQt6.QtCore import Qt, QEvent, QPoint, QPointF, QRectF, QLineF, QTimer, pyqtSignal
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 #                                               ^^^^^ FIX 2: thêm QRectF, bỏ inline import trong _draw_robot()
 
 
@@ -424,6 +425,96 @@ class MapWidget(QWidget):
         self._wp_status = {}
         self.update()
 
+    # 4.23 — mũi tên hướng robot tại từng điểm: (x, y, yaw, cố_định, dừng, docking)
+    _wp_headings: list = []
+
+    def set_waypoint_headings(self, items):
+        self._wp_headings = list(items or [])
+        self.update()
+
+    def _draw_headings(self, painter):
+        if not self._wp_headings:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        k = 1.0 / max(self._zoom, 1e-6)           # painter đã nhân zoom: giữ cỡ mũi tên cố định trên màn hình
+        L, head, half = 48.0 * k, 10.0 * k, 6.0 * k
+        for x, y, yaw, fixed, stop, dock in self._wp_headings:
+            px, py = self._w2px(x, y)
+            # trục y màn hình hướng XUỐNG -> đảo dấu sin (chỗ hay gây nhầm chiều quay)
+            hx, hy = math.cos(yaw), -math.sin(yaw)
+            ex, ey = px + L * hx, py + L * hy
+            col = QColor("#F59E0B") if dock else QColor("#06B6D4") if fixed else QColor(100, 116, 139, 230)
+            pen = QPen(col, 2.6 if fixed or dock else 1.8)
+            pen.setCosmetic(True)
+            if not fixed and not dock:
+                pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.drawLine(QPointF(px, py), QPointF(ex, ey))
+            pen.setStyle(Qt.PenStyle.SolidLine)
+            painter.setPen(pen)
+            for sg in (1, -1):                       # đầu mũi tên
+                painter.drawLine(QPointF(ex, ey), QPointF(ex - head * hx + sg * half * -hy, ey - head * hy + sg * half * hx))
+            if not stop:                            # điểm đi qua: chấm ở đầu mũi tên
+                painter.setBrush(col)
+                painter.drawEllipse(QPointF(ex, ey), 2.2 * k, 2.2 * k)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            if dock:                                # docking: vạch chấm = hướng LÙI vào (ngược đầu xe)
+                pen2 = QPen(col, 1.8, Qt.PenStyle.DotLine)
+                pen2.setCosmetic(True)
+                painter.setPen(pen2)
+                painter.drawLine(QPointF(px, py), QPointF(px - 1.8 * L * hx, py - 1.8 * L * hy))
+        painter.restore()
+
+    # 4.19 — lớp đồ thị chung ACS (nút + làn), vẽ mờ dưới lộ trình; None/[] = tắt
+    _acs_nodes: list = []
+    _acs_edges: list = []
+
+    def set_acs_overlay(self, nodes, edges):
+        self._acs_nodes = list(nodes or [])
+        self._acs_edges = list(edges or [])
+        self.update()
+
+    def _draw_acs_overlay(self, painter: QPainter):
+        if not self._acs_nodes:
+            return
+        k = 1.0 / max(self._zoom, 1e-6)
+        pos = {}
+        for n in self._acs_nodes:
+            try:
+                pos[str(n["id"])] = self._w2px(float(n["x"]), float(n["y"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        painter.save()
+        pen = QPen(QColor(45, 212, 191, 170), max(1.0, 2.0 * k))
+        pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        for e in self._acs_edges:
+            a, b = pos.get(str(e.get("u"))), pos.get(str(e.get("v")))
+            if a and b:
+                if e.get("forbidden"):
+                    painter.setPen(QPen(QColor(239, 68, 68, 160), max(1.0, 2.0 * k), Qt.PenStyle.DotLine))
+                    painter.drawLine(QPointF(*a), QPointF(*b))
+                    painter.setPen(pen)
+                else:
+                    painter.drawLine(QPointF(*a), QPointF(*b))
+        from agv_hmi.core.acs_graph import ACS_TO_HMI
+        r = max(3.0, 5.0 * k)
+        fnt = QFont()
+        fnt.setPixelSize(max(6, int(8 * k)))
+        painter.setFont(fnt)
+        for n in self._acs_nodes:
+            p = pos.get(str(n.get("id")))
+            if not p:
+                continue
+            col = RS.TYPE_COLOR.get(ACS_TO_HMI.get(str(n.get("type")), "work"), RS.TYPE_COLOR["work"])
+            painter.setBrush(QBrush(QColor(255, 255, 255, 200)))
+            painter.setPen(QPen(col, max(1.0, 2.0 * k)))
+            painter.drawEllipse(QPointF(*p), r, r)
+            painter.setPen(QPen(QColor(45, 212, 191, 220)))
+            painter.drawText(QPointF(p[0] + r * 1.3, p[1] - r * 1.1), str(n.get("label") or n.get("id")))
+        painter.restore()
+
     def clear_waypoints(self):
         self._waypoints = []
         self._wp_selected = -1
@@ -556,7 +647,7 @@ class MapWidget(QWidget):
             painter.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignCenter,
-                "Chờ map...\n(SLAM đang chạy hoặc load file)",
+                T("Chờ map...\n(SLAM đang chạy hoặc load file)"),
             )
             return
 
@@ -575,7 +666,9 @@ class MapWidget(QWidget):
         self._draw_zones(painter)
         self._draw_scan(painter)
         self._draw_nav_path(painter)      # vẽ path trước waypoints để WP nằm trên
+        self._draw_acs_overlay(painter)   # 4.19: đồ thị chung ACS (mờ, dưới lộ trình)
         self._draw_waypoints(painter)
+        self._draw_headings(painter)          # 4.23
         self._draw_pose_estimate(painter)
         self._draw_robot(painter, bs)
 
@@ -1107,7 +1200,7 @@ class MapWidget(QWidget):
         painter.drawText(
             0, 0, self.width(), banner_h,
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            "  ✛  Chế độ 2D Pose Estimate — Click vị trí robot, kéo để set hướng",
+            T("  ✛  Chế độ 2D Pose Estimate — Click vị trí robot, kéo để set hướng"),
         )
 
     # ── Coordinate helpers ──────────────────────────────────────────

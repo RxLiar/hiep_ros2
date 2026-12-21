@@ -23,7 +23,7 @@ NAV_ACTIONS = frozenset({"NAVIGATE", "MOVE", "DOCK"})
 CONVEYOR_ACTIONS = frozenset({"CONVEYOR_LOAD", "CONVEYOR_UNLOAD"})
 FORK_ACTIONS = frozenset({"FORK_PICK", "FORK_DROP", "FORK_LIFT", "FORK_LOWER", "FORK_INSERT", "FORK_RETRACT"})
 LOCAL_ACTIONS = frozenset({"CONFIRM", "LOCAL_TASK", "LOCAL_TASK_GROUP"})
-OTHER_ACTIONS = frozenset({"CHARGE_START", "WAIT"})
+OTHER_ACTIONS = frozenset({"CHARGE_START", "WAIT", "SWITCH_MAP", "DOCK_CONVEYOR", "UNDOCK_CONVEYOR"})  # 4.23: docking băng tải   # 4.21: SWITCH_MAP = đổi map trong cabin thang
 ACTIONS = NAV_ACTIONS | CONVEYOR_ACTIONS | FORK_ACTIONS | LOCAL_ACTIONS | OTHER_ACTIONS
 
 LOCAL_TASK_TYPES = frozenset({"conveyor", "wait", "buzzer", "io"})
@@ -103,6 +103,19 @@ def parse_order(raw: Any) -> dict:
                 raise OrderError(f"step {i}: LOCAL_TASK_GROUP cần params.tasks")
             for t in tasks:
                 _check_local_task(t, f"step {i}")
+        elif action in ("DOCK_CONVEYOR", "UNDOCK_CONVEYOR"):
+            prof = params.get("profile", {})
+            if not isinstance(prof, dict):
+                raise OrderError(f"step {i}: {action} params.profile phải là object")
+            if "timeout_s" in params and not (_finite(params["timeout_s"]) and 1 <= float(params["timeout_s"]) <= 600):
+                raise OrderError(f"step {i}: {action} timeout_s 1..600")
+        elif action == "SWITCH_MAP":
+            pose = step.get("pose") if isinstance(step.get("pose"), dict) else {}
+            mid = params.get("map_id")
+            if not isinstance(mid, str) or not mid.strip() or len(mid) > MAX_ID_LEN or "/" in mid or ".." in mid:
+                raise OrderError(f"step {i}: SWITCH_MAP thiếu params.map_id hợp lệ")
+            if not (_finite(pose.get("x")) and _finite(pose.get("y")) and _finite(pose.get("yaw", 0.0))):
+                raise OrderError(f"step {i}: SWITCH_MAP thiếu pose (vị trí cabin trên map mới)")
         elif action == "WAIT" and "seconds" in params and not _finite(params["seconds"]):
             raise OrderError(f"step {i}: seconds không hợp lệ")
         out_steps.append(step)
@@ -139,8 +152,9 @@ def conveyor_payloads(task: dict) -> list[dict]:
         ids = task.get("conveyor_ids", [1])
         if not isinstance(ids, list) or not ids:
             ids = [1]
-        return [{
-            "conveyor_id": cid, "mode": task.get("conveyor_mode", "receive"),
+        by_id = task.get("conveyor_mode_by_id") if isinstance(task.get("conveyor_mode_by_id"), dict) else {}
+        return [{                        # 4.24.1: chế độ PLC riêng từng băng tải (theo model xe + phía chuyển hàng)
+            "conveyor_id": cid, "mode": by_id.get(str(cid), task.get("conveyor_mode", "receive")),
             "speed": task.get("speed", 75), "duration": task.get("duration", 5.0),
         } for cid in ids]
     if t in ("buzzer", "io"):
@@ -165,3 +179,9 @@ def step_wp_index(step: dict) -> int:
         except (TypeError, ValueError):
             return -1
     return -1
+
+
+def elevator_phase(step: dict) -> str:
+    """4.21: pha qua thang của bước (ENTER / RIDE / EXIT) hoặc ''."""
+    e = (step.get("params") or {}).get("elevator") if isinstance(step, dict) else None
+    return str(e.get("phase", "")).upper() if isinstance(e, dict) else ""

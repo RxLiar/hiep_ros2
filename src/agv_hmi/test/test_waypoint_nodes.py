@@ -91,7 +91,8 @@ def test_order_builder_carries_type_node_and_junction_flags():
     navs = [s for s in o["steps"] if s["action"] == "NAVIGATE"]
     assert len(navs) == 4
     assert navs[1]["meta"]["node"] == navs[3]["meta"]["node"] and navs[1]["meta"]["type"] == "junction"
-    assert navs[1]["params"] == {"pass_through": True, "straight": True} and "params" not in navs[0]
+    assert navs[1]["params"] == {"pass_through": True, "straight": True}
+    assert navs[0]["params"] == {"pass_through": True}, "4.23: điểm làm việc không task cũng đi qua không dừng"
     assert (navs[3]["pose"]["x"], navs[3]["pose"]["y"]) == (5.0, 0.0)
     assert [s["meta"]["wp"] for s in navs] == [0, 1, 2, 3]  # chỉ số theo lượt ghé: ExecMirror không đổi
     if os.path.isdir(EXEC):
@@ -105,7 +106,9 @@ def test_order_builder_carries_type_node_and_junction_flags():
 def test_legacy_order_has_no_new_keys():
     legacy = [{"label": "1", "x": 1.0, "y": 1.0, "tasks": []}, {"label": "2", "x": 2.0, "y": 1.0, "tasks": []}]
     o = OB.route_to_order(legacy)
-    assert all("type" not in s["meta"] and "node" not in s["meta"] and "params" not in s for s in o["steps"])
+    assert all("type" not in s["meta"] and "node" not in s["meta"] for s in o["steps"])
+    # 4.23: điểm 1 (không task, không phải điểm cuối) đi qua; điểm cuối dừng
+    assert o["steps"][0]["params"] == {"pass_through": True} and "params" not in o["steps"][1]
 
 
 def test_navigation_page_ui_flow():

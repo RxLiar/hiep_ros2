@@ -4,6 +4,7 @@ from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 class NavClient:
@@ -19,7 +20,7 @@ class NavClient:
         try:
             return bool(self._client.wait_for_server(timeout_sec=float(timeout_sec)))
         except Exception as e:
-            self.node.get_logger().warn(f"NavigateToPose wait_for_server lỗi: {e}")
+            self.node.get_logger().warn(T("NavigateToPose wait_for_server lỗi: {}", e))
             return False
 
     def send_goal(self, x, y, yaw=0.0, on_result=None, on_feedback=None):
@@ -49,7 +50,7 @@ class NavClient:
                 self._current_goal_handle.cancel_goal_async()
                 return True
             except Exception as e:
-                self.node.get_logger().warn(f"Cancel NavigateToPose goal lỗi: {e}")
+                self.node.get_logger().warn(T("Cancel NavigateToPose goal lỗi: {}", e))
             finally:
                 self._current_goal_handle = None
         return False

@@ -17,7 +17,7 @@ hardware:
   driver: keya                    # keya | sim (đã loại bỏ esp32)
 
 motion:
-  max_linear_velocity_mps: 1.0
+  max_linear_velocity_mps: 2.0     # 4.25: trần cơ khí/điều khiển. Tốc độ thực do safety speed_guard quyết định
   cruise_velocity_mps: 0.8
   max_reverse_velocity_mps: 0.5
   max_angular_velocity_rps: 0.8

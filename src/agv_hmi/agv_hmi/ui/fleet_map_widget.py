@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QWidget
 from agv_hmi.ui import route_style as RS
 from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 NODE_COLORS = {
     "waypoint": QColor("#388BFD"),
@@ -102,30 +103,67 @@ class FleetMapWidget(QWidget):
     # Factory lane graph (waypoints, intersections, stations, chargers)
     # ------------------------------------------------------------------
     def load_factory_graph(self, json_path: str | None = None) -> bool:
-        candidates = []
-        if json_path:
-            candidates.append(Path(json_path).expanduser())
-        candidates.extend([
-            Path.home() / ".agv_hmi" / "factory_map.json",
-            Path.home() / "tbd_amra_platform" / "acs_server" / "acs_traffic_control" / "factory_map.json",
-        ])
-        for cand in candidates:
-            if cand.is_file():
-                try:
-                    data = json.loads(cand.read_text(encoding="utf-8"))
-                    self.set_factory_graph(data, source=str(cand))
+        """4.26.1: chỉ nạp file người dùng CHỌN (hoặc ~/.agv_hmi/factory_map.json).
+        Không còn tự nạp factory_map.json MẪU trong repo ACS (toạ độ mẫu không khớp map thật -> vẽ sai chỗ).
+        Trả False và ghi lý do vào ``last_graph_error`` khi file không có nút nào."""
+        self.last_graph_error = ""
+        cands = [Path(json_path).expanduser()] if json_path else [Path.home() / ".agv_hmi" / "factory_map.json"]
+        for cand in cands:
+            if not cand.is_file():
+                continue
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                self.last_graph_error = T("Không đọc được JSON: {}", exc)
+                continue
+            if self._graph_parts(data)[0]:          # chỉ thay đồ thị đang vẽ khi file mới hợp lệ
+                if self.set_factory_graph(data, source=str(cand)):
                     return True
-                except Exception as exc:
-                    print(f"[FleetMapWidget] Cannot load factory graph {cand}: {exc}")
-        self.set_factory_graph({}, source="")        # 4.16: không có dữ liệu thật => không vẽ đồ thị mẫu
+            self.last_graph_error = T("File không có nút nào theo định dạng đồ thị (nodes/edges).")
+        if not json_path:
+            self.set_factory_graph({}, source="")
         return False
 
-    def set_factory_graph(self, data: dict, source: str = "custom") -> None:
-        self._graph_nodes = [_norm_node(n) for n in (data.get("nodes") or []) if isinstance(n, dict)]
-        self._graph_edges = [_norm_edge(e) for e in (data.get("edges") or [])]
-        self._fixed_routes = list(data.get("fixed_routes") or [])
+    @staticmethod
+    def _graph_parts(data) -> tuple[list, list, dict]:
+        """Nhận cả 3 kiểu: factory_map.json (nodes/edges là DANH SÁCH), đồ thị ACS 4.19+ (nodes/edges là DICT theo
+        mã), và gói {"graph": {...}} / {"published": {...}}."""
+        if not isinstance(data, dict):
+            return [], [], {}
+        for k in ("graph", "published"):
+            if isinstance(data.get(k), dict) and "nodes" in data[k]:
+                inner = dict(data[k])
+                inner.setdefault("map_id", data.get("map_id", ""))
+                data = inner
+                break
+
+        def as_list(v, key):
+            if isinstance(v, dict):
+                return [dict(x, **{key: x.get(key) or k}) if isinstance(x, dict) else x for k, x in v.items()]
+            return list(v or [])
+        return as_list(data.get("nodes"), "node_id"), as_list(data.get("edges"), "edge_id"), data
+
+    def set_factory_graph(self, data: dict, source: str = "custom") -> int:
+        nodes, edges, d = self._graph_parts(data)
+        self._graph_nodes = [_norm_node(n) for n in nodes if isinstance(n, dict) and (n.get("node_id") or n.get("id"))]
+        self._graph_edges = [_norm_edge(e) for e in edges if isinstance(e, (dict, list, tuple))]
+        self._fixed_routes = list(d.get("fixed_routes") or [])
         self._graph_source = source
+        self.graph_map_id = str(d.get("map_id") or "")
         self.update()
+        return len(self._graph_nodes)
+
+    def use_acs_graph_for(self, map_id: str) -> int:
+        """4.26.1: đồ thị chung ACS của map này (HMI nhận qua MQTT từ 4.19, ~/.agv_hmi/acs_graph) — tự hiện, không cần
+        nạp JSON. Không ghi đè đồ thị người dùng vừa chọn bằng tay."""
+        if self._graph_source and not self._graph_source.startswith("acs:"):
+            return len(self._graph_nodes)
+        try:
+            from agv_hmi.core import acs_graph as AG
+            g = AG.load_map(map_id, AG.GRAPH_DIR) if map_id else {"nodes": [], "edges": []}
+        except Exception:
+            g = {"nodes": [], "edges": []}
+        return self.set_factory_graph({**g, "map_id": map_id}, source=f"acs:{map_id}" if g.get("nodes") else "")
 
     def set_show_graph_overlay(self, visible: bool) -> None:
         self._show_graph_overlay = bool(visible)
@@ -217,7 +255,11 @@ class FleetMapWidget(QWidget):
             return
         self._map_id = map_id
         self._load_registered_map(map_id)
+        self.use_acs_graph_for(map_id)                                   # 4.26.1
         self.update()
+
+    def map_image_missing(self) -> bool:
+        return bool(self._map_id) and (self._pixmap is None or self._pixmap.isNull())
 
     def reload_current_map(self) -> None:
         self._load_registered_map(self._map_id)
@@ -545,11 +587,19 @@ class FleetMapWidget(QWidget):
         painter.save()
         painter.setPen(QColor("#8B949E"))
         painter.setFont(QFont("Sans", 9))
-        caption = "Thái Bình Dương AMRA" + (f" · {self._map_id}" if self._map_id else "")
+        caption = T("Thái Bình Dương AMRA") + (f" · {self._map_id}" if self._map_id else "")
         if self._pixmap is not None and not self._pixmap.isNull():
             self._coordinate_map_info()
             caption += f"  |  coord: {self._last_coordinate_source}"
         painter.drawText(12, 20, caption)
+        hint = ""                                                        # 4.26.1: nói rõ vì sao không có ảnh map
+        if self.map_image_missing():
+            hint = T("Máy này chưa có file map {} — nhận map qua Fleet (Chia sẻ map) hoặc thư viện map.", self._map_id)
+        elif not self._map_id:
+            hint = T("Chọn một map ở ô «Map» phía trên để hiện ảnh map (đang ở chế độ tất cả map).")
+        if hint:
+            painter.setPen(QColor("#E3B341"))
+            painter.drawText(12, 38, hint)
 
         # Chú giải: ký hiệu lộ trình (cùng bộ với Navigation/Routes) khi có robot đang chạy route;
         # chú thích đồ thị làn chỉ hiện khi thật sự có đồ thị.
@@ -557,8 +607,8 @@ class FleetMapWidget(QWidget):
         if self.robot_routes():
             entries += [("sym:" + k, tr(key)) for k, key in RS.legend_items()]
         if self._graph_nodes:
-            entries += [("#388BFD", "Waypoint / Nút giao"), ("#3FB950", "Trạm giao / Băng tải"),
-                        ("#D29922", "Trạm sạc"), ("#A371F7", "Điểm tránh / Cửa"), ("#58A6FF", "Lộ trình A→B")]
+            entries += [("#388BFD", T("Waypoint / Nút giao")), ("#3FB950", T("Trạm giao / Băng tải")),
+                        ("#D29922", T("Trạm sạc")), ("#A371F7", T("Điểm tránh / Cửa")), ("#58A6FF", T("Lộ trình A→B"))]
         if entries:
             painter.setFont(QFont("Sans", 8))
             fm = painter.fontMetrics()

@@ -26,6 +26,7 @@ setup(
             "keya_driver_bridge_node = hiep_robot2.keya_driver_bridge_node:main",
             "mega2560_plc_bridge_node = hiep_robot2.mega2560_plc_bridge_node:main",
             "safety_monitor_node = hiep_robot2.safety_monitor_node:main",
+            "localization_monitor_node = hiep_robot2.localization_monitor_node:main",
             "forklift_node = hiep_robot2.forklift_node:main",
             "safety_check = hiep_robot2.safety_check:main",
         ],

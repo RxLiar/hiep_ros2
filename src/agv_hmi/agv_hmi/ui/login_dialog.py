@@ -19,6 +19,7 @@ from PyQt6.QtGui import QMouseEvent
 
 from agv_hmi.ui.i18n import tr, set_lang, get_lang, LANGUAGES
 from agv_hmi.ui.language_selector import make_flag_icon
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 CONFIG_PATH = os.path.expanduser("~/.agv_hmi/config.json")
 
@@ -245,9 +246,9 @@ class LoginDialog(QDialog):
 
         # Window controls — nút nhỏ gọn, text không bị cắt
         for sym, tip, bg, hover, slot in [
-            ("—",  "Thu nhỏ",  "#21262D", "#30363D", self._minimize),
-            ("⬜", "Phóng to", "#21262D", "#30363D", self._maximize),
-            ("✕",  "Đóng",     "#6B0000", "#B22222", self.reject),
+            ("—",  T("Thu nhỏ"),  "#21262D", "#30363D", self._minimize),
+            ("⬜", T("Phóng to"), "#21262D", "#30363D", self._maximize),
+            ("✕",  T("Đóng"),     "#6B0000", "#B22222", self.reject),
         ]:
             b = QPushButton(sym)
             b.setToolTip(tip)

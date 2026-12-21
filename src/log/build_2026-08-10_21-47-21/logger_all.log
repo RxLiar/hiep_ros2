@@ -1,0 +1,609 @@
+[0.127s] DEBUG:colcon:Command line arguments: ['/usr/bin/colcon', 'build']
+[0.127s] DEBUG:colcon:Parsed command line arguments: Namespace(log_base=None, log_level=None, verb_name='build', build_base='build', install_base='install', merge_install=False, symlink_install=False, test_result_base=None, continue_on_error=False, executor='parallel', parallel_workers=12, event_handlers=None, ignore_user_meta=False, metas=['./colcon.meta'], base_paths=['.'], packages_ignore=None, packages_ignore_regex=None, paths=None, packages_up_to=None, packages_up_to_regex=None, packages_above=None, packages_above_and_dependencies=None, packages_above_depth=None, packages_select_by_dep=None, packages_skip_by_dep=None, packages_skip_up_to=None, packages_select_build_failed=False, packages_skip_build_finished=False, packages_select_test_failures=False, packages_skip_test_passed=False, packages_select=None, packages_skip=None, packages_select_regex=None, packages_skip_regex=None, packages_start=None, packages_end=None, allow_overriding=[], cmake_args=None, cmake_target=None, cmake_target_skip_unavailable=False, cmake_clean_cache=False, cmake_clean_first=False, cmake_force_configure=False, ament_cmake_args=None, catkin_cmake_args=None, catkin_skip_building_tests=False, mixin_files=None, mixin=None, verb_parser=<colcon_mixin.mixin.mixin_argument.MixinArgumentDecorator object at 0x75b69ea71a90>, verb_extension=<colcon_core.verb.build.BuildVerb object at 0x75b69eb96d80>, main=<bound method BuildVerb.main of <colcon_core.verb.build.BuildVerb object at 0x75b69eb96d80>>, mixin_verb=('build',))
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) check parameters
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) check parameters
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) check parameters
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) check parameters
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) discover
+[0.159s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) discover
+[0.159s] INFO:colcon.colcon_core.package_discovery:Crawling recursively for packages in '/home/hiep0247/hiep_ros2/src'
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ignore', 'ignore_ament_install']
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore'
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore_ament_install'
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_pkg']
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_pkg'
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_meta']
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_meta'
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ros']
+[0.159s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ros'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['cmake', 'python']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'cmake'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['python_setup_py']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python_setup_py'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extensions ['ignore', 'ignore_ament_install']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extension 'ignore'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extension 'ignore_ament_install'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extensions ['colcon_pkg']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extension 'colcon_pkg'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extensions ['colcon_meta']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extension 'colcon_meta'
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extensions ['ros']
+[0.177s] Level 1:colcon.colcon_core.package_identification:_identify(agv_fleet) by extension 'ros'
+[0.179s] DEBUG:colcon.colcon_core.package_identification:Package 'agv_fleet' with type 'ros.ament_python' and name 'agv_fleet'
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extensions ['ignore', 'ignore_ament_install']
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extension 'ignore'
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extension 'ignore_ament_install'
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extensions ['colcon_pkg']
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extension 'colcon_pkg'
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extensions ['colcon_meta']
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extension 'colcon_meta'
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extensions ['ros']
+[0.179s] Level 1:colcon.colcon_core.package_identification:_identify(agv_hmi) by extension 'ros'
+[0.180s] DEBUG:colcon.colcon_core.package_identification:Package 'agv_hmi' with type 'ros.ament_python' and name 'agv_hmi'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extensions ['ignore', 'ignore_ament_install']
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extension 'ignore'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(build) ignored
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extensions ['ignore', 'ignore_ament_install']
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extension 'ignore'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extension 'ignore_ament_install'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extensions ['colcon_pkg']
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extension 'colcon_pkg'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extensions ['colcon_meta']
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extension 'colcon_meta'
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extensions ['ros']
+[0.180s] Level 1:colcon.colcon_core.package_identification:_identify(hiep_robot2) by extension 'ros'
+[0.180s] DEBUG:colcon.colcon_core.package_identification:Package 'hiep_robot2' with type 'ros.ament_python' and name 'hiep_robot2'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extensions ['ignore', 'ignore_ament_install']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extension 'ignore'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(install) ignored
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extensions ['ignore', 'ignore_ament_install']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extension 'ignore'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extension 'ignore_ament_install'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extensions ['colcon_pkg']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extension 'colcon_pkg'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extensions ['colcon_meta']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extension 'colcon_meta'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extensions ['ros']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(joystick_ros2) by extension 'ros'
+[0.181s] DEBUG:colcon.colcon_core.package_identification:Package 'joystick_ros2' with type 'ros.ament_python' and name 'joystick_ros2'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extensions ['ignore', 'ignore_ament_install']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extension 'ignore'
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(log) ignored
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extensions ['ignore', 'ignore_ament_install']
+[0.181s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extension 'ignore'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extension 'ignore_ament_install'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extensions ['colcon_pkg']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extension 'colcon_pkg'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extensions ['colcon_meta']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extension 'colcon_meta'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extensions ['ros']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile) by extension 'ros'
+[0.182s] DEBUG:colcon.colcon_core.package_identification:Package 'mec_mobile' with type 'ros.ament_cmake' and name 'mec_mobile'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extensions ['ignore', 'ignore_ament_install']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extension 'ignore'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extension 'ignore_ament_install'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extensions ['colcon_pkg']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extension 'colcon_pkg'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extensions ['colcon_meta']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extension 'colcon_meta'
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extensions ['ros']
+[0.182s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description) by extension 'ros'
+[0.183s] DEBUG:colcon.colcon_core.package_identification:Package 'mec_mobile_description' with type 'ros.ament_cmake' and name 'mec_mobile_description'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extensions ['ignore', 'ignore_ament_install']
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extension 'ignore'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extension 'ignore_ament_install'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extensions ['colcon_pkg']
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extension 'colcon_pkg'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extensions ['colcon_meta']
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extension 'colcon_meta'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extensions ['ros']
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_description1) by extension 'ros'
+[0.183s] DEBUG:colcon.colcon_core.package_identification:Package 'mec_mobile_description1' with type 'ros.ament_cmake' and name 'mec_mobile_description1'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extensions ['ignore', 'ignore_ament_install']
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extension 'ignore'
+[0.183s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extension 'ignore_ament_install'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extensions ['colcon_pkg']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extension 'colcon_pkg'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extensions ['colcon_meta']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extension 'colcon_meta'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extensions ['ros']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_gazebo) by extension 'ros'
+[0.184s] DEBUG:colcon.colcon_core.package_identification:Package 'mec_mobile_gazebo' with type 'ros.ament_cmake' and name 'mec_mobile_gazebo'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extensions ['ignore', 'ignore_ament_install']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extension 'ignore'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extension 'ignore_ament_install'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extensions ['colcon_pkg']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extension 'colcon_pkg'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extensions ['colcon_meta']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extension 'colcon_meta'
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extensions ['ros']
+[0.184s] Level 1:colcon.colcon_core.package_identification:_identify(mec_mobile_navigation) by extension 'ros'
+[0.185s] DEBUG:colcon.colcon_core.package_identification:Package 'mec_mobile_navigation' with type 'ros.ament_cmake' and name 'mec_mobile_navigation'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['ignore', 'ignore_ament_install']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'ignore'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'ignore_ament_install'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['colcon_pkg']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'colcon_pkg'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['colcon_meta']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'colcon_meta'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['ros']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'ros'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['cmake', 'python']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'cmake'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'python'
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extensions ['python_setup_py']
+[0.185s] Level 1:colcon.colcon_core.package_identification:_identify(sllidar_ros2) by extension 'python_setup_py'
+[0.185s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) using defaults
+[0.185s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) discover
+[0.185s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) using defaults
+[0.185s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) discover
+[0.185s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) using defaults
+[0.206s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) check parameters
+[0.206s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) discover
+[0.216s] DEBUG:colcon.colcon_installed_package_information.package_discovery:Found 1 installed packages in /home/hiep0247/ros2_ws/install
+[0.216s] DEBUG:colcon.colcon_installed_package_information.package_discovery:Found 9 installed packages in /home/hiep0247/hiep_ros2/install
+[0.218s] DEBUG:colcon.colcon_installed_package_information.package_discovery:Found 407 installed packages in /opt/ros/jazzy
+[0.219s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) using defaults
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_args' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_target' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_clean_cache' from command line to 'False'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_clean_first' from command line to 'False'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'cmake_force_configure' from command line to 'False'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'ament_cmake_args' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'catkin_cmake_args' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_fleet' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.327s] DEBUG:colcon.colcon_core.verb:Building package 'agv_fleet' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/agv_fleet', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/agv_fleet', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/agv_fleet', 'symlink_install': False, 'test_result_base': None}
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_args' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_target' from command line to 'None'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.327s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_clean_cache' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_clean_first' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'cmake_force_configure' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'ament_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'catkin_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'agv_hmi' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.328s] DEBUG:colcon.colcon_core.verb:Building package 'agv_hmi' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/agv_hmi', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/agv_hmi', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/agv_hmi', 'symlink_install': False, 'test_result_base': None}
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_target' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_clean_cache' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_clean_first' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'cmake_force_configure' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'ament_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'catkin_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'hiep_robot2' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.328s] DEBUG:colcon.colcon_core.verb:Building package 'hiep_robot2' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/hiep_robot2', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/hiep_robot2', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/hiep_robot2', 'symlink_install': False, 'test_result_base': None}
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_target' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_clean_cache' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_clean_first' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'cmake_force_configure' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'ament_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'catkin_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'joystick_ros2' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.328s] DEBUG:colcon.colcon_core.verb:Building package 'joystick_ros2' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/joystick_ros2', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/joystick_ros2', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/joystick_ros2', 'symlink_install': False, 'test_result_base': None}
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_target' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_clean_cache' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_clean_first' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'cmake_force_configure' from command line to 'False'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'ament_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'catkin_cmake_args' from command line to 'None'
+[0.328s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.328s] DEBUG:colcon.colcon_core.verb:Building package 'mec_mobile_description' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/mec_mobile_description', 'symlink_install': False, 'test_result_base': None}
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_target' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_clean_cache' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_clean_first' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'cmake_force_configure' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'ament_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'catkin_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_description1' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.329s] DEBUG:colcon.colcon_core.verb:Building package 'mec_mobile_description1' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/mec_mobile_description1', 'symlink_install': False, 'test_result_base': None}
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_target' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_clean_cache' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_clean_first' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'cmake_force_configure' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'ament_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'catkin_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_gazebo' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.329s] DEBUG:colcon.colcon_core.verb:Building package 'mec_mobile_gazebo' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/mec_mobile_gazebo', 'symlink_install': False, 'test_result_base': None}
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_target' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_clean_cache' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_clean_first' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'cmake_force_configure' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'ament_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'catkin_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile_navigation' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.329s] DEBUG:colcon.colcon_core.verb:Building package 'mec_mobile_navigation' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/mec_mobile_navigation', 'symlink_install': False, 'test_result_base': None}
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_target' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_clean_cache' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_clean_first' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'cmake_force_configure' from command line to 'False'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'ament_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'catkin_cmake_args' from command line to 'None'
+[0.329s] Level 5:colcon.colcon_core.verb:set package 'mec_mobile' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.329s] DEBUG:colcon.colcon_core.verb:Building package 'mec_mobile' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/hiep0247/hiep_ros2/src/build/mec_mobile', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/hiep0247/hiep_ros2/src/install/mec_mobile', 'merge_install': False, 'path': '/home/hiep0247/hiep_ros2/src/mec_mobile', 'symlink_install': False, 'test_result_base': None}
+[0.329s] INFO:colcon.colcon_core.executor:Executing jobs using 'parallel' executor
+[0.330s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete
+[0.330s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/mec_mobile_description' with build type 'ament_cmake'
+[0.330s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/hiep0247/hiep_ros2/src/mec_mobile_description'
+[0.335s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_core.shell.bat': Not used on non-Windows systems
+[0.335s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.335s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.338s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/agv_fleet' with build type 'ament_python'
+[0.338s] Level 1:colcon.colcon_core.shell:create_environment_hook('agv_fleet', 'ament_prefix_path')
+[0.338s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/ament_prefix_path.ps1'
+[0.339s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/ament_prefix_path.dsv'
+[0.340s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/ament_prefix_path.sh'
+[0.340s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.340s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.343s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/agv_hmi' with build type 'ament_python'
+[0.344s] Level 1:colcon.colcon_core.shell:create_environment_hook('agv_hmi', 'ament_prefix_path')
+[0.344s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/ament_prefix_path.ps1'
+[0.344s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/ament_prefix_path.dsv'
+[0.344s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/ament_prefix_path.sh'
+[0.345s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.345s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.347s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/hiep_robot2' with build type 'ament_python'
+[0.347s] Level 1:colcon.colcon_core.shell:create_environment_hook('hiep_robot2', 'ament_prefix_path')
+[0.347s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/ament_prefix_path.ps1'
+[0.348s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/ament_prefix_path.dsv'
+[0.348s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/ament_prefix_path.sh'
+[0.348s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.348s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.351s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/joystick_ros2' with build type 'ament_python'
+[0.351s] Level 1:colcon.colcon_core.shell:create_environment_hook('joystick_ros2', 'ament_prefix_path')
+[0.351s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/ament_prefix_path.ps1'
+[0.352s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/ament_prefix_path.dsv'
+[0.352s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/ament_prefix_path.sh'
+[0.352s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.352s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.355s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/mec_mobile_description1' with build type 'ament_cmake'
+[0.355s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/hiep0247/hiep_ros2/src/mec_mobile_description1'
+[0.355s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.355s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.358s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/mec_mobile_gazebo' with build type 'ament_cmake'
+[0.358s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/hiep0247/hiep_ros2/src/mec_mobile_gazebo'
+[0.358s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.358s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.361s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/mec_mobile_navigation' with build type 'ament_cmake'
+[0.361s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/hiep0247/hiep_ros2/src/mec_mobile_navigation'
+[0.361s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.361s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.367s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_description -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description
+[0.531s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/hiep0247/hiep_ros2/src/agv_fleet'
+[0.531s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.531s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.715s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/hiep0247/hiep_ros2/src/agv_hmi'
+[0.715s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.715s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.896s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/hiep0247/hiep_ros2/src/hiep_robot2'
+[0.896s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.896s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[1.065s] WARNING:colcon.colcon_ros.task.ament_python.build:Package 'joystick_ros2' doesn't explicitly install the 'package.xml' file (colcon-ros currently does it implicitly but that fallback will be removed in the future)
+[1.066s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/hiep0247/hiep_ros2/src/joystick_ros2'
+[1.066s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[1.066s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[1.071s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_description1 -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1
+[1.072s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_gazebo -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo
+[1.076s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_navigation -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation
+[1.183s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_description -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description
+[1.185s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_description -- -j12 -l12
+[1.219s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_description -- -j12 -l12
+[1.227s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_description
+[1.710s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_description1 -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1
+[1.711s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_description1 -- -j12 -l12
+[1.744s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_description1 -- -j12 -l12
+[1.745s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_description1
+[1.838s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_navigation -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation
+[1.839s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation -- -j12 -l12
+[1.915s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_description)
+[1.916s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_description
+[1.941s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description' for CMake module files
+[1.942s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description' for CMake config files
+[1.942s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_description', 'cmake_prefix_path')
+[1.942s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.ps1'
+[1.942s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.dsv'
+[1.943s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.sh'
+[1.943s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/bin'
+[1.943s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/lib/pkgconfig/mec_mobile_description.pc'
+[1.943s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/lib/python3.12/site-packages'
+[1.944s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/bin'
+[1.944s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.ps1'
+[1.946s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.dsv'
+[1.948s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.sh'
+[1.950s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.bash'
+[1.951s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.zsh'
+[1.952s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/colcon-core/packages/mec_mobile_description)
+[1.953s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_description)
+[1.953s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description' for CMake module files
+[1.953s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description' for CMake config files
+[1.954s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_description', 'cmake_prefix_path')
+[1.954s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.ps1'
+[1.954s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.dsv'
+[1.954s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/hook/cmake_prefix_path.sh'
+[1.955s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/bin'
+[1.955s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/lib/pkgconfig/mec_mobile_description.pc'
+[1.956s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/lib/python3.12/site-packages'
+[1.956s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/bin'
+[1.956s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.ps1'
+[1.956s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.dsv'
+[1.957s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.sh'
+[1.957s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.bash'
+[1.957s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/mec_mobile_description/package.zsh'
+[1.957s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_description/share/colcon-core/packages/mec_mobile_description)
+[1.957s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/hiep0247/hiep_ros2/src/mec_mobile' with build type 'ament_cmake'
+[1.958s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/hiep0247/hiep_ros2/src/mec_mobile'
+[1.958s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[1.958s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[1.966s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile
+[2.231s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation -- -j12 -l12
+[2.232s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation
+[2.266s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_description1)
+[2.266s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1' for CMake module files
+[2.267s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_description1' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_description1
+[2.267s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1' for CMake config files
+[2.267s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_description1', 'cmake_prefix_path')
+[2.267s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.ps1'
+[2.268s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.dsv'
+[2.268s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.sh'
+[2.268s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/bin'
+[2.268s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/lib/pkgconfig/mec_mobile_description1.pc'
+[2.269s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/lib/python3.12/site-packages'
+[2.269s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/bin'
+[2.269s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.ps1'
+[2.269s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.dsv'
+[2.269s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.sh'
+[2.270s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.bash'
+[2.270s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.zsh'
+[2.270s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/colcon-core/packages/mec_mobile_description1)
+[2.271s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_description1)
+[2.271s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1' for CMake module files
+[2.271s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1' for CMake config files
+[2.271s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_description1', 'cmake_prefix_path')
+[2.271s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.ps1'
+[2.272s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.dsv'
+[2.272s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/hook/cmake_prefix_path.sh'
+[2.272s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/bin'
+[2.272s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/lib/pkgconfig/mec_mobile_description1.pc'
+[2.273s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/lib/python3.12/site-packages'
+[2.273s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/bin'
+[2.273s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.ps1'
+[2.273s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.dsv'
+[2.273s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.sh'
+[2.274s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.bash'
+[2.274s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/mec_mobile_description1/package.zsh'
+[2.274s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_description1/share/colcon-core/packages/mec_mobile_description1)
+[2.304s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_navigation)
+[2.304s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation' for CMake module files
+[2.305s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_navigation
+[2.305s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation' for CMake config files
+[2.305s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_navigation', 'cmake_prefix_path')
+[2.305s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.ps1'
+[2.306s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.dsv'
+[2.306s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.sh'
+[2.306s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib'
+[2.307s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/bin'
+[2.307s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib/pkgconfig/mec_mobile_navigation.pc'
+[2.307s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib/python3.12/site-packages'
+[2.307s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_navigation', 'pythonpath')
+[2.307s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.ps1'
+[2.307s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.dsv'
+[2.308s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.sh'
+[2.308s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/bin'
+[2.308s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.ps1'
+[2.309s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.dsv'
+[2.309s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.sh'
+[2.309s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.bash'
+[2.310s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.zsh'
+[2.310s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/colcon-core/packages/mec_mobile_navigation)
+[2.310s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_navigation)
+[2.310s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation' for CMake module files
+[2.311s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation' for CMake config files
+[2.311s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_navigation', 'cmake_prefix_path')
+[2.311s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.ps1'
+[2.312s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.dsv'
+[2.312s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/cmake_prefix_path.sh'
+[2.312s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib'
+[2.312s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/bin'
+[2.312s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib/pkgconfig/mec_mobile_navigation.pc'
+[2.313s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/lib/python3.12/site-packages'
+[2.313s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_navigation', 'pythonpath')
+[2.313s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.ps1'
+[2.313s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.dsv'
+[2.313s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/hook/pythonpath.sh'
+[2.333s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/bin'
+[2.334s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.ps1'
+[2.334s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.dsv'
+[2.335s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.sh'
+[2.335s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.bash'
+[2.336s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/mec_mobile_navigation/package.zsh'
+[2.336s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_navigation/share/colcon-core/packages/mec_mobile_navigation)
+[2.705s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile
+[2.706s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile -- -j12 -l12
+[2.744s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile -- -j12 -l12
+[2.745s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile
+[2.754s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile)
+[2.755s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile' for CMake module files
+[2.755s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/src/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/sllidar_ros2:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_gazebo:/home/hiep0247/hiep_ros2/install/mec_mobile_description1:/home/hiep0247/hiep_ros2/install/mec_mobile:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/ros2_ws/install/sllidar_ros2:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile
+[2.756s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile' for CMake config files
+[2.756s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile', 'cmake_prefix_path')
+[2.756s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.ps1'
+[2.756s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.dsv'
+[2.756s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.sh'
+[2.757s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/bin'
+[2.757s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/lib/pkgconfig/mec_mobile.pc'
+[2.757s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/lib/python3.12/site-packages'
+[2.757s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/bin'
+[2.758s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.ps1'
+[2.758s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.dsv'
+[2.759s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.sh'
+[2.759s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.bash'
+[2.759s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.zsh'
+[2.760s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/colcon-core/packages/mec_mobile)
+[2.760s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile)
+[2.760s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile' for CMake module files
+[2.760s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile' for CMake config files
+[2.761s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile', 'cmake_prefix_path')
+[2.761s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.ps1'
+[2.761s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.dsv'
+[2.761s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/hook/cmake_prefix_path.sh'
+[2.761s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/bin'
+[2.762s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/lib/pkgconfig/mec_mobile.pc'
+[2.762s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/lib/python3.12/site-packages'
+[2.762s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile/bin'
+[2.762s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.ps1'
+[2.762s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.dsv'
+[2.763s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.sh'
+[2.763s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.bash'
+[2.763s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/mec_mobile/package.zsh'
+[2.764s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile/share/colcon-core/packages/mec_mobile)
+[2.879s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/joystick_ros2': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/joystick_ros2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/joystick_ros2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/joystick_ros2 build --build-base /home/hiep0247/hiep_ros2/src/build/joystick_ros2/build install --record /home/hiep0247/hiep_ros2/src/build/joystick_ros2/install.log --install-scripts $base/lib/joystick_ros2 --single-version-externally-managed install_data
+[2.908s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/agv_hmi': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_hmi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_hmi build --build-base /home/hiep0247/hiep_ros2/src/build/agv_hmi/build install --record /home/hiep0247/hiep_ros2/src/build/agv_hmi/install.log --single-version-externally-managed install_data
+[2.921s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/hiep_robot2': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/hiep_robot2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/hiep_robot2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/hiep_robot2 build --build-base /home/hiep0247/hiep_ros2/src/build/hiep_robot2/build install --record /home/hiep0247/hiep_ros2/src/build/hiep_robot2/install.log --single-version-externally-managed install_data
+[2.924s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/agv_fleet': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_fleet/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_fleet/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_fleet build --build-base /home/hiep0247/hiep_ros2/src/build/agv_fleet/build install --record /home/hiep0247/hiep_ros2/src/build/agv_fleet/install.log --single-version-externally-managed install_data
+[3.219s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/hiep0247/hiep_ros2/src/mec_mobile_gazebo -DCMAKE_INSTALL_PREFIX=/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo
+[3.220s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo -- -j12 -l12
+[3.259s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo -- -j12 -l12
+[3.260s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo
+[3.285s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_gazebo)
+[3.285s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo' for CMake module files
+[3.286s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_hmi:/home/hiep0247/hiep_ros2/install/agv_fleet:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/hiep0247/hiep_ros2/src/build/mec_mobile_gazebo
+[3.287s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo' for CMake config files
+[3.287s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_gazebo', 'cmake_prefix_path')
+[3.288s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.ps1'
+[3.288s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.dsv'
+[3.288s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.sh'
+[3.289s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/bin'
+[3.289s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/lib/pkgconfig/mec_mobile_gazebo.pc'
+[3.289s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/lib/python3.12/site-packages'
+[3.289s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/bin'
+[3.290s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.ps1'
+[3.290s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.dsv'
+[3.291s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.sh'
+[3.291s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.bash'
+[3.292s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.zsh'
+[3.292s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/colcon-core/packages/mec_mobile_gazebo)
+[3.292s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(mec_mobile_gazebo)
+[3.293s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo' for CMake module files
+[3.293s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo' for CMake config files
+[3.293s] Level 1:colcon.colcon_core.shell:create_environment_hook('mec_mobile_gazebo', 'cmake_prefix_path')
+[3.294s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.ps1'
+[3.294s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.dsv'
+[3.294s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/hook/cmake_prefix_path.sh'
+[3.295s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/bin'
+[3.295s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/lib/pkgconfig/mec_mobile_gazebo.pc'
+[3.295s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/lib/python3.12/site-packages'
+[3.296s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/bin'
+[3.296s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.ps1'
+[3.296s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.dsv'
+[3.297s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.sh'
+[3.297s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.bash'
+[3.298s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/mec_mobile_gazebo/package.zsh'
+[3.298s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/mec_mobile_gazebo/share/colcon-core/packages/mec_mobile_gazebo)
+[3.451s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet' for CMake module files
+[3.452s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/agv_fleet' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_fleet/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_fleet/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_fleet build --build-base /home/hiep0247/hiep_ros2/src/build/agv_fleet/build install --record /home/hiep0247/hiep_ros2/src/build/agv_fleet/install.log --single-version-externally-managed install_data
+[3.453s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet' for CMake config files
+[3.453s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet/lib'
+[3.453s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet/bin'
+[3.453s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet/lib/pkgconfig/agv_fleet.pc'
+[3.454s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet/lib/python3.12/site-packages'
+[3.454s] Level 1:colcon.colcon_core.shell:create_environment_hook('agv_fleet', 'pythonpath')
+[3.454s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/pythonpath.ps1'
+[3.455s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/pythonpath.dsv'
+[3.455s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/hook/pythonpath.sh'
+[3.456s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_fleet/bin'
+[3.456s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(agv_fleet)
+[3.457s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/package.ps1'
+[3.457s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/package.dsv'
+[3.458s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/package.sh'
+[3.458s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/package.bash'
+[3.459s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/agv_fleet/package.zsh'
+[3.459s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/agv_fleet/share/colcon-core/packages/agv_fleet)
+[3.492s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2' for CMake module files
+[3.493s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/hiep_robot2' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/hiep_robot2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/hiep_robot2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/hiep_robot2 build --build-base /home/hiep0247/hiep_ros2/src/build/hiep_robot2/build install --record /home/hiep0247/hiep_ros2/src/build/hiep_robot2/install.log --single-version-externally-managed install_data
+[3.493s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2' for CMake config files
+[3.494s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/lib'
+[3.494s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/bin'
+[3.494s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/lib/pkgconfig/hiep_robot2.pc'
+[3.494s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/lib/python3.12/site-packages'
+[3.494s] Level 1:colcon.colcon_core.shell:create_environment_hook('hiep_robot2', 'pythonpath')
+[3.494s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/pythonpath.ps1'
+[3.495s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/pythonpath.dsv'
+[3.495s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/hook/pythonpath.sh'
+[3.496s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/bin'
+[3.496s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(hiep_robot2)
+[3.496s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/package.ps1'
+[3.496s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/package.dsv'
+[3.497s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/package.sh'
+[3.497s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/package.bash'
+[3.497s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/hiep_robot2/package.zsh'
+[3.497s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/hiep_robot2/share/colcon-core/packages/hiep_robot2)
+[3.507s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2' for CMake module files
+[3.508s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/joystick_ros2' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/joystick_ros2/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/joystick_ros2/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/joystick_ros2 build --build-base /home/hiep0247/hiep_ros2/src/build/joystick_ros2/build install --record /home/hiep0247/hiep_ros2/src/build/joystick_ros2/install.log --install-scripts $base/lib/joystick_ros2 --single-version-externally-managed install_data
+[3.508s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2' for CMake config files
+[3.508s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/lib'
+[3.509s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/bin'
+[3.509s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/lib/pkgconfig/joystick_ros2.pc'
+[3.509s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/lib/python3.12/site-packages'
+[3.509s] Level 1:colcon.colcon_core.shell:create_environment_hook('joystick_ros2', 'pythonpath')
+[3.509s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/pythonpath.ps1'
+[3.509s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/pythonpath.dsv'
+[3.510s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/hook/pythonpath.sh'
+[3.510s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/bin'
+[3.510s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(joystick_ros2)
+[3.510s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/package.ps1'
+[3.511s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/package.dsv'
+[3.511s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/package.sh'
+[3.511s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/package.bash'
+[3.512s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/joystick_ros2/package.zsh'
+[3.512s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/joystick_ros2/share/colcon-core/packages/joystick_ros2)
+[3.603s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi' for CMake module files
+[3.603s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/hiep0247/hiep_ros2/src/agv_hmi' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_hmi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_hmi build --build-base /home/hiep0247/hiep_ros2/src/build/agv_hmi/build install --record /home/hiep0247/hiep_ros2/src/build/agv_hmi/install.log --single-version-externally-managed install_data
+[3.604s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi' for CMake config files
+[3.604s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib'
+[3.604s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi/bin'
+[3.604s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/pkgconfig/agv_hmi.pc'
+[3.604s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages'
+[3.605s] Level 1:colcon.colcon_core.shell:create_environment_hook('agv_hmi', 'pythonpath')
+[3.605s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/pythonpath.ps1'
+[3.605s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/pythonpath.dsv'
+[3.605s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/hook/pythonpath.sh'
+[3.606s] Level 1:colcon.colcon_core.environment:checking '/home/hiep0247/hiep_ros2/src/install/agv_hmi/bin'
+[3.606s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(agv_hmi)
+[3.606s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/package.ps1'
+[3.606s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/package.dsv'
+[3.606s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/package.sh'
+[3.607s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/package.bash'
+[3.607s] INFO:colcon.colcon_core.shell:Creating package script '/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi/package.zsh'
+[3.607s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/hiep0247/hiep_ros2/src/install/agv_hmi/share/colcon-core/packages/agv_hmi)
+[3.607s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:closing loop
+[3.607s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:loop closed
+[3.607s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete finished with '0'
+[3.607s] DEBUG:colcon.colcon_core.event_reactor:joining thread
+[3.617s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.terminal_notifier': Not used on non-Darwin systems
+[3.617s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.win32': Not used on non-Windows systems
+[3.617s] INFO:colcon.colcon_notification.desktop_notification:Sending desktop notification using 'notify2'
+[3.642s] DEBUG:colcon.colcon_core.event_reactor:joined thread
+[3.642s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/hiep0247/hiep_ros2/src/install/local_setup.ps1'
+[3.644s] INFO:colcon.colcon_core.shell:Creating prefix util module '/home/hiep0247/hiep_ros2/src/install/_local_setup_util_ps1.py'
+[3.645s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/hiep0247/hiep_ros2/src/install/setup.ps1'
+[3.646s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/hiep0247/hiep_ros2/src/install/local_setup.sh'
+[3.647s] INFO:colcon.colcon_core.shell:Creating prefix util module '/home/hiep0247/hiep_ros2/src/install/_local_setup_util_sh.py'
+[3.648s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/hiep0247/hiep_ros2/src/install/setup.sh'
+[3.649s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/hiep0247/hiep_ros2/src/install/local_setup.bash'
+[3.650s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/hiep0247/hiep_ros2/src/install/setup.bash'
+[3.651s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/hiep0247/hiep_ros2/src/install/local_setup.zsh'
+[3.651s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/hiep0247/hiep_ros2/src/install/setup.zsh'

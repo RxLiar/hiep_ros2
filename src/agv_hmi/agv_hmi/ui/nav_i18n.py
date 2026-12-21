@@ -3,10 +3,11 @@
 Cột: vi, en (ko/ja/zh dùng bản en nếu chưa dịch).
 """
 from agv_hmi.ui.i18n import _S
+from agv_hmi.ui.i18n_ko_426 import ko_for as _ko_for   # 4.26.1: tiếng Hàn
 
 
 def _add(key, vi, en, ko=None, ja=None, zh=None):
-    _S[key] = {"vi": vi, "en": en, "ko": ko or en, "ja": ja or en, "zh": zh or en}
+    _S[key] = {"vi": vi, "en": en, "ko": ko or _ko_for(key, en), "ja": ja or en, "zh": zh or en}
 
 
 _add("navp_tab_route", "🧭 Lộ trình", "🧭 Route")
@@ -47,6 +48,7 @@ _add("navp_pick_wp", "— Chọn một điểm trong danh sách —", "— Selec
 _add("navp_type_junction", "Nút giao", "Junction")
 _add("navp_type_work", "Điểm làm việc", "Work point")
 _add("navp_type_charge", "Trạm sạc", "Charging")
+_add("navp_type_elevator", "Cửa thang máy", "Elevator door")
 _add("navp_type_home", "Điểm chờ (Home)", "Home")
 _add("navp_type_end", "Điểm kết thúc", "End point")
 _add("navp_type_new", "Loại điểm sẽ thêm", "New point type")
@@ -76,3 +78,20 @@ _add("navp_junction_note", "Nút giao: xe chỉ đi qua theo đường thẳng, 
      "Junction: the robot just passes through on a straight line, no tasks. It can still be named.")
 _add("navp_summary2", "{} lượt · {} nút ({} nút giao) · ≈ {:.1f} m (đường thẳng)",
      "{} stops · {} nodes ({} junctions) · ≈ {:.1f} m (straight line)")
+
+
+# 4.23 — hướng robot tại điểm, dừng/đi qua, docking băng tải
+_add("navp_heading", "Hướng robot tại điểm", "Robot heading at point")
+_add("navp_heading_auto", "Tự động (theo đường đi)", "Auto (follow path)")
+_add("navp_heading_fixed", "Cố định", "Fixed")
+_add("navp_heading_robot", "Lấy hướng robot", "Use robot heading")
+_add("navp_heading_note",
+     "0° = đầu xe nhìn sang PHẢI · 90° = nhìn LÊN · góc + = quay TRÁI. "
+     "Tự động: điểm đi qua nhìn theo đoạn kế, điểm dừng giữ hướng đi tới.",
+     "0° = robot faces RIGHT on the map · 90° = UP · positive = turn LEFT (counter-clockwise). "
+     "Auto: pass-through points face the next segment, stop points keep the arrival direction (no spin).")
+_add("navp_stop", "Tại điểm này", "At this point")
+_add("navp_stop_auto", "Tự động (dừng nếu có task)", "Auto (stop if it has tasks)")
+_add("navp_stop_yes", "Dừng", "Stop")
+_add("navp_stop_no", "Đi qua không dừng", "Pass through")
+_add("navp_dock_tag", "docking", "docking")

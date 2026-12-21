@@ -70,7 +70,7 @@ class SubTabBar(QWidget):
 
     # -- internals ---------------------------------------------------------------
     def _title(self, idx: int) -> str:
-        t = tr(NG.TITLE_KEY.get(idx, "page_home"))
+        t = tr(NG.TITLE_KEY.get(idx, "page_home")).replace("&", "&&")   # 4.25: "&" không phải phím tắt
         n = self._badges.get(idx, 0)
         return f"{t} ({n})" if n else t
 

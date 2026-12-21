@@ -168,19 +168,35 @@ def test_stopping_distance_numbers_of_the_design_document():
 
 
 def test_zones_follow_the_motion_limits():
-    r = loader.resolve("BUSAN_AMR_01", REAL_CONFIG)
-    z = r.derived["zones"]
+    # công thức vùng TĨNH cũ (khi tắt speed_guard)
+    raw0 = raw_model(); raw0["safety"]["speed_guard"] = False
+    data0, errors0, _ = schema.validate(raw0)
+    assert not errors0
+    z = derive.derive(data0)["zones"]
     assert 0.2 <= z["stop"]["front"] <= 0.3, "close to the 0.25 m used today"
     assert 2.0 <= z["slow"]["front"] <= 2.3 and z["slow"]["rear"] < z["slow"]["front"]
     assert z["stop"]["left"] == 0.1 and z["slow"]["left"] == 0.4
-    raw = raw_model(); raw["motion"]["max_deceleration_mps2"] = 0.6
+    raw = raw_model(); raw["safety"]["speed_guard"] = False; raw["motion"]["max_deceleration_mps2"] = 0.6
     data, errors, _ = schema.validate(raw)
     assert not errors
     assert derive.derive(data)["zones"]["slow"]["front"] < z["slow"]["front"], "better brakes -> smaller zone"
 
 
+def test_speed_guard_zones_and_ceiling_425():
+    r = loader.resolve("BUSAN_AMR_01", REAL_CONFIG)
+    d = r.derived
+    assert d["speed_guard"]["enabled"] and d["speed_guard"]["decel_mps2"] == 0.3
+    assert abs(d["zones"]["slow"]["front"] - (d["zones"]["stop"]["front"] + 0.6)) < 2e-3, "vùng chậm tĩnh = đệm"
+    assert d["speed_ceiling_mps"] == 1.0, "BUSAN: max 1.0 < trần 1.22"
+    assert 1.2 < loader.resolve("TBD_AMR_01_RSA", REAL_CONFIG).derived["speed_ceiling_mps"] < 1.23, "TBD: 0.3 m/s², tầm 3 m"
+    raw = raw_model(); raw["motion"].update(max_linear_velocity_mps=2.0, max_deceleration_mps2=1.0)
+    data, errors, _ = schema.validate(raw)
+    assert not errors and derive.derive(data)["speed_ceiling_mps"] == 2.0
+
+
 def test_a_zone_that_cannot_be_shown_is_clamped_and_explained():
     raw = raw_model(); raw["motion"].update(max_linear_velocity_mps=2.0, cruise_velocity_mps=1.0)
+    raw["safety"]["speed_guard"] = False
     data, errors, _ = schema.validate(raw)
     d = derive.derive(data)
     assert d["zones"]["slow"]["front"] == derive.ZONE_LIMIT_M and d["notes"] and "3.0" in d["notes"][0]

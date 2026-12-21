@@ -21,10 +21,13 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox,
     QLabel, QPushButton, QListWidget, QListWidgetItem,
     QComboBox, QDoubleSpinBox, QSpinBox, QCheckBox,
-    QFrame, QButtonGroup
+    QFrame, QButtonGroup, QGridLayout
 )
 from PyQt6.QtCore import Qt, pyqtSignal
 from agv_hmi.ui.i18n import tr
+from agv_hmi.core import robot_model as RM            # 4.24.1
+from agv_hmi.core import robot_profile as RP
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 def _btn(t, obj="", h=28, enabled=True):
@@ -63,17 +66,26 @@ def _task_label(task: dict) -> str:
     order = "‖" if task.get("order") == "parallel" else "→"
     if t == "conveyor":
         ids   = task.get("conveyor_ids", [])
-        mode  = task.get("conveyor_mode", "receive")
+        mode  = task.get("operation") or task.get("conveyor_mode", "receive")
         mode_str = tr("conv_receive") if mode == "receive" else tr("conv_send")
-        return f"{order} 🏭 BT{ids} {mode_str} {task.get('speed',75)}% {task.get('duration',5)}s"
+        side = task.get("side")
+        side_str = f" · {RM.SIDE_VI.get(side, side).lower()}" if side else ""        # 4.24.1
+        dk = task.get("dock") or {}
+        dock = ""
+        if dk.get("enabled"):                                     # 4.23
+            dock = " · ⇤ docking" + (T(" ✓dạy") if dk.get("target_lateral_m") is not None else "")
+            if any(dk.get(k) for k in ("offset_long_m", "offset_lat_m", "offset_yaw_deg")):      # 4.27.0
+                dock += T(" · bù {:+.1f}/{:+.1f} cm {:+.1f}°", (dk.get("offset_long_m") or 0) * 100,
+                          (dk.get("offset_lat_m") or 0) * 100, dk.get("offset_yaw_deg") or 0)
+        return f"{order} 🏭 BT{ids} {mode_str}{side_str} {task.get('speed',75)}% {task.get('duration',5)}s{dock}"
     elif t == "wait":
-        return f"{order} ⏱ Dừng {task.get('delay', 3)}s"
+        return T("{} ⏱ Dừng {}s", order, task.get('delay', 3))
     elif t == "confirm":
-        return f"{order} ✋ Chờ xác nhận"
+        return T("{} ✋ Chờ xác nhận", order)
     elif t == "io":
-        return f"{order} ⚡ Tín hiệu IO"
+        return T("{} ⚡ Tín hiệu IO", order)
     elif t == "buzzer":
-        return f"{order} 🔔 Phát còi"
+        return T("{} 🔔 Phát còi", order)
     elif t in FORK_TASKS:
         bits = ", ".join(f"{k.replace('_mm', '').replace('_m', '')}={task[k]}" for k in FORK_TASK_PARAMS[t] if k in task)
         return f"→ 🏗 {tr('task_' + t)}" + (f" ({bits})" if bits else "")
@@ -86,6 +98,7 @@ class TaskEditor(QWidget):
     tasks_changed emit mỗi khi list task thay đổi.
     """
     tasks_changed = pyqtSignal(list)   # list[dict]
+    dock_teach_requested = pyqtSignal(dict)   # 4.23: hồ sơ docking hiện tại -> NavigationPage -> /agv/dock/command
 
     def __init__(self):
         super().__init__()
@@ -131,7 +144,7 @@ class TaskEditor(QWidget):
 
         # Type selector
         type_row = QHBoxLayout()
-        type_row.addWidget(QLabel("Loại:"))
+        type_row.addWidget(QLabel(T("Loại:")))
         self._types = list(TYPES_BY_ROBOT["agv"])
         self._robot_type = "agv"
         self._type_combo = QComboBox()
@@ -168,24 +181,31 @@ class TaskEditor(QWidget):
         cfl.setContentsMargins(0, 0, 0, 0)
         cfl.setSpacing(6)
 
-        # Multi-select băng tải
+        # Multi-select băng tải (4.24.1: tên + hướng lấy theo cấu hình MODEL XE, trang Cài đặt -> Model xe)
+        self._model_lbl = QLabel("")
+        self._model_lbl.setObjectName("HintLabel")
+        cfl.addWidget(self._model_lbl)
         bt_row = QHBoxLayout()
-        bt_row.addWidget(QLabel("Băng tải:"))
+        bt_row.addWidget(QLabel(T("Băng tải:")))
         self._conv_checks: list[QCheckBox] = []
         for i in range(1, 5):
             cb = QCheckBox(str(i))
-            cb.setStyleSheet("QCheckBox{color:#E6EDF3;font-size:12px;}")
+            cb.toggled.connect(self._refresh_sides)
             bt_row.addWidget(cb)
             self._conv_checks.append(cb)
         bt_row.addStretch()
         cfl.addLayout(bt_row)
 
-        # Mode
+        # Thao tác + phía chuyển hàng thực tế
         mode_row = QHBoxLayout()
-        mode_row.addWidget(QLabel("Mode:"))
+        mode_row.addWidget(QLabel(T("Thao tác:")))
         self._conv_mode = QComboBox()
         self._conv_mode.addItems([tr("conv_receive"), tr("conv_send")])
         mode_row.addWidget(self._conv_mode)
+        mode_row.addWidget(QLabel(T("phía")))
+        self._conv_side = QComboBox()
+        self._conv_side.currentIndexChanged.connect(self._on_side_changed)
+        mode_row.addWidget(self._conv_side, 1)
         cfl.addLayout(mode_row)
 
         # Speed
@@ -213,13 +233,75 @@ class TaskEditor(QWidget):
         dur_row.addStretch()
         dur_row.addWidget(self._conv_dur)
         cfl.addLayout(dur_row)
+
+        # 4.23 — docking: robot đỗ SONG SONG băng tải, LÙI vào vị trí trước khi chuyển hàng, xong thì tiến ra
+        self._dock_cb = QCheckBox(T("Docking vào băng tải (chính xác 2 cm)"))
+        self._dock_cb.setToolTip(T("Điểm này là ĐIỂM CHỜ (trước vị trí nhận hàng ~1 m, cùng hướng băng tải).\n"
+                                 "Robot tới điểm chờ -> chờ băng tải sẵn sàng (PIO) -> lùi thẳng vào, tự sửa lệch\n"
+                                 "theo mặt băng tải (lidar) -> chuyển hàng -> tiến ra lại điểm chờ."))
+        cfl.addWidget(self._dock_cb)
+        dk_row = QHBoxLayout()
+        self._dock_side = QComboBox()                # 4.24.1: theo "phía" của task (ẩn, giữ để tương thích)
+        self._dock_side.addItem(T("Trái robot"), "left")
+        self._dock_side.addItem(T("Phải robot"), "right")
+        self._dock_side.addItem(T("Đầu xe"), "front")
+        self._dock_side.addItem(T("Đuôi xe"), "rear")
+        self._dock_side.setVisible(False)
+        self._dock_appr_lbl = QLabel(T("lùi"))
+        dk_row.addWidget(self._dock_appr_lbl)
+        self._dock_dist = QDoubleSpinBox()
+        self._dock_dist.setRange(0.2, 3.0)
+        self._dock_dist.setSingleStep(0.05)
+        self._dock_dist.setDecimals(2)
+        self._dock_dist.setValue(1.0)
+        self._dock_dist.setSuffix(" m")
+        dk_row.addWidget(self._dock_dist)
+        cfl.addLayout(dk_row)
+        tch_row = QHBoxLayout()
+        self._dock_teach_btn = QPushButton(T("📐 Dạy vị trí (robot đang đứng ĐÚNG chỗ nhận hàng)"))
+        self._dock_teach_btn.clicked.connect(self._teach_dock)
+        tch_row.addWidget(self._dock_teach_btn, 1)
+        cfl.addLayout(tch_row)
+        # 4.27.0: bù sai số sau khi dạy (không cần dạy lại) — riêng cho từng tác vụ (nhận hàng / trả hàng)
+        off_row = QGridLayout()
+        off_row.setHorizontalSpacing(6)
+        off_row.setVerticalSpacing(2)
+        self._dock_off_lbl = QLabel(T("Bù sai số:"))
+        off_row.addWidget(self._dock_off_lbl, 1, 0)
+        self._dock_off, self._dock_off_names = {}, {}
+        for key, lo, hi, step, suf, tip in (
+                ("offset_long_m", -10.0, 10.0, 0.5, " cm", T("Dọc: + = đi vào SÂU hơn theo hướng vào; − = dừng sớm hơn.")),
+                ("offset_lat_m", -5.0, 5.0, 0.5, " cm", ""),
+                ("offset_yaw_deg", -3.0, 3.0, 0.1, "°", T("Góc: + = robot quay TRÁI thêm (ngược chiều kim đồng hồ)."))):
+            sp = QDoubleSpinBox()
+            sp.setRange(lo, hi)
+            sp.setSingleStep(step)
+            sp.setDecimals(1)
+            sp.setSuffix(suf)
+            sp.setToolTip(tip)
+            sp.setMinimumWidth(78)
+            col = len(self._dock_off) + 1
+            name = QLabel("")
+            name.setStyleSheet("font-size:11px;color:#8B949E;")
+            self._dock_off[key], self._dock_off_names[key] = sp, name
+            off_row.addWidget(name, 0, col)
+            off_row.addWidget(sp, 1, col)
+        cfl.addLayout(off_row)
+        self._dock_off_hint = self._dock_off_lbl          # (giữ tên cũ cho _dock_enable_ui)
+        self._dock_info = QLabel("")
+        self._dock_info.setWordWrap(True)
+        self._dock_info.setObjectName("HintLabel")
+        cfl.addWidget(self._dock_info)
+        self._dock_taught: dict = {}
+        self._dock_cb.toggled.connect(self._dock_enable_ui)
+        self._dock_enable_ui(False)
         fl.addWidget(self._conv_frame)
 
         # ── Wait options ──────────────────────────────────────────
         self._wait_frame = QFrame()
         wfl = QHBoxLayout(self._wait_frame)
         wfl.setContentsMargins(0, 0, 0, 0)
-        wfl.addWidget(QLabel("Dừng (giây):"))
+        wfl.addWidget(QLabel(T("Dừng (giây):")))
         self._wait_spin = QSpinBox()
         self._wait_spin.setRange(1, 999)
         self._wait_spin.setValue(3)
@@ -230,7 +312,7 @@ class TaskEditor(QWidget):
         fl.addWidget(self._wait_frame)
 
         # Apply button
-        self._apply_btn = _btn("✔ Cập nhật task", "BtnSuccess", h=30)
+        self._apply_btn = _btn(T("✔ Cập nhật task"), "BtnSuccess", h=30)
         self._apply_btn.clicked.connect(self._apply_form)
         fl.addWidget(self._apply_btn)
 
@@ -314,6 +396,8 @@ class TaskEditor(QWidget):
     def _on_type_change(self, idx: int):
         t = self._types[idx] if 0 <= idx < len(self._types) else self._types[0]
         self._conv_frame.setVisible(t == "conveyor")
+        if t == "conveyor" and hasattr(self, "_conv_side"):              # 4.24.1: theo model xe đang áp dụng
+            self._apply_model(); self._refresh_sides()
         self._wait_frame.setVisible(t == "wait")
         self._fork_frame.setVisible(t in FORK_TASKS)
         if t in FORK_TASKS:
@@ -336,12 +420,29 @@ class TaskEditor(QWidget):
 
         if t_type == "conveyor":
             ids = task.get("conveyor_ids", [1])
+            self._apply_model()
             for i, cb in enumerate(self._conv_checks):
                 cb.setChecked((i + 1) in ids)
-            mode = task.get("conveyor_mode", "receive")
+            mode = task.get("operation") or task.get("conveyor_mode", "receive")
             self._conv_mode.setCurrentIndex(0 if mode == "receive" else 1)
+            self._refresh_sides()
+            side = task.get("side") or (task.get("dock") or {}).get("side")
+            k = self._conv_side.findData(side) if side else -1
+            if k >= 0:
+                self._conv_side.setCurrentIndex(k)
             self._conv_speed.setValue(int(task.get("speed", 75)))
             self._conv_dur.setValue(float(task.get("duration", 5.0)))
+            dk = task.get("dock") or {}
+            self._dock_cb.setChecked(bool(dk.get("enabled")))
+            self._dock_side.setCurrentIndex(max(0, self._dock_side.findData(dk.get("side", "left"))))
+            self._dock_dist.setValue(float(dk.get("approach_dist_m", 1.0)))
+            for key, sp in self._dock_off.items():                   # 4.27.0
+                v = float(dk.get(key) or 0.0)
+                sp.setValue(v * 100.0 if key.endswith("_m") else v)
+            self._dock_taught = {k: dk[k] for k in ("target_lateral_m", "target_angle_rad", "target_reflector_x_m",
+                                                     "target_center_m") if dk.get(k) is not None}
+            self._show_dock_info()
+            self._dock_enable_ui(self._dock_cb.isChecked())
         elif t_type == "wait":
             self._wait_spin.setValue(int(task.get("delay", 3)))
         elif t_type in FORK_TASKS:
@@ -372,6 +473,13 @@ class TaskEditor(QWidget):
                 "speed":          self._conv_speed.value(),
                 "duration":       self._conv_dur.value(),
             })
+            side = self._conv_side.currentData()
+            if side:                                                       # 4.24.1: phía thực tế + chế độ PLC theo model
+                task["side"] = side
+                task["operation"] = mode
+                task = RM.resolve_conveyor_task(self._profile(), task)
+            if self._dock_cb.isChecked():                                  # 4.23
+                task["dock"] = {"enabled": True, **self._dock_profile(), **self._dock_taught}
         elif t_type == "wait":
             task["delay"] = self._wait_spin.value()
         elif t_type in FORK_TASKS:
@@ -381,6 +489,113 @@ class TaskEditor(QWidget):
         self._tasks[self._editing_idx] = task
         self._refresh_list()
         self._task_list.setCurrentRow(self._editing_idx)
+
+    # ── 4.23 docking ─────────────────────────────────────────────────
+    def _dock_profile(self) -> dict:
+        side = self._conv_side.currentData() or self._dock_side.currentData() or "left"
+        appr = RM.dock_defaults(self._profile(), side)["approach"]
+        out = {"side": side, "approach": appr, "approach_dist_m": round(self._dock_dist.value(), 3)}
+        for key, sp in self._dock_off.items():                       # 4.27.0: bù sai số (cm -> m)
+            v = sp.value() / (100.0 if key.endswith("_m") else 1.0)
+            if abs(v) > 1e-9:
+                out[key] = round(v, 4)
+        return out
+
+    def _dock_offset_hint(self):
+        side = self._conv_side.currentData() or self._dock_side.currentData() or "left"
+        end = side in ("front", "rear")
+        tip = T("Ngang: + = robot lệch sang TRÁI so với tâm băng tải.") if end else \
+            T("Ngang: + = robot đứng SÁT băng tải hơn; − = xa ra.")
+        self._dock_off["offset_lat_m"].setToolTip(tip)
+        self._dock_off_names["offset_long_m"].setText(T("Dọc (+ vào sâu)"))
+        self._dock_off_names["offset_lat_m"].setText(T("Ngang (+ sang trái)") if end else T("Ngang (+ sát BT)"))
+        self._dock_off_names["offset_yaw_deg"].setText(T("Góc (+ quay trái)"))
+        self._dock_off_lbl.setToolTip(T("Dọc / ngang / góc. Hàng lệch bao nhiêu thì nhập bấy nhiêu (đúng dấu), "
+                                        "bấm “Cập nhật task”; lần sau robot dừng theo đích đã bù.") + " " + tip)
+
+    # ── 4.24.1 model xe ──────────────────────────────────────────────
+    @staticmethod
+    def _profile() -> dict:
+        try:
+            return RP.active_profile(RP.load_store())
+        except Exception:
+            return {}
+
+    def _apply_model(self):
+        prof = self._profile()
+        devs = {d["id"]: d for d in RM.devices(prof)}
+        for i, cb in enumerate(self._conv_checks):
+            d = devs.get(i + 1)
+            cb.setVisible(d is not None)
+            if d is not None:
+                cb.setText(d["name"])
+                cb.setToolTip(T("Hướng chuyển hàng: ") + ", ".join(RM.SIDE_VI[s] for s in d["sides"]))
+            elif cb.isChecked():
+                cb.setChecked(False)
+        self._model_lbl.setText(T("Model: {} · {} thiết bị chuyển hàng", prof.get('name', '—'), len(devs)))
+
+    def _refresh_sides(self, *_):
+        if not hasattr(self, "_conv_side"):
+            return
+        ids = [i + 1 for i, cb in enumerate(self._conv_checks) if cb.isChecked()] or [1]
+        cur = self._conv_side.currentData()
+        sides = RM.allowed_sides(self._profile(), ids)
+        self._conv_side.blockSignals(True)
+        self._conv_side.clear()
+        for s in sides:
+            self._conv_side.addItem(RM.SIDE_VI[s], s)
+        if not sides:
+            self._conv_side.addItem(T("(các băng tải chọn không cùng hướng)"), None)
+        k = self._conv_side.findData(cur)
+        self._conv_side.setCurrentIndex(k if k >= 0 else 0)
+        self._conv_side.blockSignals(False)
+        self._on_side_changed()
+
+    def _on_side_changed(self, *_):
+        side = self._conv_side.currentData() if hasattr(self, "_conv_side") else None
+        if not side:
+            return
+        k = self._dock_side.findData(side)
+        if k >= 0:
+            self._dock_side.setCurrentIndex(k)
+        dd = RM.dock_defaults(self._profile(), side)
+        self._dock_appr_lbl.setText(T("lùi") if dd["approach"] == "reverse" else T("tiến"))
+        if not self._dock_taught:
+            self._dock_dist.setValue(float(dd["approach_dist_m"]))
+        if hasattr(self, "_dock_off"):
+            self._dock_offset_hint()
+
+    def _dock_enable_ui(self, on: bool):
+        for w in (self._dock_side, self._dock_dist, self._dock_teach_btn, self._dock_info,
+                  *self._dock_off.values(), self._dock_off_lbl, self._dock_off_hint):
+            w.setEnabled(bool(on))
+        self._dock_offset_hint()
+
+    def _teach_dock(self):
+        self._dock_info.setText(T("Đang đo mặt băng tải…"))
+        self.dock_teach_requested.emit(self._dock_profile())
+
+    def _show_dock_info(self):
+        t = self._dock_taught
+        if t.get("target_lateral_m") is None:
+            self._dock_info.setText(T("Chưa dạy: robot sẽ giữ khoảng cách đo được lúc bắt đầu lùi (chỉ chính xác "
+                                    "nếu điểm chờ đã thẳng hàng). Nên dạy một lần cho mỗi băng tải."))
+            return
+        import math as _m
+        txt = T("Đã dạy: cách mặt băng tải {:.1f} cm, góc {:.2f}°", t['target_lateral_m'] * 100, _m.degrees(t.get('target_angle_rad', 0)))
+        if t.get("target_reflector_x_m") is not None:
+            txt += T(", phản quang x = {:.3f} m", t['target_reflector_x_m'])
+        self._dock_info.setText(txt + T(". Bấm “Cập nhật task” để lưu."))
+
+    def apply_dock_teach(self, status: dict):
+        """Kết quả lệnh teach từ conveyor_dock_node (/agv/dock/status)."""
+        r = status.get("result") or {}
+        if status.get("state") == "TAUGHT" and r.get("ok"):
+            self._dock_taught = {k: r[k] for k in ("target_lateral_m", "target_angle_rad", "target_reflector_x_m",
+                                                   "target_center_m") if r.get(k) is not None}
+            self._show_dock_info()
+        else:
+            self._dock_info.setText(T("Dạy thất bại: {}", r.get('detail') or status.get('detail') or 'không đo được'))
 
     # ── Public API ───────────────────────────────────────────────────
 

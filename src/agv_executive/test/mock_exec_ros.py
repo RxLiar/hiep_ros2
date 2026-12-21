@@ -26,9 +26,10 @@ MissionState = make("MissionState", dict(STATE_IDLE=0, STATE_EXECUTING=1, STATE_
 PoseStamped = make("PoseStamped")
 BatteryState = make("BatteryState", percentage=float("nan"), current=float("nan"), voltage=0.0)
 _Pos = make("Pos", x=0.0, y=0.0)
-_PoseIn = make("PoseIn", position=_Pos)
-_PoseCov = make("PoseCov", pose=_PoseIn)
-PoseWithCovarianceStamped = make("PoseWithCovarianceStamped", pose=_PoseCov)
+_Ori = make("Ori", x=0.0, y=0.0, z=0.0, w=1.0)
+_PoseIn = make("PoseIn", position=_Pos, orientation=_Ori)
+_PoseCov = make("PoseCov", pose=_PoseIn, covariance=[0.0] * 36)
+PoseWithCovarianceStamped = make("PoseWithCovarianceStamped", header=Header, pose=_PoseCov)
 PlcIoState = make("PlcIoState", online=True, sensor_mask=0, pio_in_mask=0, pio_out_mask=0)
 SpeedLimit = make("SpeedLimit", percentage=False, speed_limit=0.0)
 

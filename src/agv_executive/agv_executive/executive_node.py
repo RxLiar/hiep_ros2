@@ -45,6 +45,7 @@ from agv_interfaces.srv import AcknowledgeError, SetAuthority, SetMode, SoftEsto
 from agv_executive import charge_core as cc
 from agv_executive import failover_core as fc
 from agv_executive import order_schema as osch
+from agv_executive import map_switch_core as msc            # 4.21
 from agv_executive.order_store import OrderStore
 
 try:
@@ -68,6 +69,19 @@ try:
     from agv_interfaces.msg import PlcIoState
 except ImportError:
     PlcIoState = None
+# 4.21: đổi map trong thang + lùi ra khỏi cabin — thiếu gói thì bước tương ứng báo lỗi rõ ràng
+try:
+    from nav2_msgs.srv import LoadMap
+except ImportError:
+    LoadMap = None
+try:
+    from nav2_msgs.action import BackUp
+except ImportError:
+    BackUp = None
+try:
+    from std_srvs.srv import Empty as EmptySrv
+except ImportError:
+    EmptySrv = None
 
 # STATE_WAITING_CONFIRM mới thêm ở agv_interfaces 4.13; nếu gói interfaces cũ chưa build lại thì dùng PAUSED + detail "confirm: ..."
 ST_CONFIRM = getattr(MissionState, "STATE_WAITING_CONFIRM", MissionState.STATE_PAUSED)
@@ -114,6 +128,17 @@ class ExecutiveNode(Node):
             ("battery_stale_s", 10.0),           # dữ liệu pin cũ hơn mức này => coi như không biết
             ("plc_stale_s", 3.0),                # dữ liệu PLC cũ hơn mức này => bỏ qua tín hiệu tiếp xúc
             ("charger_fallback", False),         # cho tự về sạc dùng charger_x/y khi HMI chưa gửi trạm sạc nào
+            # 4.21: thang máy / nhiều tầng
+            ("fleet_map_root", "~/.agv_hmi/fleet_maps"),   # kho map nhận từ ACS/Fleet (<root>/<map_id>/active.yaml)
+            ("map_library_dir", "~/maps"),                 # thư viện map HMI
+            ("load_map_service", "/map_server/load_map"),
+            ("nomotion_service", "/request_nomotion_update"),
+            ("map_switch_timeout_s", 15.0),
+            ("backup_action", "backup"),                   # Nav2 behavior BackUp: lùi ra khỏi cabin
+            ("backup_speed", 0.10),
+            # 4.23: docking băng tải + đi qua điểm không dừng
+            ("dock_timeout_s", 120.0),
+            ("pass_through_radius_m", 0.6),          # còn cách điểm "đi qua" bao nhiêu thì gửi luôn goal kế tiếp
         ):
             self.declare_parameter(name, val)
 
@@ -219,6 +244,18 @@ class ExecutiveNode(Node):
         self.status_pub = self.create_publisher(String, "/agv/standalone/status", latched)
         self.charge_pub = self.create_publisher(String, "/agv/charge/status", latched)
         self.fork_pub = self.create_publisher(String, "/forklift/command", 10)
+        # 4.23: docking băng tải (agv_docking/conveyor_dock_node)
+        self.dock_pub = self.create_publisher(String, "/agv/dock/command", 10)
+        self.create_subscription(String, "/agv/dock/status", self._on_dock_status, 10)
+        # 4.25: mất định vị khi đang chạy -> tự PAUSE (người vận hành đặt lại vị trí rồi RESUME)
+        self._loc_state = "unknown"
+        self._paused_by = ""
+        self.create_subscription(String, "/localization/quality", self._on_loc_quality, 10)
+        self._dock_status: dict = {}
+        self._dock_job = ""
+        self.dock_timeout_s = float(gp("dock_timeout_s"))
+        self.pass_radius = float(gp("pass_through_radius_m"))
+        self._nav_seq = 0
         self.conveyor_pub = self.create_publisher(String, str(gp("conveyor_topic")), 10)
         self.speed_pub = self.create_publisher(SpeedLimit, "/speed_limit", 10) if SpeedLimit is not None else None
         self.hb_pub = self.create_publisher(Heartbeat, "/agv/heartbeat/agv_executive", 10)
@@ -235,6 +272,18 @@ class ExecutiveNode(Node):
             if (NavigateToPose is not None and not self.sim_mode)
             else None
         )
+
+        # 4.21: đổi map trong cabin thang máy + lùi ra
+        self._map_switch = msc.MapSwitch([gp("fleet_map_root"), gp("map_library_dir")],
+                                         timeout_s=float(gp("map_switch_timeout_s")), sim=self.sim_mode)
+        self.backup_speed = float(gp("backup_speed"))
+        self.load_map_cli = self.create_client(LoadMap, str(gp("load_map_service"))) if LoadMap is not None else None
+        self.nomotion_cli = self.create_client(EmptySrv, str(gp("nomotion_service"))) if EmptySrv is not None else None
+        self.backup_cli = (ActionClient(self, BackUp, str(gp("backup_action")))
+                           if (BackUp is not None and not self.sim_mode) else None)
+        self.initpose_pub = (self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
+                             if PoseWithCovarianceStamped is not None else None)
+        self.map_ctx_pub = self.create_publisher(String, "/fleet/map_context", latched)
 
         self._restore_from_disk()
         self.create_timer(0.2, self._tick)
@@ -395,6 +444,30 @@ class ExecutiveNode(Node):
     # ------------------------------------------------------------------
     # Instant actions
     # ------------------------------------------------------------------
+    def _hmi_at_robot_ok(self, atype: str) -> bool:
+        """4.26: người đứng tại xe được làm khi quyền đang là ACS_AUTO:
+        - CONFIRM khi xe đang chờ xác nhận bốc/dỡ hàng tay (chỉ người tại xe biết hàng đã lên/xuống chưa);
+        - RESUME khi chính HMI hoặc lớp an toàn đã tạm dừng (không mở được lần tạm dừng do ACS ra lệnh)."""
+        if atype == "CONFIRM":
+            return self._state == ST_CONFIRM and self._cur_action() == "CONFIRM"
+        if atype == "RESUME":
+            by = str(getattr(self, "_paused_by", ""))
+            return self._state == MissionState.STATE_PAUSED and (by.startswith("hmi") or by.startswith("safety"))
+        return False
+
+    def _on_loc_quality(self, m: String) -> None:
+        try:
+            st = str(json.loads(m.data).get("state", "unknown"))
+        except (ValueError, AttributeError):
+            return
+        prev, self._loc_state = self._loc_state, st
+        if st == "lost" and prev != "lost":
+            busy = (MissionState.STATE_EXECUTING, MissionState.STATE_WAITING_TRANSFER, ST_CONFIRM)
+            if self._state in busy:
+                self.get_logger().error("Mất định vị khi đang chạy nhiệm vụ -> PAUSE")
+                self._on_instant_action(String(data=json.dumps(
+                    {"action_type": "PAUSE", "requested_by": "safety:localization_lost"})), "LOCAL_HMI")
+
     def _on_instant_action(self, m: String, source: str = "ACS") -> None:
         try:
             act = json.loads(m.data)
@@ -409,13 +482,15 @@ class ExecutiveNode(Node):
         if source == "ACS" and self._isolated:
             self.get_logger().warning(f"Bỏ qua instant action {atype} từ ACS (đang cô lập)")
             return
-        if source == "LOCAL_HMI" and atype not in HMI_ALWAYS and self._authority != ModeState.AUTHORITY_LOCAL_HMI:
+        if source == "LOCAL_HMI" and atype not in HMI_ALWAYS and self._authority != ModeState.AUTHORITY_LOCAL_HMI \
+                and not self._hmi_at_robot_ok(atype):
             self.get_logger().warning(f"Từ chối {atype} từ HMI vì quyền đang là ACS_AUTO")
             self._ack(self._last_order_id, False, f"authority=ACS_AUTO ({atype})", source)
             return
 
         busy = (MissionState.STATE_EXECUTING, MissionState.STATE_WAITING_TRANSFER, ST_CONFIRM)
         if atype == "PAUSE" and self._state in busy:
+            self._paused_by = who                                          # 4.26: ai tạm dừng (cho RESUME tại xe)
             self._cancel_active_subactions()
             self._step_started = False
             self._state = MissionState.STATE_PAUSED
@@ -492,6 +567,11 @@ class ExecutiveNode(Node):
             auth_val = AUTH_MAP.get(str(params.get("authority", "")).upper())
             if auth_val is not None:
                 self._request_authority(int(auth_val), who)
+
+        elif atype in ("GO_HOME", "GO_CHARGE") and self._in_elevator():
+            # 4.21: đang trong thang — toạ độ home/sạc có thể thuộc map tầng khác: không chạy
+            self.get_logger().warning(f"Bỏ qua {atype}: robot đang ở thang máy")
+            self._ack(str(self._order["order_id"]) if self._order else "", False, "in_elevator", source)
 
         elif atype in ("GO_HOME", "GO_CHARGE"):
             if atype == "GO_HOME":
@@ -743,7 +823,16 @@ class ExecutiveNode(Node):
         try:
             self._pose = (float(m.pose.pose.position.x), float(m.pose.pose.position.y))
         except (AttributeError, TypeError, ValueError):
-            pass
+            return
+        if self._map_switch.state == msc.LOCALIZING:          # 4.21: đang định vị lại sau khi đổi map
+            try:
+                q = m.pose.pose.orientation
+                yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+                c = list(m.pose.covariance)
+                self._map_switch.on_pose(self._pose[0], self._pose[1], yaw, float(c[0]), float(c[7]), float(c[35]),
+                                         time.monotonic())
+            except (AttributeError, TypeError, ValueError, IndexError):
+                pass
 
     def _on_plc(self, m) -> None:
         self._plc = (bool(getattr(m, "online", True)), int(getattr(m, "sensor_mask", 0)),
@@ -766,6 +855,8 @@ class ExecutiveNode(Node):
         """Đang ở ranh giới waypoint: chưa bắt đầu bước kế tiếp và bước kế là điểm đầu của một waypoint mới."""
         o = self._order
         if o is None or self._state != MissionState.STATE_EXECUTING or self._step_started:
+            return False
+        if self._in_elevator():                  # 4.21: trong/đang vào/ra thang máy: không bỏ order để đi sạc
             return False
         steps = o["steps"]
         i = self._step_idx
@@ -1022,6 +1113,10 @@ class ExecutiveNode(Node):
             self.fork_pub.publish(String(data=json.dumps({"id": self._active_fork_id, "cmd": "stop"})))
             self._active_fork_id = ""
 
+        if self._dock_job:                                   # 4.23
+            self.dock_pub.publish(String(data=json.dumps({"id": self._dock_job, "cmd": "cancel"})))
+            self._dock_job = ""
+
     def _send_nav2_goal(self, step: dict) -> None:
         pose_d = step.get("pose") if isinstance(step.get("pose"), dict) else step
         x = float(pose_d.get("x", 0.0))
@@ -1050,8 +1145,109 @@ class ExecutiveNode(Node):
 
         self._nav_status = "RUNNING"
         self._last_goal_xy = (x, y)
+        self._nav_seq += 1                    # 4.23: goal mới thay goal cũ (đi qua điểm) -> bỏ kết quả của goal cũ
+        seq = self._nav_seq
         fut = self.nav_cli.send_goal_async(goal)
+        fut.add_done_callback(lambda f, q=seq: self._on_nav_goal_response(f) if q == self._nav_seq else None)
+
+    # ------------------------------------------------------------------
+    # 4.21: thang máy — lùi ra khỏi cabin, đổi map
+    # ------------------------------------------------------------------
+    def _in_elevator(self) -> bool:
+        """Đang vào cabin (bước ENTER đã bắt đầu), đi thang (RIDE) hoặc đang lùi ra (EXIT)."""
+        o = self._order
+        if o is None or not (0 <= self._step_idx < len(o["steps"])):
+            return False
+        ph = osch.elevator_phase(o["steps"][self._step_idx])
+        return ph in ("RIDE", "EXIT") or (ph == "ENTER" and self._step_started)
+
+    # ------------------------------------------------------------------
+    # 4.23: docking + đi qua điểm không dừng
+    # ------------------------------------------------------------------
+    def _on_dock_status(self, m: String) -> None:
+        try:
+            d = json.loads(m.data)
+        except ValueError:
+            return
+        if isinstance(d, dict):
+            self._dock_status = d
+
+    def _pass_through_ready(self, step: dict) -> bool:
+        """Điểm "đi qua" (params.pass_through): khi robot đã tới gần, coi bước xong để gửi ngay goal kế tiếp
+        (Nav2 thay goal mà không dừng xe). Chỉ khi bước sau cũng là NAVIGATE đã được mở khoá."""
+        if self.sim_mode or not (step.get("params") or {}).get("pass_through") or self._pose is None:
+            return False
+        o = self._order
+        nxt = o["steps"][self._step_idx + 1] if o and self._step_idx + 1 < len(o["steps"]) else None
+        if not nxt or nxt.get("action") not in osch.NAV_ACTIONS or not nxt.get("released", True) \
+                or (nxt.get("params") or {}).get("reverse"):
+            return False
+        gx, gy = self._last_goal_xy if self._last_goal_xy else (None, None)
+        if gx is None:
+            return False
+        return math.hypot(self._pose[0] - gx, self._pose[1] - gy) <= self.pass_radius
+
+    def _send_backup(self, step: dict) -> None:
+        params = step.get("params") or {}
+        dist = float(params.get("backup_m", 1.0))
+        if self.sim_mode:
+            self._nav_status = "RUNNING"
+            return
+        if self.backup_cli is None or not self.backup_cli.server_is_ready():
+            self._nav_status = "FAILED"
+            self._error_code = "E004"
+            self._detail = "Nav2 behavior 'backup' chưa sẵn sàng — không lùi ra khỏi cabin được"
+            return
+        goal = BackUp.Goal()
+        goal.target.x = dist
+        goal.speed = self.backup_speed
+        try:
+            goal.time_allowance.sec = int(dist / max(self.backup_speed, 0.02) * 3) + 10
+        except AttributeError:
+            pass
+        self._nav_status = "RUNNING"
+        fut = self.backup_cli.send_goal_async(goal)
         fut.add_done_callback(self._on_nav_goal_response)
+
+    def _run_map_cmds(self, cmds: list) -> None:
+        for c in cmds:
+            if c[0] == "load_map":
+                if self.sim_mode:
+                    self._run_map_cmds(self._map_switch.on_load_result(True, "sim", time.monotonic()))
+                elif self.load_map_cli is None or not self.load_map_cli.service_is_ready():
+                    self._map_switch.on_load_result(False, "service load_map chưa sẵn sàng", time.monotonic())
+                else:
+                    req = LoadMap.Request()
+                    req.map_url = c[1]
+                    self.load_map_cli.call_async(req).add_done_callback(self._on_load_map_done)
+            elif c[0] == "initial_pose" and self.initpose_pub is not None:
+                _, x, y, yaw = c
+                m = PoseWithCovarianceStamped()
+                m.header.frame_id = self.map_frame
+                m.header.stamp = self.get_clock().now().to_msg()
+                m.pose.pose.position.x = float(x)
+                m.pose.pose.position.y = float(y)
+                m.pose.pose.orientation.z = math.sin(float(yaw) * 0.5)
+                m.pose.pose.orientation.w = math.cos(float(yaw) * 0.5)
+                cov = [0.0] * 36
+                cov[0] = cov[7] = 0.05
+                cov[35] = 0.03
+                m.pose.covariance = cov
+                self.initpose_pub.publish(m)
+            elif c[0] == "map_context":
+                self.map_ctx_pub.publish(String(data=json.dumps(c[1], ensure_ascii=False)))
+            elif c[0] == "nomotion_update" and self.nomotion_cli is not None and self.nomotion_cli.service_is_ready():
+                self.nomotion_cli.call_async(EmptySrv.Request())
+
+    def _on_load_map_done(self, fut) -> None:
+        now = time.monotonic()
+        try:
+            res = fut.result()
+            ok = int(getattr(res, "result", 1)) == 0          # nav2 LoadMap: RESULT_SUCCESS = 0
+            cmds = self._map_switch.on_load_result(ok, f"result={getattr(res, 'result', '?')}", now)
+        except Exception as exc:
+            cmds = self._map_switch.on_load_result(False, str(exc), now)
+        self._run_map_cmds(cmds)
 
     def _on_nav_goal_response(self, fut) -> None:
         try:
@@ -1067,7 +1263,8 @@ class ExecutiveNode(Node):
             self._detail = "Nav2 từ chối goal"
             return
         self._nav_goal_handle = gh
-        gh.get_result_async().add_done_callback(self._on_nav_result)
+        seq = self._nav_seq
+        gh.get_result_async().add_done_callback(lambda f, q=seq: self._on_nav_result(f) if q == self._nav_seq else None)
 
     def _on_nav_result(self, fut) -> None:
         self._nav_goal_handle = None
@@ -1106,9 +1303,25 @@ class ExecutiveNode(Node):
         self._nav_status = "IDLE"
         self._active_fork_id = ""
 
-        if action in osch.NAV_ACTIONS:
+        if action in osch.NAV_ACTIONS and params.get("reverse"):
+            self._state = MissionState.STATE_EXECUTING
+            self._send_backup(step)                 # 4.21: lùi ra khỏi cabin thang
+
+        elif action in osch.NAV_ACTIONS:
             self._state = MissionState.STATE_EXECUTING
             self._send_nav2_goal(step)
+
+        elif action == "SWITCH_MAP":
+            self._state = MissionState.STATE_EXECUTING
+            self._run_map_cmds(self._map_switch.start(step, now, self.robot_id))
+
+        elif action in ("DOCK_CONVEYOR", "UNDOCK_CONVEYOR"):     # 4.23
+            self._state = MissionState.STATE_EXECUTING
+            self._dock_job = f"{self._order['order_id']}:{self._step_idx}"
+            self._dock_status = {}
+            self.dock_pub.publish(String(data=json.dumps({
+                "id": self._dock_job, "cmd": "dock" if action == "DOCK_CONVEYOR" else "undock",
+                "profile": params.get("profile") or {}}, ensure_ascii=False)))
 
         elif action in osch.CONVEYOR_ACTIONS:
             self._state = MissionState.STATE_WAITING_TRANSFER
@@ -1218,6 +1431,30 @@ class ExecutiveNode(Node):
                             step_done = True
                         elif self._nav_status == "FAILED":
                             self._state = MissionState.STATE_FAILED
+                        elif self._pass_through_ready(cur):      # 4.23: đi qua không dừng
+                            step_done = True
+
+                    elif action in ("DOCK_CONVEYOR", "UNDOCK_CONVEYOR"):      # 4.23
+                        ds = self._dock_status
+                        limit = float((cur.get("params") or {}).get("timeout_s", self.dock_timeout_s))
+                        if self.sim_mode and (now - self._step_started_s) >= 2.0:
+                            step_done = True
+                        elif ds.get("id") == self._dock_job and ds.get("state") == "DONE":
+                            step_done = True
+                            self._dock_job = ""
+                        elif ds.get("id") == self._dock_job and ds.get("state") in ("FAILED", "CANCELLED"):
+                            self._state = MissionState.STATE_FAILED
+                            self._error_code = "E040"
+                            self._detail = f"docking {ds.get('error_code', '')}: {ds.get('detail', '')}"
+                            self._dock_job = ""
+                        elif now - self._step_started_s > limit:
+                            self.dock_pub.publish(String(data=json.dumps({"id": self._dock_job, "cmd": "cancel"})))
+                            self._state = MissionState.STATE_FAILED
+                            self._error_code = "E041"
+                            self._detail = f"docking quá {limit:.0f} s (node agv_docking có chạy không?)"
+                            self._dock_job = ""
+                        else:
+                            self._detail = f"step {self._step_idx}: {action} {ds.get('phase', '')} {ds.get('detail', '')}"
 
                     elif action in osch.FORK_ACTIONS:
                         f_id, f_state, f_msg = self._fork_status
@@ -1229,6 +1466,17 @@ class ExecutiveNode(Node):
                             self._detail = f"forklift error: {f_msg}"
                         elif self.sim_mode and (now - self._step_started_s) >= 2.0:
                             step_done = True
+
+                    elif action == "SWITCH_MAP":
+                        self._run_map_cmds(self._map_switch.tick(now))
+                        if self._map_switch.state == msc.DONE:
+                            step_done = True
+                        elif self._map_switch.state == msc.FAILED:
+                            self._state = MissionState.STATE_FAILED
+                            self._error_code = self._map_switch.error_code
+                            self._detail = self._map_switch.detail
+                        else:
+                            self._detail = f"step {self._step_idx}: SWITCH_MAP — {self._map_switch.detail}"
 
                     elif action == "WAIT":
                         wait_s = float((cur.get("params") or {}).get("seconds", 2.0))

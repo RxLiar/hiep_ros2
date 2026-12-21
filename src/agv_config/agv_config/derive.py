@@ -1,6 +1,8 @@
 """derive.py - values that follow from the configuration (never typed in): footprint, wheel limits, safety zones."""
 from __future__ import annotations
 
+import math
+
 ZONE_LIMIT_M = 3.0         # largest zone the HMI editor and the safety node accept without clamping
 SIDES = ("front", "rear", "left", "right")
 
@@ -39,7 +41,11 @@ def safety_zones(cfg: dict) -> tuple[dict, dict, list[str]]:
     stop, slow = {}, {}
     for side, vmax in (("front", m["max_linear_velocity_mps"]), ("rear", m["max_reverse_velocity_mps"])):
         stop[side] = stopping_distance_m(vs, a, t, margin)                         # from the slow speed
-        slow[side] = stop[side] + max(0.0, (vmax * vmax - vs * vs) / (2.0 * a)) + vmax * t
+        if s.get("speed_guard", False):
+            # 4.25: safety_monitor giảm tốc liên tục theo khoảng trống -> vùng CHẬM tĩnh chỉ là đệm quanh vùng STOP
+            slow[side] = stop[side] + s.get("guard_slow_extra_m", 0.6)
+        else:
+            slow[side] = stop[side] + max(0.0, (vmax * vmax - vs * vs) / (2.0 * a)) + vmax * t
     stop["left"], stop["right"] = s["side_stop_m"], s["side_stop_m"]
     slow["left"], slow["right"] = s["side_slow_m"], s["side_slow_m"]
     for side in SIDES:
@@ -50,6 +56,16 @@ def safety_zones(cfg: dict) -> tuple[dict, dict, list[str]]:
                              f"hoặc tăng max_deceleration_mps2 (hoặc dùng safety.zones_from_motion=false)")
                 table[side] = ZONE_LIMIT_M
     return ({k: _r3(v) for k, v in stop.items()}, {k: _r3(max(slow[k], stop[k])) for k in SIDES}, notes)
+
+
+def _guard_speed(cfg: dict) -> float:
+    """Trần tốc độ an toàn với speed_guard (vô hạn nếu tắt -> trả max_linear)."""
+    m, s = cfg["motion"], cfg["safety"]
+    if not s.get("speed_guard", False):
+        return m["max_linear_velocity_mps"]
+    a, t = m["max_deceleration_mps2"], s["reaction_time_s"]
+    free = max(0.0, s.get("guard_range_m", 3.0) - s["margin_m"])
+    return min(m["max_linear_velocity_mps"], -a * t + math.sqrt((a * t) ** 2 + 2.0 * a * free))
 
 
 def derive(cfg: dict) -> dict:
@@ -69,6 +85,10 @@ def derive(cfg: dict) -> dict:
             m["max_linear_velocity_mps"], m["max_deceleration_mps2"], cfg["safety"]["reaction_time_s"],
             cfg["safety"]["margin_m"])),
         "zones": {"stop": stop, "slow": slow},
+        "speed_guard": {"enabled": bool(cfg["safety"].get("speed_guard", False)),
+                        "decel_mps2": m["max_deceleration_mps2"], "reaction_s": cfg["safety"]["reaction_time_s"],
+                        "margin_m": cfg["safety"]["margin_m"], "range_m": cfg["safety"].get("guard_range_m", 3.0)},
+        "speed_ceiling_mps": _r3(_guard_speed(cfg)),
         "lidar_topics": lidar_topics,
         "notes": notes,
     }

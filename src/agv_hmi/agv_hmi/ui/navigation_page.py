@@ -21,12 +21,13 @@ import os
 import copy
 import math
 import json
+import time
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QSplitter, QSpinBox,
     QGroupBox, QLabel, QPushButton, QScrollArea,
     QListWidget, QListWidgetItem, QLineEdit,
-    QFileDialog, QMessageBox, QFrame, QComboBox,
+    QFileDialog, QMessageBox, QFrame, QComboBox, QDoubleSpinBox,
     QStackedWidget, QButtonGroup, QCheckBox
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer
@@ -45,6 +46,9 @@ from agv_hmi.core import waypoint_model as WM
 from agv_hmi.ui import route_style as RS
 from agv_hmi.ui import exec_i18n  # noqa: F401  (đăng ký chuỗi bn_*/aut_*)
 import agv_hmi.ui.route_manager as RM
+from agv_hmi.core import acs_graph as AG
+from agv_hmi.ui.acs_route_panel import AcsRoutePanel
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 NEAR_WP_M = 0.30     # click gần điểm có sẵn hơn ngưỡng này (m) => chọn điểm thay vì thêm mới
 
@@ -82,8 +86,10 @@ class NavigationPage(QWidget):
     pause_signal         = pyqtSignal()   # FIX: thêm signal pause
     resume_signal        = pyqtSignal()   # FIX: thêm signal resume
     save_route_signal    = pyqtSignal(str, str, list, str)   # name, map_path, wps, route_id
+    dock_teach_signal    = pyqtSignal(str)                   # 4.23: JSON lệnh "teach" -> /agv/dock/command
     nav_launch_toggle_signal = pyqtSignal(bool)               # True=start, False=stop
     robot_type_changed   = pyqtSignal(str)                    # "agv" | "forklift"
+    acs_propose_signal   = pyqtSignal(dict)                   # 4.19: đề xuất route -> MainWindow -> cầu MQTT -> ACS
 
     def __init__(self, role: str = "operator"):
         super().__init__()
@@ -317,6 +323,40 @@ class NavigationPage(QWidget):
             tbl.addWidget(self._visits_lbl)
             tbl.addWidget(self._junction_note)
 
+            # 4.23: hướng robot tại điểm + dừng/đi qua
+            self._hd_title = _lbl(tr("navp_heading"))
+            hd_row = QHBoxLayout()
+            self._hd_mode = QComboBox()
+            self._hd_mode.addItem(tr("navp_heading_auto"), "auto")
+            self._hd_mode.addItem(tr("navp_heading_fixed"), "fixed")
+            self._hd_mode.activated.connect(self._on_heading_changed)
+            self._hd_spin = QDoubleSpinBox()
+            self._hd_spin.setRange(-180.0, 180.0)
+            self._hd_spin.setSingleStep(5.0)
+            self._hd_spin.setDecimals(1)
+            self._hd_spin.setSuffix(" °")
+            self._hd_spin.setWrapping(True)
+            self._hd_spin.valueChanged.connect(self._on_heading_changed)
+            self._hd_robot_btn = _btn(tr("navp_heading_robot"), "", h=28)
+            self._hd_robot_btn.clicked.connect(self._heading_from_robot)
+            hd_row.addWidget(self._hd_spin, 1)
+            hd_row.addWidget(self._hd_robot_btn)
+            self._hd_note = _lbl(tr("navp_heading_note"))
+            self._hd_note.setWordWrap(True)
+            self._hd_note.setObjectName("HintLabel")
+            self._stop_title = _lbl(tr("navp_stop"))
+            self._stop_combo = QComboBox()
+            self._stop_combo.addItem(tr("navp_stop_auto"), None)
+            self._stop_combo.addItem(tr("navp_stop_yes"), True)
+            self._stop_combo.addItem(tr("navp_stop_no"), False)
+            self._stop_combo.activated.connect(self._on_stop_changed)
+            tbl.addWidget(self._hd_title)
+            tbl.addWidget(self._hd_mode)
+            tbl.addLayout(hd_row)
+            tbl.addWidget(self._hd_note)
+            tbl.addWidget(self._stop_title)
+            tbl.addWidget(self._stop_combo)
+
             self._st_title = _lbl(tr("navp_station"))
             st_row = QHBoxLayout()
             self._station_combo = QComboBox()
@@ -333,12 +373,13 @@ class NavigationPage(QWidget):
 
             self._task_editor = TaskEditor()
             self._task_editor.tasks_changed.connect(self._on_tasks_changed)
+            self._task_editor.dock_teach_requested.connect(self._request_dock_teach)     # 4.23
             tbl.addWidget(self._task_editor)
             self._task_box.setVisible(False)
             lay.addWidget(self._task_box)
 
             # Lưu lộ trình
-            save_box = QGroupBox("LƯU LỘ TRÌNH")
+            save_box = QGroupBox(T("LƯU LỘ TRÌNH"))
             sl = QVBoxLayout(save_box)
             sl.setSpacing(6)
             sl.addWidget(QLabel(tr("route_name")))
@@ -350,8 +391,58 @@ class NavigationPage(QWidget):
             sl.addWidget(self._save_route_btn)
             lay.addWidget(save_box)
 
+        # 4.19: đồ thị chung ACS (xem cho mọi vai trò; đề xuất + bắt điểm cho Kỹ sư)
+        self._acs_panel = AcsRoutePanel(self._role, self)
+        self._acs_panel.propose_clicked.connect(self._acs_propose)
+        self._acs_panel.overlay_changed.connect(lambda _on: self._acs_apply_overlay())
+        lay.addWidget(self._acs_panel)
+
         lay.addStretch()
         self._update_summary()
+
+    # ── 4.19: đồ thị chung ACS ───────────────────────────────────────
+    def _acs_refresh_map(self):
+        if not hasattr(self, "_acs_panel"):
+            return
+        self._acs_panel.set_map(AG.map_id_for_yaml(self._selected_map_path))
+        self._acs_apply_overlay()
+
+    def _acs_apply_overlay(self):
+        g = self._acs_panel.graph if self._acs_panel.overlay_on() else {"nodes": [], "edges": []}
+        self.map_widget.set_acs_overlay(g["nodes"], g["edges"])
+
+    def on_acs_graph(self, summary: dict):
+        """Cầu MQTT báo đồ thị ACS mới (đã lưu cache)."""
+        if hasattr(self, "_acs_panel"):
+            self._acs_panel.on_graph_summary(summary)
+            self._acs_apply_overlay()
+
+    def on_acs_ack(self, ack: dict):
+        """Kết quả ACS: gắn mã nút ACS cho các điểm (lưu lộ trình để giữ lại)."""
+        if not hasattr(self, "_acs_panel"):
+            return
+        self._acs_panel.on_ack(ack)
+        if AG.apply_ack_mapping(self._waypoints, ack):
+            self._refresh_wp_list(keep=self._selected_wp_idx if self._selected_wp_idx >= 0 else None)
+
+    def _acs_propose(self):
+        stations = [st for st in ST.load() if self._station_matches_map(st)]
+        name = self._route_name.text().strip() if hasattr(self, "_route_name") else ""
+        try:
+            prop = AG.build_proposal(self._acs_panel.map_id, self._waypoints, route_name=name,
+                                     route_id=self._editing_route_id, stations=stations,
+                                     base_version=self._acs_panel.graph.get("version", 0))
+        except ValueError as exc:
+            self._acs_panel.show_error(str(exc))
+            return
+        self.acs_propose_signal.emit(prop)
+        self._acs_panel.show_sent()
+
+    def _acs_snap(self, wx: float, wy: float):
+        """(x, y, nút ACS|None): bắt điểm mới vào nút ACS gần nhất nếu bật."""
+        if not hasattr(self, "_acs_panel") or not self._acs_panel.snap_on():
+            return wx, wy, None
+        return AG.snap_point(self._acs_panel.graph["nodes"], wx, wy)
 
     def _build_robot_tab(self, lay):
         # ── Robot type: decides which task types the waypoints offer ──
@@ -367,10 +458,10 @@ class NavigationPage(QWidget):
         # ── NAV launch control ───────────────────────────────────
         nav_box = QGroupBox("NAV2")
         nav_lay = QVBoxLayout(nav_box)
-        self._nav_toggle_btn = _btn("▶ Bật NAV", "BtnSuccess", h=34)
+        self._nav_toggle_btn = _btn(T("▶ Bật NAV"), "BtnSuccess", h=34)
         self._nav_toggle_btn.setCheckable(True)
         self._nav_toggle_btn.toggled.connect(self._on_nav_toggle)
-        self._nav_launch_lbl = _lbl("navigation.launch.py chưa chạy")
+        self._nav_launch_lbl = _lbl(T("navigation.launch.py chưa chạy"))
         self._nav_launch_lbl.setWordWrap(True)
         nav_lay.addWidget(self._nav_toggle_btn)
         nav_lay.addWidget(self._nav_launch_lbl)
@@ -400,6 +491,7 @@ class NavigationPage(QWidget):
         self._pose_btn = _btn(tr("nav_pose_enable"), h=30)
         self._pose_btn.setCheckable(True)
         self._pose_btn.toggled.connect(self._toggle_pose_mode)
+        self._pose_box = pe_box                                            # 4.26: mở nhanh từ bảng người vận hành
         pel.addWidget(hint)
         pel.addWidget(self._pose_btn)
         lay.addWidget(pe_box)
@@ -543,6 +635,8 @@ class NavigationPage(QWidget):
         return wrap
 
     def _retranslate_panel(self):
+        if hasattr(self, "_acs_panel"):
+            self._acs_panel.retranslate()
         self._tab_btns[0].setText(tr("navp_tab_route"))
         self._tab_btns[1].setText(tr("navp_tab_robot"))
         self._map_box.setTitle(tr("navp_map_group"))
@@ -588,14 +682,14 @@ class NavigationPage(QWidget):
     def set_nav_launch_running(self, running: bool, text: str = ""):
         self._nav_toggle_btn.blockSignals(True)
         self._nav_toggle_btn.setChecked(running)
-        self._nav_toggle_btn.setText("⬛ Tắt NAV" if running else "▶ Bật NAV")
+        self._nav_toggle_btn.setText(T("⬛ Tắt NAV") if running else T("▶ Bật NAV"))
         self._nav_toggle_btn.setObjectName("BtnDanger" if running else "BtnSuccess")
         self._nav_toggle_btn.style().unpolish(self._nav_toggle_btn)
         self._nav_toggle_btn.style().polish(self._nav_toggle_btn)
         self._nav_toggle_btn.blockSignals(False)
         self._nav_launch_lbl.setText(
-            text or ("navigation.launch.py đang chạy" if running
-                     else "navigation.launch.py chưa chạy"))
+            text or (T("navigation.launch.py đang chạy") if running
+                     else T("navigation.launch.py chưa chạy")))
 
     # ── Joystick overlay ─────────────────────────────────────────────
 
@@ -617,6 +711,7 @@ class NavigationPage(QWidget):
     # ── Public API ───────────────────────────────────────────────────
 
     def update_pose(self, x: float, y: float, yaw: float):
+        self._robot_yaw = float(yaw)                     # 4.23: nút "Theo robot"
         self._x_lbl.setText(f"X:    {x:.3f} m")
         self._y_lbl.setText(f"Y:    {y:.3f} m")
         self._yaw_lbl.setText(f"Yaw:  {math.degrees(yaw):.1f} °")
@@ -667,15 +762,16 @@ class NavigationPage(QWidget):
         if not mp or not os.path.exists(mp):
             self._selected_map_path = ""
             self._map_lbl.setText(tr("route_map_none"))
-            self.set_status(f"Map không tồn tại: {path}")
+            self.set_status(T("Map không tồn tại: {}", path))
             return False
         try:
             self.map_widget.load_map_file(mp)
         except Exception as e:
-            self.set_status(f"Không load được map: {e}")
+            self.set_status(T("Không load được map: {}", e))
             return False
         self._selected_map_path = mp
         self._map_lbl.setText(os.path.basename(mp))
+        self._acs_refresh_map()
         return True
 
     # ── Robot type (AGV / fork lift) ─────────────────────────────────
@@ -717,7 +813,7 @@ class NavigationPage(QWidget):
         if hasattr(self, "_route_name"):
             self._route_name.setText(str(route.get("name", "")))
         self._start_btn.setEnabled(bool(self._waypoints) and map_ok)
-        self.set_status(f"Đang chỉnh sửa lộ trình: {route.get('name', '-')}")
+        self.set_status(T("Đang chỉnh sửa lộ trình: {}", route.get('name', '-')))
 
     # ── Waypoint logic ───────────────────────────────────────────────
 
@@ -840,7 +936,16 @@ class NavigationPage(QWidget):
             if hit >= 0:
                 self._wp_list.setCurrentRow(hit)
             return
+        wx, wy, acs_node = self._acs_snap(wx, wy)
         act, pos = WM.append_click(self._waypoints, wx, wy, self._new_type, NEAR_WP_M)
+        if act == "new" and acs_node is not None:          # 4.19: điểm mới trùng nút ACS => mang mã + tên nút
+            wp = self._waypoints[pos]
+            wp["acs_node"] = str(acs_node.get("id", ""))
+            if acs_node.get("label") and not wp.get("name"):
+                wp["name"] = str(acs_node["label"])[:40]
+            t = AG.ACS_TO_HMI.get(str(acs_node.get("type", "")))
+            if t and t != WM.JUNCTION:                        # loại nút ACS là chuẩn (trạm sạc, cửa thang…)
+                WM.set_node_type(self._waypoints, pos, t)
         if act == "same":
             self._wp_hint.setText(tr("navp_same_node"))
             self._wp_list.setCurrentRow(pos)
@@ -937,10 +1042,71 @@ class NavigationPage(QWidget):
                 self._visits_lbl.setText("")
             self._visits_lbl.setVisible(len(vs) > 1)
             self._junction_note.setVisible(t == WM.JUNCTION)
+            self._load_heading_ui(row)                                                  # 4.23
             self._reload_stations()
             self._task_editor.load_tasks(wp.get("tasks", []))
             self._task_editor.setVisible(WM.allows_tasks(t))
             self._task_box.setVisible(True)
+
+    # ── 4.23: hướng robot tại điểm / dừng-đi qua / dạy docking ─────────────
+    def _load_heading_ui(self, row: int):
+        wp = self._waypoints[row]
+        h = WM.heading_deg(wp)
+        for w in (self._hd_mode, self._hd_spin, self._stop_combo):
+            w.blockSignals(True)
+        self._hd_mode.setCurrentIndex(0 if h is None else 1)
+        self._hd_spin.setValue(h if h is not None else round(math.degrees(WM.yaw_of(self._waypoints, row)), 1))
+        self._hd_spin.setEnabled(h is not None)
+        self._stop_combo.setCurrentIndex({None: 0, True: 1, False: 2}.get(wp.get("stop"), 0))
+        for w in (self._hd_mode, self._hd_spin, self._stop_combo):
+            w.blockSignals(False)
+
+    def _on_heading_changed(self, *_):
+        i = self._selected_wp_idx
+        if not (0 <= i < len(self._waypoints)):
+            return
+        if self._hd_mode.currentData() == "fixed":
+            self._waypoints[i]["heading"] = round(self._hd_spin.value(), 1)
+            self._hd_spin.setEnabled(True)
+        else:
+            self._waypoints[i].pop("heading", None)
+            self._hd_spin.setEnabled(False)
+            self._hd_spin.blockSignals(True)
+            self._hd_spin.setValue(round(math.degrees(WM.yaw_of(self._waypoints, i)), 1))
+            self._hd_spin.blockSignals(False)
+        self._refresh_wp_list(keep=i)
+
+    def _heading_from_robot(self):
+        i = self._selected_wp_idx
+        if 0 <= i < len(self._waypoints):
+            self._hd_mode.setCurrentIndex(1)
+            self._hd_spin.setValue(round(math.degrees(getattr(self, "_robot_yaw", 0.0)), 1))
+            self._on_heading_changed()
+
+    def _on_stop_changed(self, *_):
+        i = self._selected_wp_idx
+        if 0 <= i < len(self._waypoints):
+            v = self._stop_combo.currentData()
+            if v is None:
+                self._waypoints[i].pop("stop", None)
+            else:
+                self._waypoints[i]["stop"] = bool(v)
+            self._load_heading_ui(i)
+            self._refresh_wp_list(keep=i)
+
+    def _request_dock_teach(self, profile: dict):
+        self._dock_teach_id = f"teach-{int(time.time() * 1000)}"
+        self.dock_teach_signal.emit(json.dumps({"id": self._dock_teach_id, "cmd": "teach", "profile": profile}))
+
+    def on_dock_status(self, payload: str):
+        """4.23: /agv/dock/status. Kết quả "teach" -> điền vào task băng tải đang sửa."""
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        if self._role == "engineer" and d.get("id") == getattr(self, "_dock_teach_id", None) \
+                and d.get("state") in ("TAUGHT", "FAILED"):
+            self._task_editor.apply_dock_teach(d)
 
     def _on_tasks_changed(self, tasks: list[dict]):
         """TaskEditor emit → lưu vào waypoint đang chọn."""
@@ -1035,6 +1201,11 @@ class NavigationPage(QWidget):
                 self._task_box.setVisible(False)
         self._wp_list.blockSignals(False)
         self.map_widget.set_waypoints(pts)
+        # 4.23: mũi tên hướng robot tại từng điểm (liền = cố định, nét đứt = tự động; vòng tròn = dừng)
+        self.map_widget.set_waypoint_headings([
+            (float(w["x"]), float(w["y"]), WM.yaw_of(self._waypoints, k), WM.heading_deg(w) is not None,
+             WM.stops_at(self._waypoints, k), WM.dock_task(w) is not None)
+            for k, w in enumerate(self._waypoints)])
         sel = self._selected_wp_idx
         self.map_widget.set_selected_waypoint(sel if 0 <= sel < len(pts) else -1)
         self._update_wp_buttons(sel)
@@ -1068,14 +1239,14 @@ class NavigationPage(QWidget):
     def _save_route(self):
         name = self._route_name.text().strip()
         if not name:
-            QMessageBox.warning(self, "Lỗi", "Vui lòng nhập tên lộ trình.")
+            QMessageBox.warning(self, T("Lỗi"), T("Vui lòng nhập tên lộ trình."))
             return
         if not self._waypoints:
-            QMessageBox.warning(self, "Lỗi", "Chưa có waypoint nào.")
+            QMessageBox.warning(self, T("Lỗi"), T("Chưa có waypoint nào."))
             return
         mp = self._normalize_map_path(self._selected_map_path)
         if not mp or not os.path.exists(mp):
-            QMessageBox.warning(self, "Lỗi", "Route phải có map .yaml hợp lệ trước khi lưu.")
+            QMessageBox.warning(self, T("Lỗi"), T("Route phải có map .yaml hợp lệ trước khi lưu."))
             return
         self._selected_map_path = mp
         self.save_route_signal.emit(
@@ -1090,7 +1261,7 @@ class NavigationPage(QWidget):
         if not self._waypoints:
             return
         if not self._has_valid_map():
-            QMessageBox.warning(self, "Lỗi", "Chưa có map hợp lệ, không thể chạy mission.")
+            QMessageBox.warning(self, T("Lỗi"), T("Chưa có map hợp lệ, không thể chạy mission."))
             return
         self.run_mission_signal.emit(copy.deepcopy(self._waypoints))
 
@@ -1113,8 +1284,21 @@ class NavigationPage(QWidget):
         self._vel_panel.retranslate()
         self._pose_btn.setText(tr("nav_pose_enable"))
         self._nav_toggle_btn.setText(
-            "⬛ Tắt NAV" if self._nav_toggle_btn.isChecked() else "▶ Bật NAV")
+            T("⬛ Tắt NAV") if self._nav_toggle_btn.isChecked() else T("▶ Bật NAV"))
         self._start_btn.setText(tr("nav_start"))
         self._stop_btn.setText(tr("nav_stop"))
         self._pause_btn.setText(tr("nav_pause"))
         self._resume_btn.setText(tr("nav_resume"))
+
+    # 4.26: bảng người vận hành bấm "Đặt vị trí" -> mở tab Robot và bật chế độ đặt vị trí trên map
+    def open_pose_estimate(self):
+        try:
+            for i in range(self._stack.count()):
+                if self._stack.widget(i).isAncestorOf(self._pose_box):
+                    self._stack.setCurrentIndex(i)
+                    b = self._tab_group.button(i)
+                    if b is not None:
+                        b.setChecked(True)
+            self._pose_btn.setChecked(True)
+        except Exception as exc:
+            print(f"[Nav] open_pose_estimate: {exc}")

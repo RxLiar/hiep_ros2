@@ -287,3 +287,45 @@ if __name__ == "__main__":
             except Exception as e:                      # noqa: BLE001
                 import traceback; fails += 1; print("FAIL", name, repr(e)); traceback.print_exc(limit=3)
     sys.exit(1 if fails else 0)
+
+
+def test_localization_lost_pauses_running_mission_425():
+    n, _ = make_node(); mode(n, 1)
+    n.subs["/agv/hmi/order_raw"](M.String(data=order("L1", [nav(1, x=5.0), nav(2, x=9.0)])))
+    run(n, 0.4)
+    assert last_state(n).state == MS.STATE_EXECUTING
+    loc = lambda s: n.subs["/localization/quality"](M.String(data=json.dumps({"state": s})))
+    loc("degraded"); run(n, 0.4)
+    assert last_state(n).state == MS.STATE_EXECUTING, "định vị kém: chỉ giảm tốc, không dừng nhiệm vụ"
+    loc("lost"); run(n, 0.4)
+    assert last_state(n).state == MS.STATE_PAUSED and "localization" in n._detail
+    loc("ok"); run(n, 0.4)
+    assert last_state(n).state == MS.STATE_PAUSED, "không tự chạy lại: người vận hành kiểm tra rồi RESUME"
+    hmi_action(n, "RESUME"); run(n, 0.4)
+    assert last_state(n).state == MS.STATE_EXECUTING
+
+
+def test_operator_at_robot_can_confirm_and_resume_own_pause_under_acs_426():
+    n, _ = make_node(); mode(n, 2)                                     # ACS_AUTO
+    n.subs["/agv/acs/order_raw"](M.String(data=order("A9", [nav(1, x=30.0), nav(2, x=60.0)])))
+    run(n, 0.4)
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING   # không có gì để tiếp tục
+    hmi_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING, "HMI tự tạm dừng thì tự tiếp tục được"
+    acs_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_PAUSED, "không mở được lần tạm dừng do ACS ra lệnh"
+    acs_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING
+    n.subs["/localization/quality"](M.String(data=json.dumps({"state": "lost"})))
+    assert n._state == MS.STATE_PAUSED
+    n.subs["/localization/quality"](M.String(data=json.dumps({"state": "ok"})))
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING, "sau khi đặt lại vị trí, người tại xe cho chạy tiếp"
+    hmi_action(n, "CONFIRM"); assert n._step_idx == 0, "không ở bước xác nhận: không nhận"
+    hmi_action(n, "CANCEL"); assert n._order is not None, "HMI vẫn không huỷ được order của ACS"
+
+    m, _ = make_node(); mode(m, 2)
+    m.subs["/agv/acs/order_raw"](M.String(data=order("A10", [{"action": "CONFIRM", "params": {"prompt": "Dỡ hàng"}},
+                                                             nav(2)])))
+    run(m, 3)
+    assert last_state(m).state == MS.STATE_WAITING_CONFIRM
+    hmi_action(m, "CONFIRM"); run(m, 5)
+    assert last_state(m).state == MS.STATE_COMPLETED, "người tại xe xác nhận dỡ hàng dưới quyền ACS"

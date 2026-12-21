@@ -39,7 +39,7 @@ def test_symbols_are_distinct_shapes_and_colors():
     from PyQt6.QtGui import QImage, QPainter, QColor
     from agv_hmi.ui import route_style as RS
     seen = {}
-    for kind in ("work", "home", "junction", "charge", "end"):
+    for kind in ("work", "home", "junction", "charge", "end", "elevator"):   # 4.19: thêm cửa thang máy
         img = QImage(60, 60, QImage.Format.Format_ARGB32); img.fill(QColor(235, 238, 242))
         p = QPainter(img); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         RS.draw_symbol(p, 30, 30, kind, 14, RS.TYPE_COLOR[kind], label="" if kind == "charge" else "1"); p.end()
@@ -48,7 +48,7 @@ def test_symbols_are_distinct_shapes_and_colors():
         assert painted > 150, kind
     assert seen["junction"] != seen["work"] != seen["home"]                 # diện tích khác nhau = hình khác nhau
     cols = {k: RS.TYPE_COLOR[k].name() for k in RS.TYPE_COLOR}
-    assert len(set(cols.values())) == 5
+    assert len(set(cols.values())) == len(RS.TYPE_COLOR) == 6           # mỗi loại một màu riêng
     for k in RS.TYPE_COLOR:
         assert not RS.type_icon(k).isNull()
 

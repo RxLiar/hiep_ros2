@@ -1,9 +1,10 @@
 """charge_i18n.py - chuỗi cho tự về sạc (4.17.0). Cột: vi, en (ko/ja/zh dùng bản en)."""
 from agv_hmi.ui.i18n import _S
+from agv_hmi.ui.i18n_ko_426 import ko_for as _ko_for   # 4.26.1: tiếng Hàn
 
 
 def _add(key, vi, en, ko=None, ja=None, zh=None):
-    _S[key] = {"vi": vi, "en": en, "ko": ko or en, "ja": ja or en, "zh": zh or en}
+    _S[key] = {"vi": vi, "en": en, "ko": ko or _ko_for(key, en), "ja": ja or en, "zh": zh or en}
 
 
 # Cài đặt

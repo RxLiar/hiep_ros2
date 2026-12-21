@@ -1,0 +1,143 @@
+[2.564s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_hmi': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_hmi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_hmi build --build-base /home/hiep0247/hiep_ros2/src/build/agv_hmi/build install --record /home/hiep0247/hiep_ros2/src/build/agv_hmi/install.log --single-version-externally-managed install_data
+[2.865s] running egg_info
+[2.866s] creating ../build/agv_hmi/agv_hmi.egg-info
+[2.892s] writing ../build/agv_hmi/agv_hmi.egg-info/PKG-INFO
+[2.893s] writing dependency_links to ../build/agv_hmi/agv_hmi.egg-info/dependency_links.txt
+[2.894s] writing entry points to ../build/agv_hmi/agv_hmi.egg-info/entry_points.txt
+[2.894s] writing requirements to ../build/agv_hmi/agv_hmi.egg-info/requires.txt
+[2.895s] writing top-level names to ../build/agv_hmi/agv_hmi.egg-info/top_level.txt
+[2.895s] writing manifest file '../build/agv_hmi/agv_hmi.egg-info/SOURCES.txt'
+[2.931s] reading manifest file '../build/agv_hmi/agv_hmi.egg-info/SOURCES.txt'
+[2.932s] writing manifest file '../build/agv_hmi/agv_hmi.egg-info/SOURCES.txt'
+[2.932s] running build
+[2.932s] running build_py
+[2.932s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build
+[2.933s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib
+[2.933s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi
+[2.933s] copying agv_hmi/__init__.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi
+[2.933s] copying agv_hmi/version.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi
+[2.934s] copying agv_hmi/main.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi
+[2.934s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.934s] copying agv_hmi/ros/__init__.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.934s] copying agv_hmi/ros/map_saver.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.934s] copying agv_hmi/ros/debug_tf_clock.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.934s] copying agv_hmi/ros/ros_node.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.935s] copying agv_hmi/ros/nav_client.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros
+[2.935s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/fleet
+[2.935s] copying agv_hmi/fleet/__init__.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/fleet
+[2.935s] copying agv_hmi/fleet/map_registry.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/fleet
+[2.936s] creating /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.936s] copying agv_hmi/ui/__init__.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.936s] copying agv_hmi/ui/title_bar.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.936s] copying agv_hmi/ui/theme_manager.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.936s] copying agv_hmi/ui/home_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.936s] copying agv_hmi/ui/velocity_input.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.937s] copying agv_hmi/ui/fleet_map_widget.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.937s] copying agv_hmi/ui/main_window.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.937s] copying agv_hmi/ui/map_library_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.937s] copying agv_hmi/ui/language_selector.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.938s] copying agv_hmi/ui/task_editor.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.938s] copying agv_hmi/ui/process_manager.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.938s] copying agv_hmi/ui/map_widget.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/mission_logger.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/login_dialog.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/mapping_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/fleet_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/routes_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/error_header.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.939s] copying agv_hmi/ui/joystick_widget.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/route_manager.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/navigation_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/conveyor_panel.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/settings_page.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/i18n.py -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.940s] copying agv_hmi/ui/style_dark.qss -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.941s] copying agv_hmi/ui/style_light.qss -> /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui
+[2.943s] running install
+[2.947s] running install_lib
+[2.969s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi
+[2.969s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/__init__.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi
+[2.969s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/version.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi
+[2.969s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.969s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros/__init__.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.969s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros/map_saver.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros/debug_tf_clock.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros/ros_node.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ros/nav_client.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros
+[2.970s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/fleet
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/fleet/__init__.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/fleet
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/fleet/map_registry.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/fleet
+[2.970s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/__init__.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.970s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/title_bar.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/theme_manager.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/home_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/velocity_input.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/fleet_map_widget.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/main_window.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/map_library_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/language_selector.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/task_editor.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.971s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/process_manager.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/map_widget.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/mission_logger.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/login_dialog.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/mapping_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/fleet_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/routes_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.972s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/error_header.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/joystick_widget.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/style_dark.qss -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/route_manager.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/navigation_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/conveyor_panel.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/style_light.qss -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.973s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/settings_page.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.974s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/ui/i18n.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui
+[2.974s] copying /home/hiep0247/hiep_ros2/src/build/agv_hmi/build/lib/agv_hmi/main.py -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi
+[2.974s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/__init__.py to __init__.cpython-312.pyc
+[2.974s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/version.py to version.cpython-312.pyc
+[2.975s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros/__init__.py to __init__.cpython-312.pyc
+[2.975s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros/map_saver.py to map_saver.cpython-312.pyc
+[2.976s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros/debug_tf_clock.py to debug_tf_clock.cpython-312.pyc
+[2.976s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros/ros_node.py to ros_node.cpython-312.pyc
+[2.980s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ros/nav_client.py to nav_client.cpython-312.pyc
+[2.981s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/fleet/__init__.py to __init__.cpython-312.pyc
+[2.981s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/fleet/map_registry.py to map_registry.cpython-312.pyc
+[2.984s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/__init__.py to __init__.cpython-312.pyc
+[2.984s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/title_bar.py to title_bar.cpython-312.pyc
+[2.985s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/theme_manager.py to theme_manager.cpython-312.pyc
+[2.986s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/home_page.py to home_page.cpython-312.pyc
+[2.988s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/velocity_input.py to velocity_input.cpython-312.pyc
+[2.989s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/fleet_map_widget.py to fleet_map_widget.cpython-312.pyc
+[2.992s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/main_window.py to main_window.cpython-312.pyc
+[3.003s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/map_library_page.py to map_library_page.cpython-312.pyc
+[3.005s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/language_selector.py to language_selector.cpython-312.pyc
+[3.007s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/task_editor.py to task_editor.cpython-312.pyc
+[3.010s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/process_manager.py to process_manager.cpython-312.pyc
+[3.011s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/map_widget.py to map_widget.cpython-312.pyc
+[3.015s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/mission_logger.py to mission_logger.cpython-312.pyc
+[3.016s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/login_dialog.py to login_dialog.cpython-312.pyc
+[3.018s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/mapping_page.py to mapping_page.cpython-312.pyc
+[3.020s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/fleet_page.py to fleet_page.cpython-312.pyc
+[3.024s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/routes_page.py to routes_page.cpython-312.pyc
+[3.036s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/error_header.py to error_header.cpython-312.pyc
+[3.037s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/joystick_widget.py to joystick_widget.cpython-312.pyc
+[3.038s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/route_manager.py to route_manager.cpython-312.pyc
+[3.039s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/navigation_page.py to navigation_page.cpython-312.pyc
+[3.043s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/conveyor_panel.py to conveyor_panel.cpython-312.pyc
+[3.045s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/settings_page.py to settings_page.cpython-312.pyc
+[3.046s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/ui/i18n.py to i18n.cpython-312.pyc
+[3.051s] byte-compiling /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi/main.py to main.cpython-312.pyc
+[3.058s] running install_data
+[3.058s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/share/ament_index
+[3.058s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/share/ament_index/resource_index
+[3.058s] creating /home/hiep0247/hiep_ros2/src/install/agv_hmi/share/ament_index/resource_index/packages
+[3.058s] copying resource/agv_hmi -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/share/ament_index/resource_index/packages
+[3.058s] copying package.xml -> /home/hiep0247/hiep_ros2/src/install/agv_hmi/share/agv_hmi
+[3.059s] running install_egg_info
+[3.090s] Copying ../build/agv_hmi/agv_hmi.egg-info to /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages/agv_hmi-4.2.0-py3.12.egg-info
+[3.090s] running install_scripts
+[3.232s] Installing hmi script to /home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/agv_hmi
+[3.232s] writing list of installed files to '/home/hiep0247/hiep_ros2/src/build/agv_hmi/install.log'
+[3.260s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_hmi' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/hiep0247/hiep_ros2/src/build/agv_hmi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/src/install/agv_hmi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../build/agv_hmi build --build-base /home/hiep0247/hiep_ros2/src/build/agv_hmi/build install --record /home/hiep0247/hiep_ros2/src/build/agv_hmi/install.log --single-version-externally-managed install_data

@@ -7,6 +7,7 @@ from PyQt6.QtGui import QMouseEvent, QPixmap
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.language_selector import LanguageSelector
 from agv_hmi.ui.nav_button import IconButton
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 LOGO_PATH = "/home/hiep0247/Downloads/TBD_logo.png"
 
@@ -55,8 +56,9 @@ class TitleBar(QWidget):
         self._set_logo()
         lay.addWidget(self._logo)
 
-        self._name_lbl = QLabel("Thái Bình Dương AMRA")
-        self._name_lbl.setStyleSheet("font-size:13px;font-weight:700;color:#E6EDF3;background:transparent;")
+        self._name_lbl = QLabel(T("Thái Bình Dương AMRA"))
+        self._name_lbl.setObjectName("TitleAppName")   # 4.26.1: màu theo giao diện (style_*.qss)
+        self._name_lbl.setStyleSheet("font-size:13px;font-weight:700;background:transparent;")
         lay.addWidget(self._name_lbl)
 
         self._page_lbl = QLabel("")
@@ -250,7 +252,7 @@ class TitleBar(QWidget):
         self._focus_btn.setToolTip(tr("tb_focus_tip"))
         self._estop_btn.setText(tr("estop_btn"))
         self._estop_btn.setToolTip(tr("estop_tip"))
-        self._name_lbl.setText("Thái Bình Dương AMRA")
+        self._name_lbl.setText(T("Thái Bình Dương AMRA"))
         self.set_safety_chip(self._safety_state)
         self.set_nav_chip(self._nav_state)
         self.set_mission_chip(*self._mission_state)

@@ -49,8 +49,8 @@ sensors:
 
 navigation:
   controller_frequency_hz: 20.0
-  xy_goal_tolerance_m: 0.3        # today's Nav2 value; use a tighter goal checker only for docking
-  yaw_goal_tolerance_rad: 0.3
+  xy_goal_tolerance_m: 0.08       # 4.23 (cũ 0.3); độ chính xác 2 cm khi nhận hàng do agv_docking làm
+  yaw_goal_tolerance_rad: 0.10    # 4.23 (cũ 0.3 ≈ 17°)
 
 battery:
   nominal_voltage_v: 25.6

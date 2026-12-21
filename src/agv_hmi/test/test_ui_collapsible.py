@@ -64,7 +64,14 @@ check(sb.isVisible() and sb.width() == Sidebar.EXPANDED_W and not panel.is_colla
 j = w._nav._joystick
 check(not j.is_collapsed(), "joystick open")
 j.toggle_collapsed(); spin(400)
-check(j.is_collapsed() and j.mask().boundingRect().width() < 60, "joystick folded to the chip")
+# 4.26: kỹ sư vẫn bấm được nút tắt vùng an toàn khi joystick thu gọn -> vùng nhận chuột = chip + nút đó,
+# phần còn lại (giữa bàn điều khiển) để bản đồ bên dưới dùng được
+m = j.mask()
+from PyQt6.QtCore import QPoint
+area = sum(1 for x in range(0, j.width(), 4) for y in range(0, j.height(), 4) if m.contains(QPoint(x, y)))
+check(j.is_collapsed() and m.contains(QPoint(int(j._chip_c.x()), int(j._chip_c.y())))
+      and not m.contains(QPoint(int(j._center.x()), int(j._center.y())))
+      and area < 0.4 * (j.width() // 4) * (j.height() // 4), "joystick folded to the chip")
 j.toggle_collapsed(); spin(400)
 check(not j.is_collapsed() and j.mask().isEmpty(), "joystick open again")
 

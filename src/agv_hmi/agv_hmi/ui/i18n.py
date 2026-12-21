@@ -58,7 +58,7 @@ _S = {
     "app_name": {
         "vi": "AMR Pacific Autonomous Robot",
         "en": "AMR Pacific Autonomous Robot",
-        "ko": "AMR 부산 자율 로봇",
+        "ko": "AMR Pacific 자율 주행 로봇",          # 4.26: bản cũ dịch nhầm "Pacific" thành 부산 (Busan)
         "ja": "AMR Pacific 自律走行ロボット",
         "zh": "AMR Pacific 自主移动机器人"
     },
@@ -1490,5 +1490,30 @@ def tr(key: str, *args) -> str:
     return text
 
 
+def T(vi: str, *args) -> str:
+    """4.26: dịch theo CÂU GỐC tiếng Việt (kiểu gettext). Bảng dịch ở i18n_src.SRC = {câu gốc: {en, ko, ...}}.
+    Không có bản dịch -> tiếng Anh -> câu gốc. ``args`` thay vào các chỗ {} như str.format."""
+    text = vi
+    if _lang != "vi":
+        row = _SRC.get(vi)
+        if row:
+            text = row.get(_lang) or row.get("en") or vi
+    if args:
+        try:
+            text = text.format(*args)
+        except (IndexError, KeyError, ValueError):
+            try:
+                text = vi.format(*args)
+            except (IndexError, KeyError, ValueError):
+                pass
+    return text
+
+
+_SRC: dict = {}
+
 # Extra strings (4.5.0 features) are registered by i18n_extra; import last.
 from agv_hmi.ui import i18n_extra  # noqa: E402,F401
+from agv_hmi.ui.i18n_src import SRC as _SRC_TABLE  # noqa: E402  (4.26)
+_SRC.update(_SRC_TABLE)
+from agv_hmi.ui import i18n_ko_426 as _KO426  # noqa: E402  (4.26: bổ sung tiếng Hàn cho khoá cũ)
+_KO426.apply(_S)

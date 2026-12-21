@@ -21,6 +21,7 @@ from agv_hmi.core.map_cleaner import clean_map, CleanParams
 from agv_hmi.core import map_io
 from agv_hmi.ui.map_widget import MODE_GOAL, MODE_MEASURE, MODE_EDIT, EDIT_TOOLS
 from agv_hmi.core import zones as zones_io
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 MAPPING_CMD = ["ros2", "launch", "mec_mobile_navigation", "mapping.launch.py"]
@@ -64,6 +65,8 @@ class MappingPage(QWidget):
         self._opened_path = ""         # saved map opened for editing (empty = the live / cleaned map)
         self._clean_finished.connect(self._on_clean_finished)
         self._launcher = ManagedLaunch("Mapping", MAPPING_CMD, kill_patterns=MAPPING_KILL_PATTERNS)
+        self.nav_running_fn = None          # 4.26.1: MainWindow gắn -> biết Nav2 có đang chạy không
+        self.shares_nav_nodes = False
         self._is_mapping = False
         self._build()
 
@@ -150,7 +153,7 @@ class MappingPage(QWidget):
         self._reset_btn = _btn(tr("mapping_reset"))
         self._reset_btn.clicked.connect(self.map_widget._reset_view)
 
-        self._clear_btn = _btn("🧹 Xoá map hiện tại", "BtnDanger")
+        self._clear_btn = _btn(T("🧹 Xoá map hiện tại"), "BtnDanger")
         self._clear_btn.clicked.connect(self.clear_current_map)
 
         al.addWidget(self._save_btn)
@@ -163,9 +166,15 @@ class MappingPage(QWidget):
         lay.addWidget(self._build_zone_box())
         lay.addWidget(self._build_view_box())
 
-        lay.addStretch()
-        sa.setWidget(inner)
-        return sa
+        # 4.26.1: chia 3 tab như trang Điều hướng (Mapping · Sửa map · Hiển thị) để ít phải cuộn
+        from agv_hmi.ui.panel_tabs import PanelTabs, move_widgets
+        self._ptabs = PanelTabs([lambda: tr("page_mapping"), lambda: tr("ed_title"), lambda: "🗺 " + T("Hiển thị")],
+                                "mapping")
+        move_widgets(lay, {pose_box: 0, ctrl_box: 0, act_box: 0, self._vel_panel: 0,
+                           self._mc_box: 1, self._ed_box: 1, self._zn_box: 1, self._mv_box: 2}, self._ptabs)
+        self._ptabs.finish()
+        sa.deleteLater()
+        return self._ptabs
 
     # ── Map cleaning (HMI's own map) ────────────────────────────────
 
@@ -579,7 +588,9 @@ class MappingPage(QWidget):
             self._cleaned_view = False
             self.map_widget.end_edit()
             self._on_edit_ended()
-        ok, msg = self._launcher.start()
+        # 4.26.1: Nav2 đang chạy thì dùng chung ekf + laser_merger của nó (không chạy bộ thứ hai trùng tên)
+        self.shares_nav_nodes = bool(self.nav_running_fn and self.nav_running_fn())
+        ok, msg = self._launcher.start(extra_args=["ekf:=false", "merger:=false"] if self.shares_nav_nodes else [])
         self._status_lbl.setText(("🟢 " if ok else "❌ ") + msg)
         self._is_mapping = ok
 
@@ -616,7 +627,7 @@ class MappingPage(QWidget):
         self._mc_raw.setEnabled(False)
         self._mc_save.setEnabled(False)
         self.map_widget.clear_map()
-        self._status_lbl.setText("🧹 Đã xoá map hiển thị. Có thể mapping lại.")
+        self._status_lbl.setText(T("🧹 Đã xoá map hiển thị. Có thể mapping lại."))
 
     def _save_map(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -636,6 +647,8 @@ class MappingPage(QWidget):
         self._start_stop_btn.style().polish(self._start_stop_btn)
 
     def retranslate(self):
+        if hasattr(self, "_ptabs"):
+            self._ptabs.retranslate()                          # 4.26.1
         self._mc_box.setTitle(tr("mc_title"))
         for k, lbl in self._mc_labels.items():
             lbl.setText(tr(k))
@@ -663,4 +676,4 @@ class MappingPage(QWidget):
         self._start_stop_btn.setText(tr("mapping_stop") if self._launcher.is_running() else tr("mapping_start"))
         self._save_btn.setText(tr("mapping_save"))
         self._reset_btn.setText(tr("mapping_reset"))
-        self._clear_btn.setText("🧹 Xoá map hiện tại")
+        self._clear_btn.setText(T("🧹 Xoá map hiện tại"))

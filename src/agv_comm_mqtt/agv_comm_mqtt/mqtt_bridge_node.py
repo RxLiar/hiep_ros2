@@ -96,6 +96,10 @@ class MqttBridgeNode(Node):
             ("map_library_dir", ""),             # mặc định ~/maps (thư viện map của HMI)
             ("map_chunks_per_tick", 2),          # mảnh 24 KB mỗi 0,1 s (~480 KB/s)
             ("fleet_robot_id", ""),              # lọc /fleet/map_context theo robot_id Fleet; rỗng = nhận mọi
+            # --- 4.19: đề xuất route lên ACS + đồ thị làn chung ---
+            ("acs_routes_enabled", True),
+            ("acs_outbox_path", ""),             # mặc định ~/.agv_hmi/acs_outbox.json
+            ("acs_graph_dir", ""),               # mặc định ~/.agv_hmi/acs_graph
         ):
             self.declare_parameter(name, val)
 
@@ -115,6 +119,8 @@ class MqttBridgeNode(Node):
         self.topic_state = f"acs/v1/{self.robot_id}/state"
         self.topic_conn = f"acs/v1/{self.robot_id}/connection"
         self.topic_history = f"acs/v1/{self.robot_id}/history"
+        self.topic_factsheet = f"acs/v1/{self.robot_id}/factsheet"     # 4.26: model xe (retained)
+        self.topic_incident = f"acs/v1/{self.robot_id}/incident"       # 4.26: người vận hành báo sự cố
         self.topic_acs_hb = str(gp("acs_heartbeat_topic"))
         self._acs_link = AcsLinkTracker(float(gp("acs_heartbeat_timeout_s")), bool(gp("acs_heartbeat_required")))
 
@@ -173,6 +179,10 @@ class MqttBridgeNode(Node):
         self.create_subscription(String, "/agv/standalone/status", self._on_autonomy, latched)
         ctx_qos = QoSProfile(depth=20, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(String, "/fleet/map_context", self._on_map_context, ctx_qos)
+        # 4.26: HMI phát model xe (latched) và sự cố người vận hành báo
+        self._factsheet = ""
+        self.create_subscription(String, "/agv/robot_model", self._on_robot_model, latched)
+        self.create_subscription(String, "/agv/hmi/incident", self._on_hmi_incident, 10)
 
         self._mqtt_connected = False
         self._last_rx: float | None = None
@@ -182,6 +192,7 @@ class MqttBridgeNode(Node):
         self._last_conn_state = ""
         self._client = None
         self._map_sync = self._make_map_sync(gp) if bool(gp("map_sync_enabled")) else None
+        self._routes = self._make_routes(gp, latched) if bool(gp("acs_routes_enabled")) else None
 
         self._setup_mqtt(
             os.path.expanduser(str(gp("ca_cert"))),
@@ -195,6 +206,35 @@ class MqttBridgeNode(Node):
         self.create_timer(1.0, self._publish_health)
         if self._map_sync is not None:
             self.create_timer(0.1, self._map_sync.tick)
+        if self._routes is not None:
+            self.create_timer(1.0, self._routes.tick)
+
+    def _make_routes(self, gp, latched):
+        from agv_comm_mqtt.acs_routes import AcsRouteSync
+        self.route_ack_pub = self.create_publisher(String, "/agv/acs/route_ack", 10)
+        self.graph_pub = self.create_publisher(String, "/agv/acs/graph", latched)
+        kw = {}
+        if str(gp("acs_outbox_path")):
+            kw["outbox_path"] = os.path.expanduser(str(gp("acs_outbox_path")))
+        if str(gp("acs_graph_dir")):
+            kw["graph_dir"] = os.path.expanduser(str(gp("acs_graph_dir")))
+        sync = AcsRouteSync(
+            self.robot_id, self._mqtt_publish,
+            on_ack=lambda a: self.route_ack_pub.publish(String(data=json.dumps(a, ensure_ascii=False))),
+            on_graph=lambda g: self.graph_pub.publish(String(data=json.dumps(g, ensure_ascii=False))),
+            log=lambda m: self.get_logger().info(f"[acs_routes] {m}"), **kw)
+        self.create_subscription(String, "/agv/acs/route_proposal", self._on_route_proposal, 10)
+        self.graph_pub.publish(String(data=json.dumps(sync.summary(), ensure_ascii=False)))   # đồ thị cache khi khởi động
+        return sync
+
+    def _on_route_proposal(self, m: String) -> None:
+        res = self._routes.submit(m.data)
+        if not res.get("ok"):
+            self.route_ack_pub.publish(String(data=json.dumps(
+                {"schema": "acs_route_ack_v1", "status": "invalid", "detail": res.get("error", "")}, ensure_ascii=False)))
+        elif res.get("queued"):
+            self.route_ack_pub.publish(String(data=json.dumps(
+                {"schema": "acs_route_ack_v1", "proposal_id": res["proposal_id"], "status": "queued"})))
 
     def _make_map_sync(self, gp):
         try:
@@ -271,12 +311,18 @@ class MqttBridgeNode(Node):
             subs = [(self.topic_order, 1), (self.topic_actions, 1), (self.topic_teleop, 0), (self.topic_acs_hb, 0)]
             if self._map_sync is not None:
                 subs += self._map_sync.subscriptions()
+            if self._routes is not None:
+                subs += self._routes.subscriptions()
             client.subscribe(subs)
             self._acs_link.on_broker(True, time.monotonic())
             self._publish_connection(force=True)
             self._publish_history()                      # đối soát: báo ACS các order đã xong/dở trong lúc mất liên lạc
             if self._map_sync is not None:
                 self._map_sync.on_connect()              # catalog + status (retained)
+            if self._routes is not None:
+                self._routes.on_connect()                # gửi lại đề xuất còn trong outbox
+            if self._factsheet:
+                self._mqtt_publish(self.topic_factsheet, self._factsheet, 1, True)   # 4.26
             self.get_logger().info(f"MQTT connected & subscribed ({self.robot_id})")
         else:
             self._err_count += 1
@@ -287,6 +333,8 @@ class MqttBridgeNode(Node):
         self._acs_link.on_broker(False, time.monotonic())
         if self._map_sync is not None:
             self._map_sync.on_disconnect()
+        if self._routes is not None:
+            self._routes.on_disconnect()
         self._stop_teleop_if_active()
         self.get_logger().warning(f"MQTT disconnected ({args})")
 
@@ -298,6 +346,8 @@ class MqttBridgeNode(Node):
             return
         text = msg.payload.decode("utf-8", errors="ignore")
         if self._map_sync is not None and self._map_sync.handle(msg.topic, text):
+            return
+        if self._routes is not None and self._routes.handle(msg.topic, text):
             return
         if msg.topic == self.topic_order:
             self.order_pub.publish(String(data=text))
@@ -457,6 +507,32 @@ class MqttBridgeNode(Node):
             self._client.publish(self.topic_history, self._history_json, qos=1, retain=False)
             self._tx_count += 1
 
+    # ── 4.26: model xe + sự cố người vận hành ─────────────────────────
+    def _on_robot_model(self, m: String) -> None:
+        try:
+            d = json.loads(m.data)
+        except ValueError:
+            self.get_logger().warning("Bỏ qua /agv/robot_model không phải JSON")
+            return
+        if not isinstance(d, dict):
+            return
+        d.update(robot_id=self.robot_id, ts=_iso_now())
+        self._factsheet = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+        self._mqtt_publish(self.topic_factsheet, self._factsheet, 1, True)
+
+    def _on_hmi_incident(self, m: String) -> None:
+        try:
+            d = json.loads(m.data)
+        except ValueError:
+            return
+        if not isinstance(d, dict) or not d.get("reason"):
+            return
+        mis = getattr(self, "_mission", None) or {}
+        d.setdefault("order_id", mis.get("order_id", ""))
+        d.setdefault("station", mis.get("current_station", ""))
+        d.update(robot_id=self.robot_id, ts=_iso_now())
+        self._mqtt_publish(self.topic_incident, json.dumps(d, ensure_ascii=False, separators=(",", ":")), 1, False)
+
     def _on_transfer_status(self, m: String) -> None:
         try:
             self._transfer_state = str(json.loads(m.data).get("state", "IDLE"))
@@ -503,6 +579,7 @@ class MqttBridgeNode(Node):
             "pio": self._pio,
             "active_errors": self._errors,
             "autonomy": self._autonomy,          # failover/tự chủ: ACS thấy robot đang chạy chương trình cục bộ
+            "graph_version": self._routes.graph_version if self._routes is not None else 0,   # 4.19
         }
         self._client.publish(self.topic_state, json.dumps(payload), qos=0, retain=False)
         self._tx_count += 1

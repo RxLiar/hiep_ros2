@@ -59,6 +59,8 @@ def generate_launch_description():
         DeclareLaunchArgument("with_gateway", default_value="true", description="Cổng bảo trì cục bộ HTTPS :8080"),
         DeclareLaunchArgument("forklift", default_value="false", description="false | true (sim) | plc"),
         DeclareLaunchArgument("rviz", default_value="false"),
+        DeclareLaunchArgument("with_docking", default_value="true",
+                              description="4.23: node docking băng tải (agv_docking) — chỉ chạy khi có lệnh DOCK"),
 
         # 1. Cụm lõi cấu hình, chẩn đoán & phân xử chế độ / quyền ACS_AUTO vs LOCAL_HMI
         _inc("agv_config", "config.launch.py", {"robot": robot}),
@@ -113,6 +115,24 @@ def generate_launch_description():
                 "nav_params_file": generated_nav2_params,
             },
             condition=IfCondition(with_nav),
+        ),
+
+        # 5a. 4.25: giám sát chất lượng định vị (scan khớp map + hiệp phương sai AMCL) -> /localization/quality
+        Node(
+            package="hiep_robot2",
+            executable="localization_monitor_node",
+            name="localization_monitor",
+            output="screen",
+            parameters=[{"use_sim_time": use_sim_time}],
+            condition=IfCondition(with_nav),
+        ),
+
+        # 5b. 4.23: docking chính xác vào băng tải (thụ động tới khi executive gửi DOCK_CONVEYOR)
+        _inc(
+            "agv_docking",
+            "conveyor_dock.launch.py",
+            {"sim": LaunchConfiguration("sim_mode"), "use_sim_time": use_sim_time},
+            condition=IfCondition(LaunchConfiguration("with_docking")),
         ),
 
         # 6. Bộ thực thi nhiệm vụ agv_executive

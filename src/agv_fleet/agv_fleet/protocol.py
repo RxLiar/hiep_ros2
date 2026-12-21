@@ -44,7 +44,7 @@ def validate_robot_id(value: str) -> str:
 
 
 MAX_ROUTE_PATH_POINTS = 64
-ROUTE_POINT_TYPES = {"work", "home", "junction", "charge", "end", ""}
+ROUTE_POINT_TYPES = {"work", "home", "junction", "charge", "end", "elevator", ""}
 
 
 def sanitize_route_path(raw: Any) -> list:

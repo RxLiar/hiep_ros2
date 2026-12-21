@@ -141,6 +141,7 @@ class HomePage(QWidget):
         self._estop = False
 
         self._build()
+        self.apply_model()                                   # 4.26: thẻ băng tải theo model ngay khi mở
 
         # No update for a few seconds => treat the source as gone.
         self._plc_timer = QTimer()
@@ -168,6 +169,7 @@ class HomePage(QWidget):
         scroll.setWidget(inner)
         outer.addWidget(scroll)
         root = QVBoxLayout(inner)
+        self._root = root                                    # 4.26: chèn bảng người vận hành
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(22)
 
@@ -354,6 +356,22 @@ class HomePage(QWidget):
             )
             self._agv_card.set_icon("🤖")
 
+    def apply_model(self, devices: list | None = None):
+        """4.24.1: thẻ băng tải theo model xe (số thiết bị + tên BT1/BT2...). None = đọc hồ sơ đang áp dụng."""
+        if devices is None:
+            try:
+                from agv_hmi.core import robot_model as RM, robot_profile as RP
+                devices = RM.devices(RP.active_profile(RP.load_store()))
+            except Exception:
+                devices = [{"id": i + 1, "name": ""} for i in range(4)]
+        self._model_devs = devices
+        by_id = {int(d["id"]): d for d in devices}
+        for i, c in enumerate(self._conv_cards):
+            d = by_id.get(i + 1)
+            c.setVisible(d is not None)
+            name = (d or {}).get("name") or ""
+            c.set_title(f"{tr('home_conv', i + 1)} · {name}" if name and name != f"BT{i + 1}" else tr("home_conv", i + 1))
+
     def update_conveyor_cargo(self, belt_id: int, has_cargo: bool):
         if 0 <= belt_id < 4:
             self._cargo[belt_id] = has_cargo
@@ -495,11 +513,15 @@ class HomePage(QWidget):
         self._agv_card.set_title(tr("home_agv_status"))
         self._switch_user_btn.setText("🔄  " + tr("home_switch_user"))
 
-        for i, c in enumerate(self._conv_cards):
-            c.set_title(tr("home_conv", i + 1))
+        self.apply_model(getattr(self, "_model_devs", None))
 
         self.update_connection(self._conn_state)
         self.update_agv_status(self._agv_moving)
 
         for i, has in enumerate(self._cargo):
             self.update_conveyor_cargo(i, has)
+
+
+    def insert_operator_panel(self, w):
+        """4.26: bảng người vận hành ngay dưới tiêu đề (trên các thẻ trạng thái)."""
+        self._root.insertWidget(1, w)

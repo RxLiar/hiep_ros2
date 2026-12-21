@@ -103,6 +103,12 @@ SCHEMA: dict = {
         "side_slow_m": F("float", 0.0, 2.0, default=0.40, unit="m"),
         "require_scan": F("bool", default=True, doc="no scan = no motion"),
         "min_points": F("int", 1, 50, default=3),
+        # 4.25: tốc độ theo khoảng trống (safety_monitor speed_guard)
+        "speed_guard": F("bool", default=True, doc="limit speed by the free distance ahead/behind (v²/2a + v·t + margin)"),
+        "guard_range_m": F("float", 0.5, 10.0, default=3.0, unit="m",
+                           doc="distance at which the lidar reliably sees legs / fork tips; sets the speed ceiling"),
+        "guard_slow_extra_m": F("float", 0.0, 3.0, default=0.60, unit="m",
+                                doc="with speed_guard: static slow zone = stop zone + this (the guard scales speed beyond)"),
         "lidar_mode": F("str", default="merged", choices=("merged", "dual"),
                         doc="merged = one /scan already in the base frame, dual = two lidars each with its own topic"),
         "manual_zones": {                      # used only when zones_from_motion is false

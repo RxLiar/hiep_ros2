@@ -29,6 +29,7 @@ from agv_hmi.ui.fleet_control import FleetControlPanel
 from agv_hmi.ui.fleet_map_widget import FleetMapWidget
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.map_share_dialog import MapShareDialog
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 class _MetricCard(QFrame):
@@ -161,18 +162,18 @@ class FleetPage(QWidget):
         route_bar = QHBoxLayout()
         route_bar.setSpacing(6)
 
-        self._chk_graph = QCheckBox("Làn ảo & Trạm")
+        self._chk_graph = QCheckBox(T("Làn ảo & Trạm"))
         self._chk_graph.setChecked(True)
         self._chk_graph.toggled.connect(lambda on: self._map_widget.set_show_graph_overlay(on))
         route_bar.addWidget(self._chk_graph)
 
         # 4.16: bật/tắt lộ trình đang chạy của các robot (vẽ cùng ký hiệu với Navigation / Routes)
-        self._chk_robot_routes = QCheckBox("Lộ trình robot")
+        self._chk_robot_routes = QCheckBox(T("Lộ trình robot"))
         self._chk_robot_routes.setChecked(True)
         self._chk_robot_routes.toggled.connect(lambda on: self._map_widget.set_show_robot_routes(on))
         route_bar.addWidget(self._chk_robot_routes)
 
-        lbl_from, lbl_to = QLabel("Từ:"), QLabel("Đến:")
+        lbl_from, lbl_to = QLabel(T("Từ:")), QLabel(T("Đến:"))
         route_bar.addWidget(lbl_from)
         self._rt_from = QComboBox()
         self._rt_from.setMinimumWidth(110)
@@ -183,19 +184,19 @@ class FleetPage(QWidget):
         self._rt_to.setMinimumWidth(110)
         route_bar.addWidget(self._rt_to)
 
-        btn_draw = QPushButton("Vẽ lộ trình")
+        btn_draw = QPushButton(T("Vẽ lộ trình"))
         btn_draw.setObjectName("BtnPrimary")
         btn_draw.clicked.connect(self._on_draw_route)
         route_bar.addWidget(btn_draw)
 
-        btn_clear = QPushButton("Xóa")
+        btn_clear = QPushButton(T("Xóa"))
         btn_clear.clicked.connect(self._on_clear_route)
         route_bar.addWidget(btn_clear)
         # chỉ hiện khi có đồ thị làn thật (factory_map.json); không còn đồ thị mẫu
         self._graph_ctrls = [self._chk_graph, lbl_from, self._rt_from, lbl_to, self._rt_to, btn_draw, btn_clear]
 
-        btn_load = QPushButton("Nạp JSON")
-        btn_load.setToolTip("Nạp file factory_map.json từ ACS")
+        btn_load = QPushButton(T("Nạp JSON"))
+        btn_load.setToolTip(T("Nạp file factory_map.json từ ACS"))
         btn_load.clicked.connect(self._on_load_graph_json)
         route_bar.addWidget(btn_load)
         route_bar.addStretch()
@@ -237,11 +238,11 @@ class FleetPage(QWidget):
                 b.clicked.connect(lambda _=False, r=fr: self._on_select_fixed_route(r))
                 self._quick_host.insertWidget(self._quick_host.count() - 1, b)
                 self._quick_btns.append(b)
-            self._route_info_lbl.setText("Chọn tuyến cố định hoặc Điểm A → Điểm B để hiển thị trên bản đồ.")
+            self._route_info_lbl.setText(T("Chọn tuyến cố định hoặc Điểm A → Điểm B để hiển thị trên bản đồ."))
         else:
             self._route_info_lbl.setText(
-                "Chưa có đồ thị làn (factory_map.json) — bấm «Nạp JSON» nếu có. "
-                "Lộ trình robot đang chạy sẽ hiện trên bản đồ khi robot gửi lên.")
+                T("Chưa có đồ thị làn (factory_map.json) — bấm «Nạp JSON» nếu có. "
+                "Lộ trình robot đang chạy sẽ hiện trên bản đồ khi robot gửi lên."))
 
     def _populate_route_combos(self) -> None:
         nodes = self._map_widget.get_graph_nodes()
@@ -263,11 +264,11 @@ class FleetPage(QWidget):
         b = str(self._rt_to.currentData() or "")
         path = self._map_widget.shortest_path(a, b)
         if not path:
-            self._route_info_lbl.setText(f"Không tìm thấy đường từ {a} đến {b}")
+            self._route_info_lbl.setText(T("Không tìm thấy đường từ {} đến {}", a, b))
             return
         dist = self._map_widget.path_distance_m(path)
         self._map_widget.set_highlight_route(path)
-        self._route_info_lbl.setText(f"Lộ trình ({dist:.1f} m): " + " → ".join(path))
+        self._route_info_lbl.setText(T("Lộ trình ({:.1f} m): ", dist) + " → ".join(path))
 
     def _on_select_fixed_route(self, fr: dict) -> None:
         stops = [fr.get("from", ""), *(fr.get("via") or []), fr.get("to", "")]
@@ -276,7 +277,7 @@ class FleetPage(QWidget):
         for i in range(len(stops) - 1):
             seg = self._map_widget.shortest_path(stops[i], stops[i + 1])
             if not seg:
-                self._route_info_lbl.setText(f"Không tìm thấy đường qua {stops[i]} → {stops[i+1]}")
+                self._route_info_lbl.setText(T("Không tìm thấy đường qua {} → {}", stops[i], stops[i+1]))
                 return
             full = full + seg[1:] if full else seg
         dist = self._map_widget.path_distance_m(full)
@@ -285,18 +286,31 @@ class FleetPage(QWidget):
 
     def _on_clear_route(self) -> None:
         self._map_widget.set_highlight_route([])
-        self._route_info_lbl.setText("Đã xóa đường mẫu lộ trình.")
+        self._route_info_lbl.setText(T("Đã xóa đường mẫu lộ trình."))
 
     def _on_load_graph_json(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Chọn file đồ thị bản đồ nhà máy (factory_map.json)",
+            self, T("Chọn file đồ thị bản đồ nhà máy (factory_map.json)"),
             str(Path.home() / "tbd_amra_platform" / "acs_server" / "acs_traffic_control"),
             "JSON (*.json)",
         )
-        if path and self._map_widget.load_factory_graph(path):
-            self._populate_route_combos()
-            self._refresh_graph_ui()
-            self._route_info_lbl.setText(f"Đã nạp đồ thị làn ảo từ {Path(path).name}")
+        if not path:
+            return
+        if not self._map_widget.load_factory_graph(path):                 # 4.26.1: báo lỗi thay vì im lặng
+            self._route_info_lbl.setText("❌ " + (self._map_widget.last_graph_error or T("Không nạp được {}", path)))
+            return
+        self._populate_route_combos()
+        self._refresh_graph_ui()
+        msg = T("Đã nạp đồ thị làn ảo từ {}", Path(path).name) + T(" ({} nút)", len(self._map_widget.get_graph_nodes()))
+        mid = getattr(self._map_widget, "graph_map_id", "")
+        k = self._map_combo.findData(mid) if mid else -1
+        if k >= 0:                                                         # JSON có map_id -> hiện luôn ảnh map đó
+            self._map_combo.setCurrentIndex(k)
+        elif mid:
+            msg += " · " + T("map {} chưa có trên máy này nên chỉ vẽ đồ thị (không có ảnh map).", mid)
+        elif not self._current_map_filter:
+            msg += " · " + T("File không ghi map_id: chọn map ở ô «Map» để vẽ đồ thị lên ảnh map.")
+        self._route_info_lbl.setText(msg)
 
     def _on_node_clicked(self, node_id: str) -> None:
         idx = self._rt_to.findData(node_id)
@@ -355,7 +369,7 @@ class FleetPage(QWidget):
                 "background:#1B3629;color:#3FB950;font-size:11px;"
             )
         else:
-            self._transport_status.setText("⚠ /fleet/snapshot connected, chưa phát hiện AGV nào.")
+            self._transport_status.setText(T("⚠ /fleet/snapshot connected, chưa phát hiện AGV nào."))
             self._transport_status.setStyleSheet(
                 "padding:7px 10px;border:1px solid #9E6A03;border-radius:6px;"
                 "background:#2E2000;color:#E3B341;font-size:11px;"
@@ -463,7 +477,12 @@ class FleetPage(QWidget):
     def _refresh_view(self) -> None:
         robots = self._filtered_robots()
         self._refresh_table(robots)
-        self._map_widget.set_map_id(self._current_map_filter)
+        shown = self._current_map_filter
+        if not shown:                                       # 4.26.1: "tất cả map" mà mọi xe cùng 1 map -> hiện map đó
+            used = {str(r.get("map_id", "")).strip() for r in robots} - {""}
+            if len(used) == 1:
+                shown = used.pop()
+        self._map_widget.set_map_id(shown)
         self._map_widget.set_robots(robots)
         selected = next((r for r in robots if r.get("robot_id") == self._selected_robot_id), None)
         if selected is None and robots:

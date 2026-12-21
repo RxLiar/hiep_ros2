@@ -99,7 +99,7 @@ def main(argv=None) -> int:
             p.add_argument("--derived", action="store_true", help="kèm các giá trị tính ra (footprint, vùng safety...)")
         if name == "generate":
             p.add_argument("--out", help="thư mục đầu ra (mặc định ~/.agv/generated/<robot>)")
-            p.add_argument("--nav2-base", help="file Nav2 gốc (mặc định: mec_mobile_navigation/config/navigation_ekf.yaml)")
+            p.add_argument("--nav2-base", help="file Nav2 gốc (mặc định: mec_mobile_navigation/config/navigation_diff.yaml)")
             p.add_argument("--safety-base", help="file safety_monitor.yaml gốc")
         p.set_defaults(fn=fn)
     p = sub.add_parser("diff", help="so sánh hai robot")

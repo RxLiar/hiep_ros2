@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 MAP_ID_PREFIX = "M"
 MAP_ID_DIGITS = 5
@@ -55,7 +56,7 @@ def _normalize_map_id(value: str) -> str:
     map_id = str(value or "").strip().upper()
     if not MAP_ID_RE.fullmatch(map_id):
         raise ValueError(
-            "Map ID phải có dạng M + 5 chữ số (M02101) hoặc MÃ-AGV_YYYYMMDD_MÔ-TẢ (AGV001_20261126_KHO-A)"
+            T("Map ID phải có dạng M + 5 chữ số (M02101) hoặc MÃ-AGV_YYYYMMDD_MÔ-TẢ (AGV001_20261126_KHO-A)")
         )
     return map_id
 
@@ -74,20 +75,20 @@ def _map_dirs(root: Path):
 def _resolve_image(yaml_path: Path, metadata: dict[str, Any]) -> Path:
     image_value = str(metadata.get("image", "")).strip()
     if not image_value:
-        raise ValueError(f"Map YAML thiếu trường image: {yaml_path}")
+        raise ValueError(T("Map YAML thiếu trường image: {}", yaml_path))
     image_path = Path(image_value).expanduser()
     if not image_path.is_absolute():
         image_path = yaml_path.parent / image_path
     image_path = image_path.resolve()
     if not image_path.is_file():
-        raise FileNotFoundError(f"Không tìm thấy map image: {image_path}")
+        raise FileNotFoundError(T("Không tìm thấy map image: {}", image_path))
     return image_path
 
 
 def _map_fingerprint(yaml_path: Path) -> tuple[str, dict[str, Any], Path]:
     metadata = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
     if not isinstance(metadata, dict):
-        raise ValueError(f"Map YAML không hợp lệ: {yaml_path}")
+        raise ValueError(T("Map YAML không hợp lệ: {}", yaml_path))
     image_path = _resolve_image(yaml_path, metadata)
 
     normalized = {
@@ -151,7 +152,7 @@ class HmiFleetMapRegistry:
             map_id = f"M{secrets.randbelow(100000):05d}"
             if map_id not in existing:
                 return map_id
-        raise RuntimeError("Không thể tạo Map ID không trùng sau 5000 lần thử")
+        raise RuntimeError(T("Không thể tạo Map ID không trùng sau 5000 lần thử"))
 
     def _find_by_checksum(
         self, data: dict[str, Any], checksum: str
@@ -279,7 +280,7 @@ class HmiFleetMapRegistry:
         """Allocate a new Map ID for a newly saved Mapping result."""
         source_yaml = Path(yaml_path).expanduser().resolve()
         if not source_yaml.is_file():
-            raise FileNotFoundError(f"Không tìm thấy map YAML: {source_yaml}")
+            raise FileNotFoundError(T("Không tìm thấy map YAML: {}", source_yaml))
         checksum, metadata, source_image = _map_fingerprint(source_yaml)
         data = self.load()
         map_id = self.generate_id(data)
@@ -316,7 +317,7 @@ class HmiFleetMapRegistry:
         """
         source_yaml = Path(yaml_path).expanduser().resolve()
         if not source_yaml.is_file():
-            raise FileNotFoundError(f"Không tìm thấy map YAML: {source_yaml}")
+            raise FileNotFoundError(T("Không tìm thấy map YAML: {}", source_yaml))
         checksum, metadata, source_image = _map_fingerprint(source_yaml)
         data = self.load()
 
@@ -467,12 +468,12 @@ class HmiFleetMapRegistry:
             from agv_fleet import map_share
         except ImportError as exc:  # pragma: no cover - depends on the ROS workspace being sourced
             raise RuntimeError(
-                "Không import được gói agv_fleet. Hãy build workspace và source install/setup trước khi mở HMI."
+                T("Không import được gói agv_fleet. Hãy build workspace và source install/setup trước khi mở HMI.")
             ) from exc
 
         source_yaml = Path(yaml_path).expanduser().resolve()
         if not source_yaml.is_file():
-            raise FileNotFoundError(f"Không tìm thấy map YAML: {source_yaml}")
+            raise FileNotFoundError(T("Không tìm thấy map YAML: {}", source_yaml))
         description = map_share.clean_description(description)
         checksum, metadata, source_image = _map_fingerprint(source_yaml)
         data = self.load()

@@ -21,7 +21,8 @@ def generate_all(resolved, out_dir: str | None = None, nav2_base: str | None = N
                  safety_base: str | None = None) -> dict:
     """Return the manifest dict (also written to <out_dir>/manifest.json)."""
     out_dir = os.path.abspath(out_dir or default_out_dir(resolved.robot_id))
-    nav2_base = nav2_base or find_package_file("mec_mobile_navigation", "config/navigation_ekf.yaml")
+    nav2_base = (nav2_base or find_package_file("mec_mobile_navigation", "config/navigation_diff.yaml")   # 4.23
+                 or find_package_file("mec_mobile_navigation", "config/navigation_ekf.yaml"))
     safety_base = safety_base or find_package_file("hiep_robot2", "config/safety_monitor.yaml")
     files: dict[str, str] = {}
     report: dict = {"nav2": None}

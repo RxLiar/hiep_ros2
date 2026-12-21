@@ -25,14 +25,17 @@ from PyQt6.QtGui import (
 
 # ── Bảng ký hiệu (một nơi duy nhất) ──────────────────────────────────
 WORK, HOME, JUNCTION, CHARGE, END = "work", "home", "junction", "charge", "end"
+ELEVATOR = "elevator"                  # 4.19: cửa thang máy — ô vuông xanh ngọc có mũi tên lên/xuống
 TYPE_COLOR = {
+    ELEVATOR: QColor(20, 184, 166),    # xanh ngọc
     WORK: QColor(59, 130, 246),        # xanh dương
     HOME: QColor(34, 197, 94),         # xanh lá
     JUNCTION: QColor(168, 85, 247),    # tím
     CHARGE: QColor(250, 176, 5),       # vàng cam
     END: QColor(239, 68, 68),          # đỏ
 }
-TYPE_SHAPE = {WORK: "circle", HOME: "square", JUNCTION: "triangle", CHARGE: "bolt", END: "circle"}
+TYPE_SHAPE = {WORK: "circle", HOME: "square", JUNCTION: "triangle", CHARGE: "bolt", END: "circle",
+              ELEVATOR: "lift"}
 STATUS_RING = {                        # vòng ngoài thể hiện tiến độ chạy
     "moving": QColor(56, 189, 248),
     "task": QColor(251, 146, 60),
@@ -115,6 +118,15 @@ def draw_symbol(p: QPainter, cx: float, cy: float, kind: str, r: float, color: Q
             p.drawEllipse(QPointF(bx, by), br, br)
             p.setPen(QPen(QColor(20, 30, 45)))
             p.drawText(QRectF(bx - br, by - br, br * 2, br * 2), Qt.AlignmentFlag.AlignCenter, label)
+        p.restore()
+        return
+    if shape == "lift":
+        p.drawRoundedRect(QRectF(cx - r, cy - r, r * 2, r * 2), r * 0.2, r * 0.2)
+        p.setBrush(QBrush(QColor(255, 255, 255)))
+        p.setPen(Qt.PenStyle.NoPen)
+        a = r * 0.42
+        p.drawPolygon(QPolygonF([QPointF(cx - a, cy - r * 0.15), QPointF(cx, cy - r * 0.7), QPointF(cx + a, cy - r * 0.15)]))
+        p.drawPolygon(QPolygonF([QPointF(cx - a, cy + r * 0.15), QPointF(cx, cy + r * 0.7), QPointF(cx + a, cy + r * 0.15)]))
         p.restore()
         return
     _shape_path(p, shape, cx, cy, r)
@@ -316,7 +328,7 @@ def draw_route(p: QPainter, items: list[dict], to_px: Callable, k: float, *,
 def legend_items() -> list[tuple[str, str]]:
     """(kind, khoá i18n) theo thứ tự hiển thị chú giải."""
     return [(WORK, "navp_type_work"), (HOME, "navp_type_home"), (JUNCTION, "navp_type_junction"),
-            (CHARGE, "navp_type_charge"), (END, "navp_type_end")]
+            (CHARGE, "navp_type_charge"), (ELEVATOR, "navp_type_elevator"), (END, "navp_type_end")]
 
 
 def make_legend(tr, parent=None, columns: int = 3):

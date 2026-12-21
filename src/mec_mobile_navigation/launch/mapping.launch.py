@@ -63,7 +63,14 @@ def generate_launch_description():
     )
 
     # Them EKF node de fuse odom + IMU
+    # 4.26.1: ekf:=false / merger:=false khi navigation.launch.py ĐANG chạy (nó đã có ekf_filter_node và
+    # laser_merger) — tránh 2 node trùng tên cùng phát odom->base_link và /scan làm map SLAM bị nhoè.
+    ekf_arg = DeclareLaunchArgument('ekf', default_value='true',
+                                    description='Chạy ekf_filter_node riêng (false nếu Nav2 đang chạy)')
+    merger_arg = DeclareLaunchArgument('merger', default_value='true',
+                                       description='Chạy laser_merger riêng (false nếu Nav2 đang chạy)')
     ekf_node = Node(
+    condition=IfCondition(LaunchConfiguration('ekf')),
     package='robot_localization',
     executable='ekf_node',
     name='ekf_filter_node',
@@ -77,6 +84,7 @@ def generate_launch_description():
     # LASER MERGER NODE
     # ========================
     laser_merger_node = Node(
+        condition=IfCondition(LaunchConfiguration('merger')),
         package='mec_mobile_navigation',
         executable='laser_merger_node.py',
         name='laser_merger',
@@ -91,6 +99,8 @@ def generate_launch_description():
     launchDescriptionObject.add_action(rviz_launch_arg)
     launchDescriptionObject.add_action(rviz_config_arg)
     launchDescriptionObject.add_action(sim_time_arg)
+    launchDescriptionObject.add_action(ekf_arg)
+    launchDescriptionObject.add_action(merger_arg)
     launchDescriptionObject.add_action(ekf_node)
     launchDescriptionObject.add_action(laser_merger_node)
     launchDescriptionObject.add_action(slam_toolbox_launch)

@@ -85,6 +85,7 @@ from agv_hmi.ui.charge_banner import ChargeBanner
 import time as _time
 import uuid as _uuid
 from agv_hmi.ui.map_widget import MapWidget
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 _json = json
 from agv_hmi.version import full_label
 
@@ -369,6 +370,9 @@ class MainWindow(QMainWindow):
     soft_estop_signal    = pyqtSignal()       # -> RosInterface.soft_estop
     light_mask_signal    = pyqtSignal(int)    # -> RosInterface.publish_light_mask
     safety_config_signal = pyqtSignal(str)    # -> RosInterface.publish_safety_config
+    robot_model_signal = pyqtSignal(str)      # 4.26 -> RosInterface.publish_robot_model (factsheet cho ACS)
+    motion_profile_signal = pyqtSignal(str)   # 4.27 -> RosInterface.publish_motion_profile (/motion_profile, latched)
+    incident_signal = pyqtSignal(str)         # 4.26 -> RosInterface.publish_incident
     safety_override_signal = pyqtSignal(bool)  # -> RosInterface.publish_safety_override (Engineer teleop, 5 Hz)
     fleet_robot_id_signal = pyqtSignal(str)    # -> RosInterface.set_fleet_robot_id (Fleet control panel)
     forklift_cmd_signal  = pyqtSignal(str)    # -> RosInterface.publish_forklift_command
@@ -379,6 +383,8 @@ class MainWindow(QMainWindow):
     charge_config_signal = pyqtSignal(str)    # 4.17: cấu hình tự về sạc JSON -> executive (/agv/charge/config)
     charge_stations_signal = pyqtSignal(str)  # 4.17: danh sách trạm sạc JSON -> executive (/agv/charge/stations)
     charge_ctl_signal = pyqtSignal(str)       # 4.17: {"cmd": cancel|reset|release} -> executive
+    acs_proposal_signal = pyqtSignal(str)     # 4.19: đề xuất route JSON -> cầu MQTT -> ACS
+    dock_cmd_signal = pyqtSignal(str)         # 4.23: lệnh docking (dạy vị trí) -> /agv/dock/command
 
     # [NEW] Đổi người vận hành: quay về màn hình Login, ROS node vẫn sống.
     switch_user_signal   = pyqtSignal()
@@ -408,6 +414,14 @@ class MainWindow(QMainWindow):
         # 4.5.0: alarms / health / safety state
         self.alarms = AlarmManager()
         self.health = HealthModel()
+        from agv_hmi.ui.ops_425 import Ops425                     # 4.25: định vị, nhớ vị trí, preflight mở rộng
+        self._ops425 = Ops425(self)
+        self._nav_dirty = False          # 4.26.1: SLAM đã chạy khi Nav2 bật -> lần sau phải khởi động lại Nav2
+        try:                                                     # 4.26: đổi tốc độ -> gửi lại factsheet cho ACS
+            from agv_hmi.ui.speed_control import SpeedController
+            SpeedController.instance().changed.connect(lambda _c: self.publish_robot_model())
+        except Exception:
+            pass
         audit_log.set_user(role, role)
         self._scan_seen = False
         self._scan_low_ticks = 0
@@ -596,6 +610,9 @@ class MainWindow(QMainWindow):
         self._home     = HomePage()
         self._mapping  = MappingPage()
         self._nav      = NavigationPage(role=self._role)
+        self._nav.acs_propose_signal.connect(
+            lambda d: self.acs_proposal_signal.emit(json.dumps(d, ensure_ascii=False)))   # 4.19
+        self._nav.dock_teach_signal.connect(self.dock_cmd_signal.emit)                      # 4.23
         self._routes   = RoutesPage(role=self._role)
         self._conveyor = ConveyorPage()
         self._maplib   = MapLibraryPage()
@@ -629,6 +646,13 @@ class MainWindow(QMainWindow):
 
         self._dashboard = DashboardWidget()
         self._home.add_dashboard(self._dashboard)
+        # 4.26: bảng người vận hành (trạng thái chữ lớn + Xác nhận / Tạm dừng / Tiếp tục / Đặt vị trí / Báo sự cố)
+        from agv_hmi.ui.operator_panel import OperatorPanel
+        self._op_panel = OperatorPanel()
+        self._op_panel.action_requested.connect(self._operator_action)
+        self._op_panel.set_pose_requested.connect(self._operator_set_pose)
+        self._op_panel.incident_requested.connect(self._operator_report)
+        self._home.insert_operator_panel(self._op_panel)
         self._apply_robot_profile(self._safety.active_profile())
         self._nav.set_robot_type(self._safety.active_profile().get("robot_type", "agv"))
 
@@ -665,6 +689,7 @@ class MainWindow(QMainWindow):
         self._fleet.control.robot_id_changed.connect(self.fleet_robot_id_signal.emit)
         self._fleet.control.status_changed.connect(self._titlebar.set_fleet_chip)
         QTimer.singleShot(3000, self._fleet.control.auto_start)
+        self._settings.accel_box.motion_profile_changed.connect(self._on_motion_profile)     # 4.27
         self._override_timer = QTimer(self)
         self._override_timer.setInterval(200)
         self._override_timer.timeout.connect(self._refresh_override)
@@ -695,10 +720,9 @@ class MainWindow(QMainWindow):
 
         self._mapping.velocity_signal.connect(self.velocity_signal)
         self._mapping.save_map_requested.connect(self._do_save_map)
-        self._mapping.mapping_started.connect(
-            lambda: self._sidebar.set_ros_status("SLAM đang chạy...", ok=True))
-        self._mapping.mapping_stopped.connect(
-            lambda: self._sidebar.set_ros_status("SLAM đã dừng", ok=False))
+        self._mapping.nav_running_fn = self._nav_launcher.is_running              # 4.26.1
+        self._mapping.mapping_started.connect(self._on_slam_started)
+        self._mapping.mapping_stopped.connect(self._on_slam_stopped)
 
         self._nav.velocity_signal.connect(self.velocity_signal)
         self._nav.pose_estimate_signal.connect(self.pose_estimate_signal)
@@ -854,22 +878,29 @@ class MainWindow(QMainWindow):
         """
         raw_map_path = str(map_path or "").strip()
         extra_args: list[str] = []
-        display_map = "map mặc định"
+        display_map = T("map mặc định")
 
         if raw_map_path:
             mp = self._normalize_map_path(raw_map_path)
             if not mp or not os.path.exists(mp):
-                return False, f"Map không tồn tại: {mp}"
+                return False, T("Map không tồn tại: {}", mp)
             extra_args = [f"map:={mp}"]
             display_map = os.path.basename(mp)
 
+        if self._nav_launcher.is_running() and getattr(self, "_nav_dirty", False) \
+                and not self._mapping._launcher.is_running():
+            # 4.26.1: SLAM đã chạy cùng Nav2 -> AMCL/costmap đang giữ map SLAM: khởi động lại cho sạch
+            self._sidebar.set_ros_status(T("SLAM đã chạy trong lúc NAV bật — đang khởi động lại Nav2 để nạp lại map..."),
+                                         ok=True)
+            self._nav_launcher.stop()
+            self._ops425.reset_session()
         if self._nav_launcher.is_running():
             current_args = getattr(self._nav_launcher, "current_extra_args", [])
             if current_args == extra_args:
-                return True, f"Nav2 đang chạy đúng {display_map}"
+                return True, T("Nav2 đang chạy đúng {}", display_map)
 
             self._sidebar.set_ros_status(
-                "Map thay đổi — đang khởi động lại Nav2...", ok=True)
+                T("Map thay đổi — đang khởi động lại Nav2..."), ok=True)
             self._nav_launcher.stop()
 
         try:
@@ -877,12 +908,12 @@ class MainWindow(QMainWindow):
         except TypeError as e:
             # Báo lỗi rõ khi runtime vẫn đang import process_manager.py cũ.
             return False, (
-                "process_manager.py đang là bản cũ, ManagedLaunch.start() "
-                f"chưa hỗ trợ extra_args: {e}"
+                T("process_manager.py đang là bản cũ, ManagedLaunch.start() chưa hỗ trợ extra_args: {}", e)
             )
 
         if ok:
-            msg = f"Nav2 đã chạy với {display_map}"
+            msg = T("Nav2 đã chạy với {}", display_map)
+            self._nav_dirty = False
         return ok, msg
 
     def _run_navigation_mission(self, wps: list[dict]):
@@ -921,13 +952,34 @@ class MainWindow(QMainWindow):
         self._stop_nav_retry()
 
         try:
-            self._nav.set_status("Đang chờ Nav2 action server sẵn sàng...")
+            self._nav.set_status(T("Đang chờ Nav2 action server sẵn sàng..."))
         except Exception:
             pass
 
         self._start_nav_retry(wps, token, max_attempts=60)
 
+    def _on_slam_stopped(self):
+        self._sidebar.set_ros_status(T("SLAM đã dừng"), ok=False)
+        self._ops425.mapping_active = False
+
+    def _on_slam_started(self):
+        """4.26.1: SLAM phát /map + map->odom mới: AMCL và costmap của Nav2 đang chạy sẽ chuyển sang map SLAM.
+        Đánh dấu để lần chạy route sau KHỞI ĐỘNG LẠI Nav2 (nạp lại đúng map, AMCL xin vị trí lại)."""
+        self._sidebar.set_ros_status(T("SLAM đang chạy..."), ok=True)
+        if self._nav_launcher.is_running():
+            self._nav_dirty = True
+        self._ops425.mapping_active = True
+
     def _stop_nav_launch(self):
+        if getattr(self._mapping, "shares_nav_nodes", False) and self._mapping._launcher.is_running():
+            # Mapping đang dùng ekf / laser_merger (và safety_monitor) của navigation.launch.py
+            msg = T("Mapping đang dùng ekf, lidar gộp và lớp an toàn của NAV: dừng Mapping trước rồi mới tắt NAV.")
+            self._toasts.show_toast(msg, "warn", 7000)
+            try:
+                self._nav.set_nav_launch_running(True, msg)
+            except Exception:
+                pass
+            return
         ok, msg = self._nav_launcher.stop()
         try:
             self._nav.set_nav_launch_running(False, msg)
@@ -970,6 +1022,7 @@ class MainWindow(QMainWindow):
 
     def on_pose_update(self, x: float, y: float, yaw: float):
         self._last_x = x; self._last_y = y; self._last_yaw = yaw
+        self._ops425.on_pose(x, y, yaw)                           # 4.25: nhớ vị trí cuối khi định vị tốt
         self._stations.set_current_pose(x, y, yaw)
         self._nav.update_pose_on_map(x, y, yaw)
         self._routes.update_pose(x, y, yaw)
@@ -1100,9 +1153,9 @@ class MainWindow(QMainWindow):
             if level in ("ok", "normal", "none", "0", "false"):
                 header.clear_nav2()
             elif level in ("warn", "warning", "1"):
-                header.set_nav2_warning(message or "Nav2 cảnh báo")
+                header.set_nav2_warning(message or T("Nav2 cảnh báo"))
             else:
-                header.set_nav2_error(message or "Nav2 lỗi")
+                header.set_nav2_error(message or T("Nav2 lỗi"))
 
     # ── 4.5.0: diagnostics, safety, alarms ───────────────────────────
 
@@ -1116,6 +1169,32 @@ class MainWindow(QMainWindow):
             self._scan_low_ticks += 1
         self.alarms.set_condition("lidar.lost", self._scan_seen and self._scan_low_ticks >= 3,
                                   "error", tr("al_lidar"), "Lidar")
+
+    def on_loc_quality(self, payload: str):                         # 4.25
+        self._ops425.on_loc_quality(payload)
+        self._op_panel.set_loc_state(self.health.loc_quality_state())  # 4.26
+
+    # ── 4.26: bảng người vận hành ─────────────────────────────────────
+    def _operator_action(self, action: str):
+        """Nhiệm vụ HMI tự chạy bằng bộ chạy cũ -> dùng luồng cũ; còn lại (order ACS / executive) -> executive."""
+        local_old_runner = self._mission_running and not self._exec_run
+        if action == "PAUSE":
+            self._pause_mission() if local_old_runner else self._exec_send("PAUSE")
+        elif action == "RESUME":
+            self._resume_mission() if local_old_runner else self._exec_send("RESUME")
+        elif action == "CONFIRM":
+            if self._confirm_continue:
+                self._confirm_task_continue()
+            else:
+                self._exec_send("CONFIRM")
+
+    def _operator_set_pose(self):
+        self._sidebar.switch(Sidebar.IDX_NAV)
+        self._nav.open_pose_estimate()
+
+    def _operator_report(self, payload: str):
+        self.incident_signal.emit(payload)
+        self._toasts.show_toast(tr("op_report_sent"), "ok")
 
     def on_amcl_cov(self, sigma: float):
         self.health.set_amcl_cov(sigma)
@@ -1213,12 +1292,48 @@ class MainWindow(QMainWindow):
         audit_log.audit("robot_profile", f"{p['name']} {p['length_m']}x{p['width_m']}")
         self._apply_robot_profile(p)
         self._forklift.set_profile(p)
+        try:                                                   # 4.24.1: thẻ băng tải theo model xe
+            from agv_hmi.core import robot_model as _RM
+            self._home.apply_model(_RM.devices(p))
+        except Exception:
+            pass
         self.safety_config_signal.emit(_json.dumps(p))
+        self.publish_robot_model(p)
         self._toasts.show_toast("🛡 " + p["name"], "ok")
 
     def publish_saved_safety_config(self):
         """Send the saved profile to ROS (the topic is latched, so a late node still gets it)."""
         self.safety_config_signal.emit(_json.dumps(self._safety.active_profile()))
+        self.publish_robot_model()
+
+    def _on_motion_profile(self, payload: str):
+        """4.27: hồ sơ gia tốc theo loại hàng -> safety_monitor (motion_shaper)."""
+        self.motion_profile_signal.emit(payload)
+        try:
+            name = _json.loads(payload).get("name", "")
+            audit_log.audit("motion_profile", name)
+            self._toasts.show_toast("🚚 " + T("Hồ sơ gia tốc: {}", name), "ok", 2500)
+        except Exception:
+            pass
+
+    def publish_motion_profile(self):
+        """Khi khởi động: gửi lại hồ sơ đang dùng (latched -> safety_monitor khởi động sau vẫn nhận)."""
+        try:
+            self._settings.accel_box.publish_active()
+        except Exception as exc:
+            print(f"[HMI] motion profile: {exc}")
+
+    def publish_robot_model(self, p: dict | None = None):
+        """4.26: gửi model xe (factsheet) cho ACS qua cầu MQTT (latched + retained)."""
+        try:
+            from agv_hmi.core import factsheet as FS
+            from agv_hmi.ui.speed_control import SpeedController
+            from agv_hmi.version import APP_VERSION
+            ctl = SpeedController.instance()
+            fs = FS.build(p or self._safety.active_profile(), ctl.cfg if ctl.configured else None, APP_VERSION)
+            self.robot_model_signal.emit(_json.dumps(fs, ensure_ascii=False))
+        except Exception as exc:
+            print(f"[HMI] factsheet: {exc}")
 
     def _on_override_changed(self, on: bool):
         if on and self._role != "engineer":          # defensive: only Engineer may do this
@@ -1260,6 +1375,7 @@ class MainWindow(QMainWindow):
         self._dashboard.set_safety(state)
         self._titlebar.set_safety_chip(state)
         self._forklift.feed_bypass(d.get("bypass", []))
+        self._settings.accel_box.feed_robot_motion(d.get("motion"))         # 4.27
         self.alarms.set_condition("safety.stop", state == "stop", "warn", tr("al_safety_stop"), "Safety")
         self.alarms.set_condition("safety.noscan", state == "no_scan", "error", tr("al_safety_noscan"), "Safety")
         self.alarms.set_condition("safety.override", state == "override", "warn", tr("al_safety_override"), "Safety")
@@ -1374,6 +1490,10 @@ class MainWindow(QMainWindow):
         prof_type = self._safety.active_profile().get("robot_type", "agv")
         if has_fork and prof_type != "forklift":
             self._toasts.show_toast(tr("rt_mismatch", tr("rt_forklift"), tr("rt_" + prof_type)), "error", 7000)
+            return False
+        issues = self._ops425.route_issues(wps)                   # 4.25: route khớp model xe
+        if issues:
+            self._toasts.show_toast(tr("pf_route_model") + ": " + "; ".join(issues[:3]), "error", 9000)
             return False
         return True
 
@@ -1504,7 +1624,7 @@ class MainWindow(QMainWindow):
         mp = self._normalize_map_path(route.get("map_path", ""))
         if not mp or not os.path.exists(mp):
             raise FileNotFoundError(
-                f"Route thiếu map .yaml hợp lệ: {route.get('map_path', '(trống)')}"
+                T("Route thiếu map .yaml hợp lệ: {}", route.get('map_path', '(trống)'))
             )
 
         record = self._fleet_map_registry.ensure_registered(
@@ -1603,7 +1723,7 @@ class MainWindow(QMainWindow):
         if self._mission_running:
             reply = QMessageBox.question(
                 self, tr("home_switch_user"),
-                "Đang chạy lộ trình. Dừng lộ trình và đổi người vận hành?",
+                T("Đang chạy lộ trình. Dừng lộ trình và đổi người vận hành?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             if reply != QMessageBox.StandardButton.Yes:
                 return
@@ -1611,7 +1731,7 @@ class MainWindow(QMainWindow):
         else:
             reply = QMessageBox.question(
                 self, tr("home_switch_user"),
-                "Quay về màn hình đăng nhập để đổi người vận hành?",
+                T("Quay về màn hình đăng nhập để đổi người vận hành?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             if reply != QMessageBox.StandardButton.Yes:
                 return
@@ -1657,7 +1777,7 @@ class MainWindow(QMainWindow):
         if ok:
             self._sidebar.switch(Sidebar.IDX_NAV)
         else:
-            self._sidebar.set_ros_status("Không load được map đã chọn", ok=False)
+            self._sidebar.set_ros_status(T("Không load được map đã chọn"), ok=False)
 
     # ── Normalize map path ────────────────────────────────────────────
 
@@ -1679,7 +1799,7 @@ class MainWindow(QMainWindow):
         mp = self._normalize_map_path(map_path)
         if not mp or not os.path.exists(mp):
             self._sidebar.set_ros_status(
-                "Không lưu: route thiếu map hợp lệ", ok=False)
+                T("Không lưu: route thiếu map hợp lệ"), ok=False)
             return
 
         try:
@@ -1689,7 +1809,7 @@ class MainWindow(QMainWindow):
             )
         except Exception as exc:
             self._sidebar.set_ros_status(
-                f"Không đăng ký được map Fleet: {exc}", ok=False)
+                T("Không đăng ký được map Fleet: {}", exc), ok=False)
             return
 
         canonical_mp = str(record["active_yaml"])
@@ -1718,7 +1838,7 @@ class MainWindow(QMainWindow):
             }
             if not ok:
                 self._sidebar.set_ros_status(
-                    f"Không cập nhật được: {name}", ok=False)
+                    T("Không cập nhật được: {}", name), ok=False)
                 return
         else:
             route = RM.create_route(
@@ -1757,7 +1877,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             print(f"[Route thumbnail] save failed: {exc}")
 
-        action = "Đã cập nhật" if route_id else "Đã lưu"
+        action = T("Đã cập nhật") if route_id else T("Đã lưu")
         self._sidebar.set_ros_status(
             f"{action}: {name} | Map {map_id} v{map_version}", ok=True)
         self._routes.refresh()
@@ -1765,14 +1885,14 @@ class MainWindow(QMainWindow):
     def _edit_route(self, route: dict):
         if self._role != "engineer":
             self._sidebar.set_ros_status(
-                "Chỉ Engineer được chỉnh sửa route", ok=False)
+                T("Chỉ Engineer được chỉnh sửa route"), ok=False)
             return
         try:
             self._nav.load_route_for_edit(route)
             self._sidebar.switch(Sidebar.IDX_NAV)
         except Exception as e:
             self._sidebar.set_ros_status(
-                f"Không mở được route để sửa: {e}", ok=False)
+                T("Không mở được route để sửa: {}", e), ok=False)
 
     # ── Route run from list ───────────────────────────────────────────
 
@@ -1794,7 +1914,7 @@ class MainWindow(QMainWindow):
             record = self._ensure_route_map_record(route)
         except Exception as exc:
             self._routes.set_status(str(exc))
-            self._sidebar.set_ros_status("Route thiếu map hợp lệ", ok=False)
+            self._sidebar.set_ros_status(T("Route thiếu map hợp lệ"), ok=False)
             try:
                 self._routes.set_mission_done()
             except Exception:
@@ -1811,7 +1931,7 @@ class MainWindow(QMainWindow):
                 pass
             return
         if not wps:
-            self._routes.set_status("Route không có waypoint.")
+            self._routes.set_status(T("Route không có waypoint."))
             try:
                 self._routes.set_mission_done()
             except Exception:
@@ -1842,13 +1962,12 @@ class MainWindow(QMainWindow):
         published = self._publish_fleet_route_context(route, record)
         if published:
             self._routes.set_status(
-                f"Đã kích hoạt Fleet map {record['map_id']} "
-                f"v{record.get('map_version', 1)}. Đang chờ Nav2..."
+                T("Đã kích hoạt Fleet map {} v{}. Đang chờ Nav2...", record['map_id'], record.get('map_version', 1))
             )
         else:
             self._routes.set_status(
-                "Map đã đăng ký nhưng chưa publish được Fleet context. "
-                "Đang chờ Nav2..."
+                T("Map đã đăng ký nhưng chưa publish được Fleet context. "
+                "Đang chờ Nav2...")
             )
         self._start_nav_retry(wps, token, max_attempts=60)
 
@@ -1878,7 +1997,7 @@ class MainWindow(QMainWindow):
             self._stop_nav_retry(); return
         if not self.nav_client:
             self._stop_nav_retry()
-            self._routes.set_status("NavClient chưa được khởi tạo.")
+            self._routes.set_status(T("NavClient chưa được khởi tạo."))
             try: self._routes.set_mission_done()
             except Exception: pass
             return
@@ -1894,7 +2013,7 @@ class MainWindow(QMainWindow):
         total_sec   = int(self._nav_retry_total * 0.5)
         elapsed_sec = int((self._nav_retry_total - self._nav_retry_attempts) * 0.5)
         self._routes.set_status(
-            f"Đang chờ Nav2 sẵn sàng... ({elapsed_sec}/{total_sec}s)")
+            T("Đang chờ Nav2 sẵn sàng... ({}/{}s)", elapsed_sec, total_sec))
 
         if self._nav_retry_attempts <= 0:
             self._stop_nav_retry()
@@ -1903,10 +2022,8 @@ class MainWindow(QMainWindow):
             # (mission đã chạy nhưng thất bại giữa chừng) — 2 trạng thái
             # khác nhau, tránh gây hiểu nhầm khi xem log/status.
             self._routes.set_status(
-                f"Không bắt đầu được mission: Nav2 action server "
-                f"chưa sẵn sàng sau {total_sec}s.\n"
-                "Kiểm tra navigation.launch.py.")
-            self._sidebar.set_ros_status("Nav2 chưa sẵn sàng", ok=False)
+                T("Không bắt đầu được mission: Nav2 action server chưa sẵn sàng sau {}s.\nKiểm tra navigation.launch.py.", total_sec))
+            self._sidebar.set_ros_status(T("Nav2 chưa sẵn sàng"), ok=False)
             try: self._routes.set_mission_done()
             except Exception: pass
 
@@ -2067,8 +2184,12 @@ class MainWindow(QMainWindow):
             self._routes.set_wp_status(idx, WP_MOVING)
 
         t = self._mission_token
+        try:                                     # 4.23: hướng thật tại điểm (trước đây luôn 0)
+            yaw = WM.yaw_of(self._mission_wps, idx)
+        except (KeyError, TypeError, ValueError, IndexError):
+            yaw = 0.0
         self.nav_client.send_goal(
-            wp["x"], wp["y"],
+            wp["x"], wp["y"], yaw,
             on_result=lambda ok, t=t: self._nav_result_signal.emit(ok, t),
             on_feedback=lambda d, t=t: self._nav_feedback_signal.emit(
                 idx + 1, d, t),
@@ -2116,7 +2237,7 @@ class MainWindow(QMainWindow):
             self._routes.set_wp_status(idx, WP_STUCK)
             label = (_wp_disp(self._mission_wps[idx])
                      if 0 <= idx < len(self._mission_wps) else "?")
-            msg = f"⚠ Gặp sự cố tại điểm {label} — xem lựa chọn bên dưới"
+            msg = T("⚠ Gặp sự cố tại điểm {} — xem lựa chọn bên dưới", label)
             self._nav.set_status(msg)
             self._routes.on_mission_stuck(label)
             self._notify_away(tr("mb_stuck_toast", label), "error", 10000)
@@ -2186,10 +2307,10 @@ class MainWindow(QMainWindow):
         task = tasks[idx]
         if task.get("type", "") == "confirm":
             self._confirm_continue = (tasks, idx + 1, on_done, token)
-            self._routes.set_task_status("⏸ Chờ xác nhận")
+            self._routes.set_task_status(T("⏸ Chờ xác nhận"))
             self._nav.set_status(tr("nav_confirm"))
             self._routes.set_status(
-                "⏸ Chờ người vận hành xác nhận để tiếp tục.")
+                T("⏸ Chờ người vận hành xác nhận để tiếp tục."))
             self._notify_away(tr("mb_confirm_toast"), "warn", 10000)
             self._request_route_confirm(); return
         if str(task.get("type", "")).startswith("fork_"):
@@ -2221,9 +2342,10 @@ class MainWindow(QMainWindow):
         if t == "conveyor":
             ids  = task.get("conveyor_ids", [1])
             mode = task.get("conveyor_mode", "receive")
+            by_id = task.get("conveyor_mode_by_id") or {}                  # 4.24.1
             for cid in ids:
                 payload = {
-                    "conveyor_id": cid, "mode": mode,
+                    "conveyor_id": cid, "mode": by_id.get(str(cid), mode),
                     "speed": task.get("speed", 75),
                     "duration": task.get("duration", 5.0),
                 }
@@ -2424,7 +2546,7 @@ class MainWindow(QMainWindow):
             return
 
         if self._mission_phase != "moving":
-            msg = "Chỉ có thể Pause khi robot đang di chuyển."
+            msg = T("Chỉ có thể Pause khi robot đang di chuyển.")
             self._nav.set_status(msg)
             if self._mission_source == "routes":
                 self._routes.set_status(msg)
@@ -2443,9 +2565,9 @@ class MainWindow(QMainWindow):
             self.nav_client.cancel_goal()
         self._nav.set_mission_paused(True)
         self._set_pause_controls(can_pause=False, paused=True)
-        self._nav.set_status("⏸ Đã tạm dừng.")
+        self._nav.set_status(T("⏸ Đã tạm dừng."))
         if self._mission_source == "routes":
-            self._routes.set_status("⏸ Đã tạm dừng.")
+            self._routes.set_status(T("⏸ Đã tạm dừng."))
 
     def _resume_mission(self):
         if self._mission_running and self._mission_paused:
@@ -2589,6 +2711,7 @@ class MainWindow(QMainWindow):
             return
         self._acs_state = "online" if st == "online" else "lost"
         self._acs_seen = _time.monotonic()
+        self._op_panel.set_link(st == "online")                            # 4.26
         self._refresh_banner()
 
     def on_standalone_status(self, payload: str):
@@ -2621,6 +2744,7 @@ class MainWindow(QMainWindow):
     def on_exec_mission(self, ms: dict):
         self._exec_seen = _time.monotonic()
         self._exec_ms = ms
+        self._op_panel.set_mission(ms)                                     # 4.26
         self._nav.set_exec_alive(True)
         if self._exec_run and self._exec_mirror is not None:
             if ms.get("order_id") == self._exec_mirror.order_id:
@@ -2674,8 +2798,8 @@ class MainWindow(QMainWindow):
                     self._mission_phase = "task"
                     self._confirm_continue = ("exec",)
                     if routes:
-                        self._routes.set_task_status("⏸ Chờ xác nhận")
-                        self._routes.set_status("⏸ Chờ người vận hành xác nhận để tiếp tục.")
+                        self._routes.set_task_status(T("⏸ Chờ xác nhận"))
+                        self._routes.set_status(T("⏸ Chờ người vận hành xác nhận để tiếp tục."))
                     self._nav.set_status(tr("nav_confirm"))
                     self._notify_away(tr("mb_confirm_toast"), "warn", 10000)
                     self._request_route_confirm()
@@ -2689,7 +2813,7 @@ class MainWindow(QMainWindow):
                 self._mission_phase = "stuck"
                 self._mission_stuck = True
                 self._stuck_wp_idx = wp
-                msg = f"⚠ Gặp sự cố tại điểm {wp_label(wp)} — xem lựa chọn bên dưới"
+                msg = T("⚠ Gặp sự cố tại điểm {} — xem lựa chọn bên dưới", wp_label(wp))
                 self._nav.set_status(msg)
                 self._routes.on_mission_stuck(wp_label(wp))
                 self._notify_away(tr("mb_stuck_toast", wp_label(wp)), "error", 10000)
@@ -2699,9 +2823,9 @@ class MainWindow(QMainWindow):
                     self._mission_phase = "paused_moving"
                     self._nav.set_mission_paused(True)
                     self._set_pause_controls(can_pause=False, paused=True)
-                    self._nav.set_status("⏸ Đã tạm dừng.")
+                    self._nav.set_status(T("⏸ Đã tạm dừng."))
                     if routes:
-                        self._routes.set_status("⏸ Đã tạm dừng.")
+                        self._routes.set_status(T("⏸ Đã tạm dừng."))
             elif kind == "resumed":
                 if self._mission_paused:
                     self._mission_paused = False
@@ -2753,6 +2877,33 @@ class MainWindow(QMainWindow):
             self._charge_status = None                       # executive không còn báo: ẩn banner, không hiện số liệu cũ
             self._charge_banner.apply_status(None)
             self._settings.charge_box.set_status(None)
+
+    # ── 4.19: đồ thị chung ACS ──────────────────────────────────────
+    def on_acs_graph(self, payload: str):
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        if isinstance(d, dict):
+            self._nav.on_acs_graph(d)
+
+    def on_dock_status(self, payload: str):
+        """4.23: /agv/dock/status -> trang Navigation (kết quả dạy vị trí)."""
+        self._nav.on_dock_status(payload)
+
+    def on_acs_route_ack(self, payload: str):
+        try:
+            d = json.loads(payload)
+        except ValueError:
+            return
+        if not isinstance(d, dict):
+            return
+        self._nav.on_acs_ack(d)
+        st = d.get("status", "")
+        if st in ("published", "rejected", "needs_review", "invalid"):
+            from agv_hmi.core import acs_graph as AG
+            level = "info" if st == "published" else ("warn" if st == "needs_review" else "error")
+            self._toasts.show_toast(AG.describe_ack(d), level, 6000)
 
     def on_charge_status(self, payload: str):
         try:
@@ -2899,7 +3050,7 @@ class MainWindow(QMainWindow):
 
     def _retranslate_all(self):
         self._titlebar.retranslate(); self._sidebar.retranslate()
-        self._home.retranslate(); self._mapping.retranslate()
+        self._home.retranslate(); self._mapping.retranslate(); self._op_panel.retranslate()   # 4.26
         self._nav.retranslate(); self._routes.retranslate()
         self._auth_banner.retranslate()
         self._conveyor.retranslate(); self._maplib.retranslate()

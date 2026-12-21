@@ -39,7 +39,9 @@ from std_msgs.msg import Bool, String
 
 from hiep_robot2.safety_logic import (
     BypassManager, Debouncer, OverrideManager, Profile, cap_speed, classify, gate, load_active_profile,
-    scan_to_base_points, state_name)
+    relevant_points, scan_to_base_points, state_name)
+from hiep_robot2 import speed_guard as SG
+from hiep_robot2.motion_shaper import MotionShaper, load_active as load_motion_profile   # 4.27.0
 
 COSTMAP_NODES = ("/local_costmap/local_costmap", "/global_costmap/global_costmap")
 
@@ -74,6 +76,14 @@ class SafetyMonitorNode(Node):
         self.declare_parameter("stop_if_plc_lost_after_seen", True)
         self.declare_parameter("plc_timeout_s", 2.5)
         self.declare_parameter("bumper_hold_s", 0.5)
+        # 4.25: tốc độ theo khoảng trống (cấu hình trong profile.speed_guard) + tốc độ đo + chất lượng định vị
+        self.declare_parameter("odom_topic", "/odom")
+        self.declare_parameter("localization_topic", "/localization/quality")
+        self.declare_parameter("loc_degraded_speed_mps", 0.5)
+        self.declare_parameter("loc_timeout_s", 3.0)
+        # 4.27.0: tăng / giảm tốc êm theo hồ sơ hàng hoá (HMI -> Cài đặt). Định hình TRƯỚC các cổng an toàn.
+        self.declare_parameter("motion_profile_file", "~/.agv_hmi/motion_profile.json")
+        self.declare_parameter("motion_profile_topic", "/motion_profile")
 
         gp = lambda n: self.get_parameter(n).value
         self.profile: Profile = load_active_profile(str(gp("profile_file")))
@@ -132,6 +142,15 @@ class SafetyMonitorNode(Node):
         self._nearest = None
         self._counts = {}
         self._applied_fp = {}
+        self._odom_lin = None
+        self._odom_t = -1e9
+        self._loc = {"state": "unknown"}
+        self._loc_t = -1e9
+        self._guard_info = {}
+        self.loc_degraded_speed = max(0.05, float(gp("loc_degraded_speed_mps")))
+        self.loc_timeout = max(0.5, float(gp("loc_timeout_s")))
+        self.shaper = MotionShaper(load_motion_profile(str(gp("motion_profile_file"))))
+        self._tick_t = None
 
         latched = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              history=HistoryPolicy.KEEP_LAST, depth=1)
@@ -142,6 +161,8 @@ class SafetyMonitorNode(Node):
         self.create_subscription(String, str(gp("config_topic")), self._config_cb, latched)
         self.create_subscription(String, str(gp("bypass_topic")), self._bypass_cb, 10)
         self.create_subscription(String, str(gp("override_topic")), self._override_cb, 10)
+        if str(gp("motion_profile_topic")).strip():                            # 4.27.0
+            self.create_subscription(String, str(gp("motion_profile_topic")).strip(), self._motion_cb, latched)
 
         if str(gp("bumper_topic")).strip():
             self.create_subscription(String, str(gp("bumper_topic")).strip(), self._bumper_cb, 10)
@@ -151,6 +172,14 @@ class SafetyMonitorNode(Node):
             self.create_subscription(Bool, str(gp("stop_button_topic")).strip(), self._stop_button_cb, 10)
         if str(gp("plc_connection_topic")).strip():
             self.create_subscription(String, str(gp("plc_connection_topic")).strip(), self._plc_connection_cb, 10)
+        if str(gp("odom_topic")).strip():                                     # 4.25
+            try:
+                from nav_msgs.msg import Odometry
+                self.create_subscription(Odometry, str(gp("odom_topic")).strip(), self._odom_cb, sensor)
+            except ImportError:
+                pass
+        if str(gp("localization_topic")).strip():
+            self.create_subscription(String, str(gp("localization_topic")).strip(), self._loc_cb, 10)
 
         self.out_pub = self.create_publisher(Twist, str(gp("output_topic")), 10)
         self.state_pub = self.create_publisher(String, "/safety_state", 10)
@@ -174,6 +203,29 @@ class SafetyMonitorNode(Node):
         self._cmd = (float(msg.linear.x), float(msg.angular.z))
         self._cmd_t = time.monotonic()
 
+    def _odom_cb(self, msg) -> None:
+        self._odom_lin = float(msg.twist.twist.linear.x)
+        self._odom_t = time.monotonic()
+
+    def _loc_cb(self, msg: String) -> None:
+        try:
+            d = json.loads(msg.data)
+        except ValueError:
+            return
+        if isinstance(d, dict) and d.get("state") in ("ok", "degraded", "lost", "unknown"):
+            self._loc, self._loc_t = d, time.monotonic()
+
+    def _loc_cap(self, now: float):
+        """Trần tốc độ theo chất lượng định vị. Chưa có node giám sát (không nhận tin) -> không giới hạn."""
+        if now - self._loc_t > self.loc_timeout:
+            return None
+        st = self._loc.get("state")
+        if st == "degraded":
+            return self.loc_degraded_speed
+        if st == "lost":
+            return self.profile.slow_linear_mps
+        return None
+
     def _config_cb(self, msg: String) -> None:
         try:
             new = Profile.from_dict(json.loads(msg.data))
@@ -187,6 +239,18 @@ class SafetyMonitorNode(Node):
         self.get_logger().info(
             f"Profile updated: '{new.name}' {new.length_m:.2f}x{new.width_m:.2f} m, "
             f"stop={new.stop}, slow={new.slow}, enabled={new.safety_enabled}")
+
+    def _motion_cb(self, msg: String) -> None:
+        try:
+            d = json.loads(msg.data)
+        except ValueError:
+            self.get_logger().warning("Ignoring invalid /motion_profile JSON")
+            return
+        self.shaper.set_profile(d)
+        p = self.shaper.p
+        self.get_logger().info(
+            f"Motion profile '{p['name']}': accel {p['accel_mps2']:.2f} (c={p['accel_coef']:.2f}, {p['accel_ramp_s']:.1f} s)"
+            f", decel {p['decel_mps2']:.2f} (c={p['decel_coef']:.2f}, {p['decel_ramp_s']:.1f} s)")
 
     def _bypass_cb(self, msg: String) -> None:
         try:
@@ -407,9 +471,17 @@ class SafetyMonitorNode(Node):
         now = time.monotonic()
         self._reclassify()
         lin, ang = self._cmd
-        if now - self._cmd_t > self.cmd_timeout:
+        stale = now - self._cmd_t > self.cmd_timeout
+        if stale:
             lin, ang = 0.0, 0.0
         self._cmd_in = (lin, ang)
+        # 4.27.0: định hình tăng / giảm tốc (hồ sơ hàng hoá). Docking / forklift (bypass có giới hạn tốc độ) hoặc
+        # lệnh quá hạn -> bỏ hệ số.
+        dt = 0.0 if self._tick_t is None else now - self._tick_t
+        self._tick_t = now
+        if self.shaper.active:
+            # mất nguồn lệnh (Nav2 / HMI treo) -> hãm thẳng ở mức max, không trôi theo hệ số
+            lin, ang = self.shaper.step(lin, ang, dt, precise=stale or self.bypass.speed_caps(now) is not None)
 
         interlock = self._hardware_interlock_reason(now)
         if interlock != self._last_interlock:
@@ -426,10 +498,20 @@ class SafetyMonitorNode(Node):
             flags = self._flags if self._scan_age_min() <= self.scan_timeout else {}
             lin, ang = gate(lin, ang, flags, self.profile, self.block_rot)
             lin, ang = cap_speed(lin, ang, self.bypass.speed_caps(now))
+            # 4.25: tốc độ theo khoảng trống trước/sau (+ trần theo tầm lidar, định vị, tốc độ đo)
+            g = self.profile.guard_cfg()
+            fresh = self._scan_age_min() <= self.scan_timeout
+            pts = relevant_points(self._last_scan, self.profile, ignore_rects=self.bypass.rects(now)) if fresh else None
+            side = max(self.profile.stop["left"], self.profile.stop["right"])   # đường thân xe đi qua
+            d_f, d_r = SG.clearances(pts, self.profile.footprint_rect(), side, g.range_m)
+            meas = self._odom_lin if now - self._odom_t <= 0.5 else None
+            lin, ang, self._guard_info = SG.guard(lin, ang, d_f, d_r, g, measured_lin=meas,
+                                                  extra_cap=self._loc_cap(now))
 
         out = Twist()
         out.linear.x, out.angular.z = float(lin), float(ang)
         self._cmd_out = (float(lin), float(ang))
+        self.shaper.sync(float(lin), float(ang))     # 4.27.0: an toàn đã cắt -> shaper đi theo tốc độ thực
         self.out_pub.publish(out)
 
     def _publish_state(self) -> None:
@@ -469,8 +551,14 @@ class SafetyMonitorNode(Node):
             "out_subscribers": self._out_subs,
             "direct_consumers": self._direct_consumers,
             "override": self.override.active(now),
+            "motion": self.shaper.info(),                                    # 4.27.0
             "lidar_mode": self.profile.lidar_mode,
             "lidars": self._lidar_report(),
+            # 4.25
+            "guard": dict(self._guard_info, enabled=self.profile.speed_guard["enabled"],
+                          decel_mps2=self.profile.speed_guard["decel_mps2"]),
+            "localization": self._loc.get("state") if now - self._loc_t <= self.loc_timeout else "unknown",
+            "odom_lin": None if self._odom_lin is None or now - self._odom_t > 0.5 else round(self._odom_lin, 3),
         }
         self.state_pub.publish(String(data=json.dumps(state)))
 

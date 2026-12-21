@@ -1,0 +1,19 @@
+# 4.23 — conveyor_dock_node. Hồ sơ mặc định cho BUSAN_AMR (băng tải ngang lưng, đỗ song song, LÙI vào).
+# Từng điểm trên HMI có thể ghi đè (task băng tải -> Docking). Robot khác: chỉ sửa hồ sơ này.
+conveyor_dock:
+  ros__parameters:
+    scan_topic: /scan                 # scan gộp trước+sau (laser_merger, khung base_footprint)
+    odom_topic: /odom
+    cmd_vel_topic: /cmd_vel           # dùng /cmd_vel_fork nếu bật control.use_cmd_vel_mux (agv_config)
+    io_state_topic: /agv/plc/io_state
+    ready_bit: 1                      # PIO vào HO_AVBL = băng tải sẵn sàng; -1 = không kiểm
+    rate_hz: 20.0
+    half_length_m: 0.95
+    half_width_m: 0.40
+    sim_mode: false
+    profile_json: >-
+      {"side": "left", "approach": "reverse", "approach_dist_m": 1.0,
+       "v_max": 0.10, "v_min": 0.02, "w_max": 0.25,
+       "tol_lateral_m": 0.02, "tol_long_m": 0.02, "tol_yaw_rad": 0.0087,
+       "require_ready": true, "ready_timeout_s": 30.0, "timeout_s": 90.0,
+       "reflector_intensity_min": -1.0}

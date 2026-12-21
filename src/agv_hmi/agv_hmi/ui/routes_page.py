@@ -49,6 +49,7 @@ from agv_hmi.ui import route_style as RS
 from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
 from agv_hmi.core import waypoint_model as WM
 import agv_hmi.ui.mission_logger as ML
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 WP_PENDING = "pending"
@@ -72,13 +73,13 @@ STATUS_COLOR = {
     "cancelled": "#E3B341", "running": "#58A6FF",
 }
 STATUS_LABEL = {
-    "success": "Thành công", "failed": "Thất bại",
-    "cancelled": "Đã huỷ",   "running": "Đang chạy",
+    "success": T("Thành công"), "failed": T("Thất bại"),
+    "cancelled": T("Đã huỷ"),   "running": T("Đang chạy"),
 }
 
 
 def _btn(text, obj="", h=32, enabled=True):
-    b = QPushButton(text)
+    b = QPushButton(text.replace("&", "&&"))
     if obj: b.setObjectName(obj)
     b.setFixedHeight(h); b.setEnabled(enabled)
     return b
@@ -167,7 +168,7 @@ class _RouteCard(QFrame):
         root.addLayout(top)
 
         row = QHBoxLayout(); row.setSpacing(6)
-        sel_btn = _btn("▶ Chọn", "BtnPrimary", h=26)
+        sel_btn = _btn(T("▶ Chọn"), "BtnPrimary", h=26)
         sel_btn.clicked.connect(
             lambda: self.run_clicked.emit(copy.deepcopy(self._route)))
         row.addWidget(sel_btn)
@@ -193,17 +194,17 @@ class _HistoryTab(QWidget):
         lay.setContentsMargins(12, 12, 12, 12); lay.setSpacing(10)
 
         hdr = QHBoxLayout()
-        self._filter_lbl = QLabel("Tất cả lộ trình")
+        self._filter_lbl = QLabel(T("Tất cả lộ trình"))
         self._filter_lbl.setStyleSheet(
             "font-size:12px;font-weight:600;"
             "color:#E6EDF3;background:transparent;")
         hdr.addWidget(self._filter_lbl); hdr.addStretch()
         for text, slot in [
-            ("Xem tất cả",    self._clear_filter),
-            ("📤 Xuất CSV",   self._export_csv),
-            ("🗑 Xoá lịch sử", self._clear_history),
+            (T("Xem tất cả"),    self._clear_filter),
+            (T("📤 Xuất CSV"),   self._export_csv),
+            (T("🗑 Xoá lịch sử"), self._clear_history),
         ]:
-            b = _btn(text, "BtnDanger" if "Xoá" in text else "", h=28)
+            b = _btn(text, "BtnDanger" if slot == self._clear_history else "", h=28)   # 4.26: không so chữ (đã dịch)
             b.clicked.connect(slot); hdr.addWidget(b)
         lay.addLayout(hdr)
 
@@ -216,8 +217,8 @@ class _HistoryTab(QWidget):
         sfl.setContentsMargins(12, 8, 12, 8); sfl.setSpacing(20)
         self._stat_labels: dict[str, QLabel] = {}
         for key, text in [
-            ("total","Tổng"),("success","Thành công"),
-            ("failed","Thất bại"),("cancelled","Đã huỷ"),("cargo","Hàng"),
+            ("total",T("Tổng")),("success",T("Thành công")),
+            ("failed",T("Thất bại")),("cancelled",T("Đã huỷ")),("cargo",T("Hàng")),
         ]:
             col = QVBoxLayout()
             val = QLabel("0")
@@ -235,8 +236,8 @@ class _HistoryTab(QWidget):
         self._table = QTableWidget()
         self._table.setColumnCount(8)
         self._table.setHorizontalHeaderLabels([
-            "Lộ trình","Bắt đầu","Kết thúc","Thời gian",
-            "Trạng thái","WP","Hàng","Ghi chú",
+            T("Lộ trình"),T("Bắt đầu"),T("Kết thúc"),T("Thời gian"),
+            T("Trạng thái"),"WP",T("Hàng"),T("Ghi chú"),
         ])
         self._table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch)
@@ -248,7 +249,7 @@ class _HistoryTab(QWidget):
         lay.addWidget(self._table)
 
         bot = QHBoxLayout(); bot.addStretch()
-        self._del_row_btn = _btn("🗑 Xoá dòng", "BtnDanger", h=28, enabled=False)
+        self._del_row_btn = _btn(T("🗑 Xoá dòng"), "BtnDanger", h=28, enabled=False)
         self._del_row_btn.clicked.connect(self._del_selected_row)
         bot.addWidget(self._del_row_btn); lay.addLayout(bot)
         self._table.itemSelectionChanged.connect(
@@ -257,12 +258,12 @@ class _HistoryTab(QWidget):
 
     def filter_by_route(self, route_id, route_name):
         self._filter_route_id = route_id
-        self._filter_lbl.setText(f"Lộ trình: {route_name}")
+        self._filter_lbl.setText(T("Lộ trình: {}", route_name))
         self.refresh()
 
     def _clear_filter(self):
         self._filter_route_id = ""
-        self._filter_lbl.setText("Tất cả lộ trình")
+        self._filter_lbl.setText(T("Tất cả lộ trình"))
         self.refresh()
 
     def refresh(self):
@@ -315,8 +316,8 @@ class _HistoryTab(QWidget):
 
     def _clear_history(self):
         if QMessageBox.question(
-            self, "Xoá lịch sử",
-            "Xoá lịch sử chạy route?\nKhông thể hoàn tác.",
+            self, T("Xoá lịch sử"),
+            T("Xoá lịch sử chạy route?\nKhông thể hoàn tác."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes: return
         try:
@@ -329,7 +330,7 @@ class _HistoryTab(QWidget):
 
     def _export_csv(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất lịch sử",
+            self, T("Xuất lịch sử"),
             os.path.expanduser(
                 f"~/agv_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"),
             "CSV (*.csv)")
@@ -341,8 +342,8 @@ class _HistoryTab(QWidget):
                            if r.get("route_id") == self._filter_route_id]
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.writer(f)
-                w.writerow(["Lộ trình","Bắt đầu","Kết thúc","Thời gian(s)",
-                             "Trạng thái","WP done","WP total","Hàng","Ghi chú"])
+                w.writerow([T("Lộ trình"),T("Bắt đầu"),T("Kết thúc"),T("Thời gian(s)"),
+                             T("Trạng thái"),"WP done","WP total",T("Hàng"),T("Ghi chú")])
                 for rec in records:
                     w.writerow([
                         rec.get("route_name",""), rec.get("started_at",""),
@@ -351,9 +352,9 @@ class _HistoryTab(QWidget):
                         rec.get("waypoints_total",0), rec.get("cargo_count",0),
                         rec.get("notes",""),
                     ])
-            QMessageBox.information(self, "Xuất CSV", f"Đã lưu:\n{path}")
+            QMessageBox.information(self, T("Xuất CSV"), T("Đã lưu:\n{}", path))
         except Exception as e:
-            QMessageBox.warning(self, "Lỗi", str(e))
+            QMessageBox.warning(self, T("Lỗi"), str(e))
 
 
 # ── RoutesPage ────────────────────────────────────────────────────────
@@ -437,10 +438,10 @@ class RoutesPage(QWidget):
         make_groups_collapsible(status, "routes")
         self._status_panel = CollapsiblePanel(status, 270, "right", "routes.status")
         map_lay.addWidget(self._status_panel)
-        self._tabs.addTab(map_tab, "🗺  Bản đồ")
+        self._tabs.addTab(map_tab, T("🗺  Bản đồ"))
 
         self._history_tab = _HistoryTab()
-        self._tabs.addTab(self._history_tab, "📋  Lịch sử")
+        self._tabs.addTab(self._history_tab, T("📋  Lịch sử"))
         self._tabs.currentChanged.connect(self._on_tab_change)
 
         right_lay.addWidget(self._tabs)
@@ -535,7 +536,7 @@ class RoutesPage(QWidget):
         lay.setContentsMargins(10, 12, 10, 12); lay.setSpacing(10)
 
         # Velocity
-        vel_box = QGroupBox("VẬN TỐC")
+        vel_box = QGroupBox(T("VẬN TỐC"))
         vl = QVBoxLayout(vel_box)
         self._vel_lin = QLabel("Linear:  0.000 m/s")
         self._vel_lin.setObjectName("MonoVal")
@@ -559,12 +560,12 @@ class RoutesPage(QWidget):
         # Waypoints
         wp_box = QGroupBox("WAYPOINTS")
         self._wp_lay = QVBoxLayout(wp_box)
-        self._empty_wp_lbl = _status_label("— Chưa chọn lộ trình —")
+        self._empty_wp_lbl = _status_label(T("— Chưa chọn lộ trình —"))
         self._wp_lay.addWidget(self._empty_wp_lbl)
         lay.addWidget(wp_box)
 
         # Task hiện tại
-        task_box = QGroupBox("TASK HIỆN TẠI")
+        task_box = QGroupBox(T("TASK HIỆN TẠI"))
         tl = QVBoxLayout(task_box)
         self._task_lbl = _status_label("—")
         self._confirm_btn = _btn(tr("nav_confirm"), "BtnSuccess",
@@ -592,13 +593,13 @@ class RoutesPage(QWidget):
         bl.addLayout(br); lay.addWidget(bumper_box)
 
         # Live stats
-        self._live_box = QGroupBox("CHUYẾN HIỆN TẠI")
+        self._live_box = QGroupBox(T("CHUYẾN HIỆN TẠI"))
         ll = QVBoxLayout(self._live_box)
-        self._live_cargo_lbl = QLabel("📦 Hàng đã vận chuyển: 0")
+        self._live_cargo_lbl = QLabel(T("📦 Hàng đã vận chuyển: 0"))
         self._live_cargo_lbl.setStyleSheet(
             "font-size:12px;color:#3FB950;"
             "font-weight:600;background:transparent;")
-        self._live_elapsed_lbl = QLabel("⏱ Thời gian: —")
+        self._live_elapsed_lbl = QLabel(T("⏱ Thời gian: —"))
         self._live_elapsed_lbl.setStyleSheet(
             "font-size:11px;color:#8B949E;background:transparent;")
         ll.addWidget(self._live_cargo_lbl); ll.addWidget(self._live_elapsed_lbl)
@@ -711,9 +712,15 @@ class RoutesPage(QWidget):
         cl.addWidget(self._status_lbl)
         lay.addWidget(ctrl_box)
 
-        lay.addStretch()
-        sa.setWidget(inner)
-        return sa
+        # 4.26.1: 2 tab như trang Điều hướng. "Chạy": điều khiển nhiệm vụ LÊN ĐẦU, sự cố, chuyến, task, điểm.
+        # "Cài đặt": chế độ, lặp, vận tốc, đặt vị trí, bumper. Không còn phải cuộn xuống cuối để bấm Start/Stop.
+        from agv_hmi.ui.panel_tabs import PanelTabs, move_widgets
+        self._ptabs = PanelTabs([lambda: "▶ " + T("Chạy"), lambda: "⚙ " + T("Cài đặt")], "routes")
+        move_widgets(lay, {ctrl_box: 0, self._stuck_frame: 0, self._live_box: 0, task_box: 0, wp_box: 0,
+                           mode_box: 1, repeat_box: 1, vel_box: 1, pose_box: 1, bumper_box: 1}, self._ptabs)
+        self._ptabs.finish()
+        sa.deleteLater()
+        return self._ptabs
 
     # ── Resize / Show — reposition joystick ──────────────────────────
 
@@ -759,7 +766,7 @@ class RoutesPage(QWidget):
         khi mission đang chạy bình thường ở Auto).
         """
         self._awaiting_manual_step = True
-        self._start_btn.setText(text)
+        self._start_btn.setText(text.replace("&", "&&"))
         self._start_btn.setEnabled(True)
 
     def manual_busy(self):
@@ -775,6 +782,8 @@ class RoutesPage(QWidget):
         3 lựa chọn xử lý, không kết thúc mission."""
         self._stuck_lbl.setText(tr("stuck_title", wp_label))
         self._stuck_frame.setVisible(True)
+        if hasattr(self, "_ptabs"):
+            self._ptabs.show_widget(self._stuck_frame)          # 4.26.1: sự cố -> mở tab Chạy
         self._start_btn.setEnabled(False)
         self._pause_btn.setEnabled(False)
         self._resume_btn.setEnabled(False)
@@ -932,7 +941,7 @@ class RoutesPage(QWidget):
     def notify_cargo_delivered(self, count=1):
         self._cargo_count += count
         self._live_cargo_lbl.setText(
-            f"📦 Hàng đã vận chuyển: {self._cargo_count}")
+            T("📦 Hàng đã vận chuyển: {}", self._cargo_count))
 
     def on_mission_success(self):
         """
@@ -971,7 +980,7 @@ class RoutesPage(QWidget):
             print(f"[RoutesPage] start logging failed: {e}")
             self._active_record = None; return
         self._live_box.setVisible(True)
-        self._live_cargo_lbl.setText("📦 Hàng đã vận chuyển: 0")
+        self._live_cargo_lbl.setText(T("📦 Hàng đã vận chuyển: 0"))
         self._elapsed_timer.start()
 
     def _stop_logging(self, status):
@@ -983,9 +992,9 @@ class RoutesPage(QWidget):
         notes = ""
         if self._repeat_active and self._repeat_combo.currentData() != "once":
             if self._repeat_combo.currentData() == "infinite":
-                notes = f"Chu kỳ lặp #{self._repeat_done + 1} (vô hạn)"
+                notes = T("Chu kỳ lặp #{} (vô hạn)", self._repeat_done + 1)
             else:
-                notes = f"Chu kỳ lặp {self._repeat_done + 1}/{self._repeat_spin.value()}"
+                notes = T("Chu kỳ lặp {}/{}", self._repeat_done + 1, self._repeat_spin.value())
 
         try:
             ML.finish_record(
@@ -1006,7 +1015,7 @@ class RoutesPage(QWidget):
             started = datetime.fromisoformat(self._active_record["started_at"])
             elapsed = int((datetime.now() - started).total_seconds())
             self._live_elapsed_lbl.setText(
-                f"⏱ Thời gian: {elapsed//60}m {elapsed%60}s")
+                T("⏱ Thời gian: {}m {}s", elapsed//60, elapsed%60))
         except Exception: pass
 
     # ── Route selection ───────────────────────────────────────────────
@@ -1044,10 +1053,10 @@ class RoutesPage(QWidget):
                 print("[RoutesPage] Map loaded OK")
             except Exception as e:
                 print(f"[RoutesPage] Load map failed: {e}")
-                self._status_lbl.setText(f"Không load được map: {e}")
+                self._status_lbl.setText(T("Không load được map: {}", e))
         else:
             print(f"[RoutesPage] Invalid map_path: {mp!r}")
-            self._status_lbl.setText(f"Route thiếu map .yaml: {mp}")
+            self._status_lbl.setText(T("Route thiếu map .yaml: {}", mp))
 
         waypoints = self._current_route.get("waypoints", [])
         WM.normalize(waypoints)          # route cũ: bổ sung type/node (không ghi lại file)
@@ -1072,8 +1081,8 @@ class RoutesPage(QWidget):
 
         name = self._current_route.get("name", "?")
         self._status_lbl.setText(
-            f"Đã chọn: {name} — Nhấn Start để chạy"
-            if ready else "Route thiếu map hoặc waypoint.")
+            T("Đã chọn: {} — Nhấn Start để chạy", name)
+            if ready else T("Route thiếu map hoặc waypoint."))
         self._history_tab.filter_by_route(
             self._current_route.get("id",""), name)
         self._tabs.setCurrentIndex(0)
@@ -1086,7 +1095,7 @@ class RoutesPage(QWidget):
         self._wp_status_labels.clear()
         if not waypoints:
             self._wp_lay.addWidget(
-                _status_label("— Route không có waypoint —")); return
+                _status_label(T("— Route không có waypoint —"))); return
         for wp in waypoints:
             x = float(wp.get("x", 0.0)); y = float(wp.get("y", 0.0))
             n = len(wp.get("tasks", []))
@@ -1110,15 +1119,15 @@ class RoutesPage(QWidget):
             return
 
         if not self._current_route:
-            self._status_lbl.setText("Chưa chọn lộ trình."); return
+            self._status_lbl.setText(T("Chưa chọn lộ trình.")); return
         mp = self._normalize_map_path(
             self._current_route.get("map_path",""))
         if not mp or not os.path.exists(mp):
             self._status_lbl.setText(
-                "Route thiếu map .yaml hợp lệ, không thể chạy.")
+                T("Route thiếu map .yaml hợp lệ, không thể chạy."))
             self._start_btn.setEnabled(False); return
         if not self._current_route.get("waypoints", []):
-            self._status_lbl.setText("Route không có waypoint."); return
+            self._status_lbl.setText(T("Route không có waypoint.")); return
         self._current_route["map_path"] = mp
 
         # [NEW] Bắt đầu (hoặc tiếp tục) chuỗi lặp. Nếu đây là lần Start
@@ -1186,6 +1195,8 @@ class RoutesPage(QWidget):
     # ── i18n ─────────────────────────────────────────────────────────
 
     def retranslate(self):
+        if hasattr(self, "_ptabs"):
+            self._ptabs.retranslate()                          # 4.26.1
         self.error_header.retranslate()
         self._route_legend.retranslate()
         # [E] Không ghi đè nhãn động ("Đến WP2"...) nếu đang chờ bước Manual
@@ -1194,7 +1205,7 @@ class RoutesPage(QWidget):
         self._stop_btn.setText(tr("nav_stop"))
         self._pause_btn.setText(tr("nav_pause"))
         self._resume_btn.setText(tr("nav_resume"))
-        self._confirm_btn.setText(tr("nav_confirm"))
+        self._confirm_btn.setText(tr("nav_confirm").replace("&", "&&"))
         self._pose_btn.setText(
             tr("nav_pose_active") if self._pose_btn.isChecked()
             else tr("nav_pose_enable"))

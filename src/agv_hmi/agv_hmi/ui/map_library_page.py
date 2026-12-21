@@ -20,6 +20,7 @@ from PyQt6.QtGui import QPixmap
 from agv_hmi.fleet.map_registry import HmiFleetMapRegistry
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.map_widget import MapWidget
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 MAPS_DIR   = os.path.expanduser("~/maps")
 THUMB_DIR  = os.path.expanduser("~/.agv_hmi/thumbnails")
@@ -196,7 +197,7 @@ class MapLibraryPage(QWidget):
         root.addWidget(self._scroll)
 
         # Empty hint
-        self._empty_lbl = QLabel("Chưa có map nào. Thực hiện Mapping để tạo map.")
+        self._empty_lbl = QLabel(T("Chưa có map nào. Thực hiện Mapping để tạo map."))
         self._empty_lbl.setObjectName("EmptyHint")
         self._empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         root.addWidget(self._empty_lbl)
@@ -249,7 +250,7 @@ class MapLibraryPage(QWidget):
         reply = QMessageBox.question(
             self,
             tr("delete_map"),          # FIX: bỏ arg thừa ""
-            f"Xoá map '{name}'?{note}",
+            T("Xoá map '{}'?{}", name, note),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -263,7 +264,7 @@ class MapLibraryPage(QWidget):
             if os.path.exists(thumb):
                 os.remove(thumb)
         except Exception as e:
-            QMessageBox.warning(self, "Lỗi", str(e))
+            QMessageBox.warning(self, T("Lỗi"), str(e))
         self.refresh()
 
     @staticmethod

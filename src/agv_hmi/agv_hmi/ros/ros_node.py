@@ -44,6 +44,7 @@ from std_srvs.srv import SetBool
 from action_msgs.msg import GoalStatusArray
 
 from tf2_ros import Buffer, TransformListener
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 # 4.13: giao tiếp với agv_executive. agv_interfaces có thể vắng trên máy dev -> HMI tự dùng bộ chạy cũ.
 try:
@@ -107,10 +108,10 @@ _GOAL_STATUS = {
     0: None,            # STATUS_UNKNOWN  — không hiển thị
     1: None,            # STATUS_ACCEPTED — chờ
     2: None,            # EXECUTING       — chạy bình thường, không cần banner
-    3: ("warn",  "Nav2: Đang huỷ goal."),      # CANCELING
+    3: ("warn",  T("Nav2: Đang huỷ goal.")),      # CANCELING
     4: None,            # SUCCEEDED       — xoá banner
-    5: ("warn",  "Nav2: Goal bị huỷ."),        # CANCELED
-    6: ("error", "Nav2: Goal thất bại!"),      # ABORTED
+    5: ("warn",  T("Nav2: Goal bị huỷ.")),        # CANCELED
+    6: ("error", T("Nav2: Goal thất bại!")),      # ABORTED
 }
 
 
@@ -163,6 +164,11 @@ class RosInterface(QObject):
     charge_status_signal = pyqtSignal(str)          # 4.17: JSON /agv/charge/status (tự về sạc)
     plc_io_signal = pyqtSignal(bool, int, int)      # 4.17: PLC online, sensor_mask, pio_in_mask (chỉ phát khi đổi)
     standalone_status_signal = pyqtSignal(str)      # JSON /agv/standalone/status (failover, chương trình tự chủ)
+    acs_route_ack_signal = pyqtSignal(str)          # 4.19: JSON /agv/acs/route_ack (kết quả đề xuất route)
+    dock_status_signal = pyqtSignal(str)            # 4.23: JSON /agv/dock/status (docking băng tải)
+    loc_quality_signal = pyqtSignal(str)            # 4.25: JSON /localization/quality
+    param_result_signal = pyqtSignal(str)          # 4.24.2: JSON {"node","ok","reason","tag"} kết quả SetParameters
+    acs_graph_signal = pyqtSignal(str)              # 4.19: JSON /agv/acs/graph (đồ thị chung ACS đã cache)
 
     def __init__(self, args=None):
         super().__init__()
@@ -253,6 +259,12 @@ class RosInterface(QObject):
         self.node.create_subscription(
             String, "/keya_driver_status",    self._driver_status_cb,  reliable_10)
         self._motor_enable_cli = self.node.create_client(SetBool, "/motor_enable")
+        self._param_clis = {}                                  # 4.24.2: node -> client SetParameters
+        _latched = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                              history=HistoryPolicy.KEEP_LAST, depth=1)
+        self._robot_model_pub = self.node.create_publisher(String, "/agv/robot_model", _latched)   # 4.26
+        self._incident_pub = self.node.create_publisher(String, "/agv/hmi/incident", 10)             # 4.26
+        self._motion_profile_pub = self.node.create_publisher(String, "/motion_profile", _latched)   # 4.27
         # ── Nav2 action status ─────────────────────────────────────
         # GoalStatusArray được publish bởi action server navigate_to_pose
         self.node.create_subscription(
@@ -317,6 +329,20 @@ class RosInterface(QObject):
         self._charge_stations_pub = self.node.create_publisher(String, "/agv/charge/stations", latched_qos)
         self._charge_ctl_pub = self.node.create_publisher(String, "/agv/charge/ctl", 10)
         self.node.create_subscription(String, "/agv/charge/status", self._charge_status_cb, latched_qos)
+        # 4.19: đề xuất route lên ACS (qua cầu MQTT) + đồ thị chung
+        self._acs_proposal_pub = self.node.create_publisher(String, "/agv/acs/route_proposal", 10)
+        self._dock_cmd_pub = self.node.create_publisher(String, "/agv/dock/command", 10)          # 4.23
+        self.node.create_subscription(String, "/localization/quality",                # 4.25
+                                      lambda m: self.loc_quality_signal.emit(m.data),
+                                      QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
+                                                 durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                                                 history=HistoryPolicy.KEEP_LAST, depth=1))
+        self.node.create_subscription(String, "/agv/dock/status",
+                                      lambda m: self.dock_status_signal.emit(m.data), 10)
+        self.node.create_subscription(String, "/agv/acs/route_ack",
+                                      lambda m: self.acs_route_ack_signal.emit(m.data), 10)
+        self.node.create_subscription(String, "/agv/acs/graph",
+                                      lambda m: self.acs_graph_signal.emit(m.data), latched_qos)
         self._plc_io_last = None
         if _PlcIoState is not None:
             self.node.create_subscription(_PlcIoState, "/agv/plc/io_state", self._plc_io_cb, best_effort)
@@ -761,6 +787,73 @@ class RosInterface(QObject):
 
         future.add_done_callback(_done)
 
+    # ── 4.24.2: đặt tham số node khác (tốc độ Nav2) ─────────────────
+    def _param_client(self, node: str):
+        from rcl_interfaces.srv import SetParameters
+        cli = self._param_clis.get(node)
+        if cli is None:
+            cli = self.node.create_client(SetParameters, node.rstrip("/") + "/set_parameters")
+            self._param_clis[node] = cli
+        return cli
+
+    def publish_robot_model(self, payload: str):
+        """4.26: model xe (factsheet) -> cầu MQTT -> ACS (retained)."""
+        if self._ros_context_alive():
+            self._robot_model_pub.publish(String(data=payload))
+
+    def publish_motion_profile(self, payload: str):
+        """4.27: hồ sơ gia tốc theo loại hàng -> safety_monitor (motion_shaper), latched."""
+        if self._ros_context_alive():
+            self._motion_profile_pub.publish(String(data=payload))
+
+    def publish_incident(self, payload: str):
+        """4.26: người vận hành báo sự cố -> cầu MQTT -> ACS."""
+        if self._ros_context_alive():
+            self._incident_pub.publish(String(data=payload))
+
+    def node_params_ready(self, node: str) -> bool:
+        """Dịch vụ <node>/set_parameters đang có (node đã chạy)."""
+        if not self._ros_context_alive():
+            return False
+        try:
+            return self._param_client(node).service_is_ready()
+        except Exception:
+            return False
+
+    def set_node_parameters(self, node: str, params: list, tag: str = ""):
+        """Gọi <node>/set_parameters (không chờ). params = [(tên, giá trị float | list[float])].
+        Kết quả qua param_result_signal; ok chỉ khi node trả successful=True cho TẤT CẢ tham số."""
+        def _emit(ok, reason):
+            self.param_result_signal.emit(json.dumps({"node": node, "ok": bool(ok), "reason": reason, "tag": tag},
+                                                     ensure_ascii=False))
+        if not self._ros_context_alive():
+            _emit(False, T("ROS chưa chạy"))
+            return
+        try:
+            from rcl_interfaces.srv import SetParameters
+            from rclpy.parameter import Parameter
+            cli = self._param_client(node)
+            if not cli.service_is_ready():
+                _emit(False, T("node chưa chạy (không có dịch vụ set_parameters)"))
+                return
+            req = SetParameters.Request()
+            req.parameters = [Parameter(n, value=(float(v) if not isinstance(v, (list, tuple))
+                                                  else [float(x) for x in v])).to_parameter_msg()
+                              for n, v in params]
+            fut = cli.call_async(req)
+        except Exception as exc:
+            _emit(False, str(exc))
+            return
+
+        def _done(f):
+            try:
+                res = f.result().results
+                bad = [f"{params[i][0]}: {r.reason or T('bị từ chối')}" for i, r in enumerate(res) if not r.successful]
+                _emit(not bad and len(res) == len(params), "; ".join(bad))
+            except Exception as exc:
+                _emit(False, str(exc))
+        fut.add_done_callback(_done)
+
     def publish_initial_pose(self, x: float, y: float, yaw: float):
         if not self._ros_context_alive():
             return
@@ -808,6 +901,16 @@ class RosInterface(QObject):
         if cur != self._plc_io_last:
             self._plc_io_last = cur
             self.plc_io_signal.emit(*cur)
+
+    def publish_acs_route_proposal(self, payload: str):
+        """4.19: đề xuất route (JSON) -> cầu MQTT -> ACS."""
+        if self._ros_context_alive():
+            self._safe_publish(self._acs_proposal_pub, String(data=payload))
+
+    def publish_dock_command(self, payload: str):
+        """4.23: lệnh docking (hiện chỉ dùng "teach" từ HMI) -> agv_docking/conveyor_dock_node."""
+        if self._ros_context_alive():
+            self._safe_publish(self._dock_cmd_pub, String(data=payload))
 
     def publish_charge_config(self, payload: str):
         """Cấu hình tự về sạc (JSON, latched) — executive kiểm tra, lưu đĩa và áp dụng."""
@@ -880,10 +983,10 @@ class RosInterface(QObject):
             data = dict(payload or {})
             robot_id = str(data.get("robot_id") or self._fleet_robot_id).strip().upper()
             if not _ROBOT_ID_RE.fullmatch(robot_id):
-                raise ValueError(f"robot_id không hợp lệ: {robot_id!r}")
+                raise ValueError(T("robot_id không hợp lệ: {!r}", robot_id))
             map_id = str(data.get("map_id", "")).strip().upper()
             if not _MAP_ID_RE.fullmatch(map_id):
-                raise ValueError(f"map_id không hợp lệ: {map_id!r}")
+                raise ValueError(T("map_id không hợp lệ: {!r}", map_id))
             data["robot_id"] = robot_id
             data["map_id"] = map_id
             data["map_version"] = max(1, int(data.get("map_version", 1)))

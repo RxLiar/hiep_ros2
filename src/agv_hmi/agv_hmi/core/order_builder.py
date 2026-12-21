@@ -14,19 +14,23 @@ import time
 import uuid
 from typing import Callable, Optional
 
+from agv_hmi.core import waypoint_model as WM      # 4.23: hướng tại điểm, điểm đi qua, docking
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
+
 FORK_TYPES = ("fork_pick", "fork_drop", "fork_lift", "fork_lower", "fork_insert", "fork_retract")
 LOCAL_TYPES = ("conveyor", "wait", "buzzer", "io")
 
 # kind của step (meta.kind)
 K_MOVE, K_GROUP, K_TASK, K_FORK, K_CONFIRM = "move", "group", "task", "fork", "confirm"
 K_MANUAL_ARRIVE, K_MANUAL_LEAVE = "manual_arrive", "manual_leave"
+K_DOCK = "dock"                     # 4.23
 
 
 def _default_prompt(kind: str, label: str) -> str:
     return {
-        K_MANUAL_ARRIVE: f"Đã tới điểm {label} — xác nhận để thực hiện",
-        K_MANUAL_LEAVE: f"Xong điểm {label} — xác nhận để tiếp tục",
-        K_CONFIRM: f"Xác nhận tại điểm {label} để tiếp tục",
+        K_MANUAL_ARRIVE: T("Đã tới điểm {} — xác nhận để thực hiện", label),
+        K_MANUAL_LEAVE: T("Xong điểm {} — xác nhận để tiếp tục", label),
+        K_CONFIRM: T("Xác nhận tại điểm {} để tiếp tục", label),
     }.get(kind, "")
 
 
@@ -45,7 +49,7 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
                    prompt: Optional[Callable[[str, str], str]] = None) -> dict:
     """waypoints: [{label, x, y, tasks:[...], name?, station_id?, type?, node?}]  ->  order dict (chưa json.dumps)."""
     if not waypoints:
-        raise ValueError("route rỗng")
+        raise ValueError(T("route rỗng"))
     prompt = prompt or _default_prompt
     steps: list[dict] = []
 
@@ -69,14 +73,21 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
     for i, wp in enumerate(waypoints):
         label = str(wp.get("label", i + 1))
         nav_extra = {}
-        if str(wp.get("type", "")) == "junction":
-            # nút giao: chỉ đi qua theo đường thẳng. executive hiện bỏ qua khoá lạ trong params;
-            # cờ này để tầng điều hướng/executive về sau dùng (không ảnh hưởng chạy hiện tại).
-            nav_extra["params"] = {"pass_through": True, "straight": True}
-        add("NAVIGATE", i, wp, K_MOVE, pose={"x": float(wp["x"]), "y": float(wp["y"]), "yaw": 0.0}, **nav_extra)
+        # 4.23: điểm không dừng -> executive gửi luôn goal kế khi tới gần (Nav2 không giảm tốc về 0)
+        if not manual and not WM.stops_at(waypoints, i):      # chế độ xác nhận tay: dừng ở mọi điểm
+            nav_extra["params"] = {"pass_through": True}
+            if str(wp.get("type", "")) == "junction":
+                nav_extra["params"]["straight"] = True
+        # 4.23: hướng thật tại điểm (trước đây luôn 0 -> robot phải xoay nhìn sang phải ở mọi điểm)
+        add("NAVIGATE", i, wp, K_MOVE, pose={"x": float(wp["x"]), "y": float(wp["y"]),
+                                            "yaw": round(WM.yaw_of(waypoints, i), 4)}, **nav_extra)
         tasks = [t for t in (wp.get("tasks") or []) if isinstance(t, dict)]
         if manual:
             add("CONFIRM", i, wp, K_MANUAL_ARRIVE, params={"prompt": prompt(K_MANUAL_ARRIVE, label)})
+        dock = WM.dock_task(wp)
+        dock_prof = {k: v for k, v in (dock or {}).get("dock", {}).items() if k != "enabled" and v is not None}
+        if dock:
+            add("DOCK_CONVEYOR", i, wp, K_DOCK, params={"profile": dock_prof})
 
         parallel = [t for t in tasks if _is_parallel(t) and str(t.get("type")) in LOCAL_TYPES]
         sequential = [t for t in tasks if not _is_parallel(t)]
@@ -91,6 +102,8 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
             elif typ in LOCAL_TYPES:
                 add("LOCAL_TASK", i, wp, K_TASK, params={"task": _clean(t)})
             # loại task lạ: bỏ qua (bộ chạy cũ cũng không làm gì)
+        if dock:
+            add("UNDOCK_CONVEYOR", i, wp, K_DOCK, params={"profile": dock_prof})
         if manual and tasks:
             add("CONFIRM", i, wp, K_MANUAL_LEAVE, params={"prompt": prompt(K_MANUAL_LEAVE, label)})
 

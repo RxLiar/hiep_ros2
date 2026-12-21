@@ -30,6 +30,7 @@ import os
 import signal
 import subprocess
 from typing import Optional
+from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
 class ManagedLaunch:
@@ -135,10 +136,9 @@ class ManagedLaunch:
 
         if self.is_running():
             if extra_args == self.current_extra_args:
-                return True, f"{self.name} đang chạy"
+                return True, T("{} đang chạy", self.name)
             return False, (
-                f"{self.name} đang chạy với tham số khác — "
-                "cần stop() trước khi start() lại"
+                T("{} đang chạy với tham số khác — cần stop() trước khi start() lại", self.name)
             )
 
         self.force_cleanup()
@@ -153,11 +153,11 @@ class ManagedLaunch:
                 preexec_fn=os.setsid,
             )
             self.current_extra_args = list(extra_args)
-            return True, f"{self.name} đã chạy"
+            return True, T("{} đã chạy", self.name)
         except Exception as e:
             self.proc = None
             self.current_extra_args = []
-            return False, f"Lỗi start {self.name}: {e}"
+            return False, T("Lỗi start {}: {}", self.name, e)
 
     def stop(self) -> tuple[bool, str]:
         """Stop process group mà HMI đã tạo, rồi cleanup node còn sót."""
@@ -177,7 +177,7 @@ class ManagedLaunch:
         self.current_extra_args = []
         self.force_cleanup()
         self._close_log()
-        return True, f"{self.name} đã dừng"
+        return True, T("{} đã dừng", self.name)
 
     def force_cleanup(self):
         """
