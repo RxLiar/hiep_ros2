@@ -19,7 +19,7 @@ def build_node_class():
         def __init__(self):
             super().__init__("mode_manager")
             defaults = (
-                ("nav_topic", "/cmd_vel_nav"),
+                ("nav_topic", "/cmd_vel_auto"),
                 ("fork_topic", "/cmd_vel_fork"),
                 ("teleop_topic", "/cmd_vel_teleop"),
                 ("out_topic", "/cmd_vel"),

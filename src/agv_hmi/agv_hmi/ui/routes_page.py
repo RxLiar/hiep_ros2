@@ -44,6 +44,7 @@ from agv_hmi.ui.map_widget import MapWidget, MODE_GOAL, MODE_POSE
 from agv_hmi.ui.error_header import ErrorHeader
 from agv_hmi.ui.joystick_widget import JoystickWidget
 from agv_hmi.ui.i18n import tr
+from PyQt6.QtWidgets import QCheckBox, QGridLayout   # 4.28
 import agv_hmi.ui.route_manager as RM
 from agv_hmi.ui import route_style as RS
 from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
@@ -630,6 +631,58 @@ class RoutesPage(QWidget):
         mode_lay.addWidget(self._auto_btn)
         mode_lay.addWidget(self._manual_btn)
         lay.addWidget(mode_box)
+        # 4.27.3: kiểu qua giao lộ (mặc định: đi thẳng tới tâm giao lộ rồi quay)
+        from agv_hmi.core import prefs as _prefs
+        self._junction_chk = QCheckBox()
+        self._junction_chk.setChecked(bool(_prefs.get("route_junction_pass") or False))
+        self._junction_chk.toggled.connect(self._on_junction_toggled)
+        from PyQt6.QtWidgets import QDoubleSpinBox
+        self._corner_lbl = QLabel()
+        self._corner_spin = QDoubleSpinBox()
+        self._corner_spin.setRange(0.1, 1.0); self._corner_spin.setSingleStep(0.05); self._corner_spin.setDecimals(2)
+        self._corner_spin.setSuffix(" m/s"); self._corner_spin.setMinimumWidth(90)
+        self._corner_spin.setValue(float(_prefs.get("route_corner_speed") or 0.3))
+        self._corner_spin.valueChanged.connect(lambda v: _prefs.set("route_corner_speed", round(float(v), 2)))
+        self._junction_hint = QLabel()
+        self._junction_hint.setWordWrap(True)
+        self._junction_hint.setObjectName("HintLabel")
+        jl = QVBoxLayout(); jl.setSpacing(2)
+        jl.addWidget(self._junction_chk)
+        cr = QHBoxLayout(); cr.addWidget(self._corner_lbl); cr.addWidget(self._corner_spin); cr.addStretch()
+        jl.addLayout(cr)
+        jl.addWidget(self._junction_hint)
+        self._junction_box = QGroupBox()
+        self._junction_box.setLayout(jl)
+        lay.addWidget(self._junction_box)
+        # 4.28: đi theo làn + chờ vật cản (chỉnh: kỹ sư)
+        self._lane_box = QGroupBox()
+        ll = QVBoxLayout(self._lane_box); ll.setSpacing(4)
+        self._lane_chk = QCheckBox()
+        lane_on = _prefs.get("route_lane")
+        self._lane_chk.setChecked(True if lane_on is None else bool(lane_on))
+        self._lane_chk.toggled.connect(self._on_lane_toggled)
+        ll.addWidget(self._lane_chk)
+        grid = QGridLayout(); grid.setHorizontalSpacing(8)
+        self._lane_bypass_lbl, self._lane_giveup_lbl = QLabel(), QLabel()
+        self._lane_bypass = QSpinBox(); self._lane_bypass.setRange(0, 600); self._lane_bypass.setSingleStep(5)
+        self._lane_giveup = QSpinBox(); self._lane_giveup.setRange(0, 3600); self._lane_giveup.setSingleStep(10)
+        self._lane_bypass.setValue(int(float(_prefs.get("route_lane_bypass_s") or 0)))
+        self._lane_giveup.setValue(int(float(_prefs.get("route_lane_giveup_s") or 0)))
+        self._lane_bypass.valueChanged.connect(lambda v: _prefs.set("route_lane_bypass_s", int(v)))
+        self._lane_giveup.valueChanged.connect(lambda v: _prefs.set("route_lane_giveup_s", int(v)))
+        for sp in (self._lane_bypass, self._lane_giveup):
+            sp.setSuffix(" s"); sp.setMinimumWidth(90)
+        grid.addWidget(self._lane_bypass_lbl, 0, 0); grid.addWidget(self._lane_bypass, 0, 1)
+        grid.addWidget(self._lane_giveup_lbl, 1, 0); grid.addWidget(self._lane_giveup, 1, 1)
+        ll.addLayout(grid)
+        self._lane_hint = QLabel(); self._lane_hint.setWordWrap(True); self._lane_hint.setObjectName("HintLabel")
+        ll.addWidget(self._lane_hint)
+        eng = self._role == "engineer"
+        for w in (self._lane_chk, self._lane_bypass, self._lane_giveup):
+            w.setEnabled(eng)
+        lay.addWidget(self._lane_box)
+        self._retr_junction()
+        self._on_lane_toggled(self._lane_chk.isChecked(), save=False)
 
         # [NEW] Repeat / Lặp lại lộ trình
         repeat_box = QGroupBox(tr("route_repeat_title"))
@@ -717,7 +770,7 @@ class RoutesPage(QWidget):
         from agv_hmi.ui.panel_tabs import PanelTabs, move_widgets
         self._ptabs = PanelTabs([lambda: "▶ " + T("Chạy"), lambda: "⚙ " + T("Cài đặt")], "routes")
         move_widgets(lay, {ctrl_box: 0, self._stuck_frame: 0, self._live_box: 0, task_box: 0, wp_box: 0,
-                           mode_box: 1, repeat_box: 1, vel_box: 1, pose_box: 1, bumper_box: 1}, self._ptabs)
+                           mode_box: 1, self._lane_box: 1, self._junction_box: 1, repeat_box: 1, vel_box: 1, pose_box: 1, bumper_box: 1}, self._ptabs)
         self._ptabs.finish()
         sa.deleteLater()
         return self._ptabs
@@ -1194,9 +1247,44 @@ class RoutesPage(QWidget):
 
     # ── i18n ─────────────────────────────────────────────────────────
 
+    def _on_lane_toggled(self, on: bool, save: bool = True):
+        if save:
+            from agv_hmi.core import prefs as _p
+            _p.set("route_lane", bool(on))
+        eng = self._role == "engineer"
+        self._lane_bypass.setEnabled(eng and on)
+        self._lane_giveup.setEnabled(eng and on)
+        self._junction_chk.setEnabled(on)              # 4.28.1: qua giao lộ không dừng chỉ khi đi theo làn
+        self._corner_spin.setEnabled(on and self._junction_chk.isChecked())
+
+    def _on_junction_toggled(self, on: bool):
+        from agv_hmi.core import prefs as _p
+        _p.set("route_junction_pass", bool(on))
+        self._corner_spin.setEnabled(bool(on) and self._lane_chk.isChecked())
+
+    def _retr_junction(self):
+        self._lane_box.setTitle(T("Đi theo làn"))
+        self._lane_chk.setText(T("Đi thẳng theo làn"))
+        self._lane_bypass_lbl.setText(T("Cho lách vật cản sau"))
+        self._lane_giveup_lbl.setText(T("Báo kẹt sau"))
+        self._lane_bypass.setSpecialValueText(T("Không lách"))
+        self._lane_giveup.setSpecialValueText(T("Chờ mãi"))
+        self._lane_hint.setText(T("Xe đi đường thẳng giữa các điểm, không tự tìm đường. Gặp vật cản trên làn, "
+                                  "xe DỪNG CHỜ rồi tự đi tiếp khi đường trống. Cho lách: sau chừng ấy giây Nav2 được tìm đường vòng qua. Báo kẹt: sau chừng ấy giây nhiệm vụ "
+                                  "báo lỗi E043 để người vận hành xử lý. Cần executive; chỉ kỹ sư chỉnh được."))
+        self._junction_box.setTitle(T("Qua giao lộ"))
+        self._junction_chk.setText(T("Qua giao lộ không dừng"))
+        self._corner_lbl.setText(T("Tốc độ qua giao lộ"))
+        self._junction_hint.setText(T("Tắt (mặc định): xe đi thẳng theo làn tới tâm giao lộ, quay tại chỗ về hướng đoạn "
+                                      "kế rồi đi tiếp. Bật: xe giảm về tốc độ qua giao lộ, cua theo đường bo sát tâm "
+                                      "(~0.2–0.5 m) không dừng. Chỉ dùng khi đi theo làn. Điểm có task hoặc đã đặt hướng "
+                                      "cố định luôn dừng tại tâm."))
+
     def retranslate(self):
         if hasattr(self, "_ptabs"):
             self._ptabs.retranslate()                          # 4.26.1
+        if hasattr(self, "_junction_box"):
+            self._retr_junction()                              # 4.27.3
         self.error_header.retranslate()
         self._route_legend.retranslate()
         # [E] Không ghi đè nhãn động ("Đến WP2"...) nếu đang chờ bước Manual

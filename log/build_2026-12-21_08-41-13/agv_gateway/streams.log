@@ -1,0 +1,84 @@
+[1.952s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_gateway': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_gateway/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_gateway build --build-base /home/hiep0247/hiep_ros2/build/agv_gateway/build install --record /home/hiep0247/hiep_ros2/build/agv_gateway/install.log --install-scripts $base/lib/agv_gateway --single-version-externally-managed install_data
+[2.223s] running egg_info
+[2.224s] creating ../../build/agv_gateway/agv_gateway.egg-info
+[2.238s] writing ../../build/agv_gateway/agv_gateway.egg-info/PKG-INFO
+[2.239s] writing dependency_links to ../../build/agv_gateway/agv_gateway.egg-info/dependency_links.txt
+[2.239s] writing entry points to ../../build/agv_gateway/agv_gateway.egg-info/entry_points.txt
+[2.239s] writing requirements to ../../build/agv_gateway/agv_gateway.egg-info/requires.txt
+[2.239s] writing top-level names to ../../build/agv_gateway/agv_gateway.egg-info/top_level.txt
+[2.239s] writing manifest file '../../build/agv_gateway/agv_gateway.egg-info/SOURCES.txt'
+[2.274s] reading manifest file '../../build/agv_gateway/agv_gateway.egg-info/SOURCES.txt'
+[2.275s] writing manifest file '../../build/agv_gateway/agv_gateway.egg-info/SOURCES.txt'
+[2.275s] running build
+[2.275s] running build_py
+[2.276s] creating /home/hiep0247/hiep_ros2/build/agv_gateway/build
+[2.276s] creating /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib
+[2.276s] creating /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/api.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/auth.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/ros_bridge.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/teleop.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/audit.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.276s] copying agv_gateway/sessions.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] copying agv_gateway/users_cli.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] copying agv_gateway/pngmap.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] copying agv_gateway/gateway_node.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] copying agv_gateway/bridge.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] copying agv_gateway/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway
+[2.277s] creating /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/icon-192.png -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/sw.js -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/openapi.yaml -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/icon-512.png -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/manifest.json -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.277s] copying agv_gateway/static/index.html -> /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static
+[2.278s] running install
+[2.282s] running install_lib
+[2.298s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.298s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/api.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.298s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/auth.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.298s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/ros_bridge.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/teleop.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/audit.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/sessions.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/users_cli.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/pngmap.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/gateway_node.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/bridge.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.299s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.299s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/icon-192.png -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/sw.js -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/openapi.yaml -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/icon-512.png -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/manifest.json -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/static/index.html -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/static
+[2.300s] copying /home/hiep0247/hiep_ros2/build/agv_gateway/build/lib/agv_gateway/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway
+[2.300s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/api.py to api.cpython-312.pyc
+[2.306s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/auth.py to auth.cpython-312.pyc
+[2.309s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/ros_bridge.py to ros_bridge.cpython-312.pyc
+[2.312s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/teleop.py to teleop.cpython-312.pyc
+[2.312s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/audit.py to audit.cpython-312.pyc
+[2.313s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/sessions.py to sessions.cpython-312.pyc
+[2.314s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/users_cli.py to users_cli.cpython-312.pyc
+[2.314s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/pngmap.py to pngmap.cpython-312.pyc
+[2.315s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/gateway_node.py to gateway_node.cpython-312.pyc
+[2.317s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/bridge.py to bridge.cpython-312.pyc
+[2.318s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway/__init__.py to __init__.cpython-312.pyc
+[2.318s] running install_data
+[2.318s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/share/ament_index
+[2.318s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/share/ament_index/resource_index
+[2.318s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/share/ament_index/resource_index/packages
+[2.318s] copying resource/agv_gateway -> /home/hiep0247/hiep_ros2/install/agv_gateway/share/ament_index/resource_index/packages
+[2.319s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway
+[2.319s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway/launch
+[2.319s] copying launch/gateway.launch.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway/launch
+[2.319s] copying launch/agv_app_bringup.launch.py -> /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway/launch
+[2.319s] creating /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway/docs
+[2.319s] copying docs/gateway.openapi.yaml -> /home/hiep0247/hiep_ros2/install/agv_gateway/share/agv_gateway/docs
+[2.319s] running install_egg_info
+[2.334s] Copying ../../build/agv_gateway/agv_gateway.egg-info to /home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages/agv_gateway-0.1.0-py3.12.egg-info
+[2.335s] running install_scripts
+[2.440s] Installing agv_gateway_users script to /home/hiep0247/hiep_ros2/install/agv_gateway/lib/agv_gateway
+[2.441s] Installing gateway_node script to /home/hiep0247/hiep_ros2/install/agv_gateway/lib/agv_gateway
+[2.442s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_gateway/install.log'
+[2.528s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_gateway' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_gateway/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_gateway/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_gateway build --build-base /home/hiep0247/hiep_ros2/build/agv_gateway/build install --record /home/hiep0247/hiep_ros2/build/agv_gateway/install.log --install-scripts $base/lib/agv_gateway --single-version-externally-managed install_data

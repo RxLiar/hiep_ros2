@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 
+from agv_hmi.core.brand import icon_pixmap
 from agv_hmi.ui.i18n import tr, set_lang, get_lang, LANGUAGES
 from agv_hmi.ui.language_selector import make_flag_icon
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
@@ -229,11 +230,9 @@ class LoginDialog(QDialog):
         tb.setContentsMargins(0, 0, 0, 0)
         tb.setSpacing(6)
 
-        logo_ic = QLabel("🤖")
-        logo_ic.setFixedSize(36, 36)
-        logo_ic.setStyleSheet(
-            "background:#185FA5;border-radius:8px;"
-            "font-size:20px;qproperty-alignment:AlignCenter;")
+        logo_ic = QLabel()                                  # 4.34: logo công ty + xe băng tải
+        logo_ic.setFixedSize(48, 48)
+        logo_ic.setPixmap(icon_pixmap(48))
 
         self._app_lbl = QLabel(tr("app_name"))
         self._app_lbl.setStyleSheet(

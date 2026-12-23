@@ -9,7 +9,7 @@ from agv_hmi.ui.language_selector import LanguageSelector
 from agv_hmi.ui.nav_button import IconButton
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
-LOGO_PATH = "/home/hiep0247/Downloads/TBD_logo.png"
+from agv_hmi.core.brand import ICON as LOGO_PATH, icon_pixmap
 
 CHIP_COLORS = {"ok": "#3FB950", "warn": "#E3B341", "bad": "#F85149", "off": "#8B949E", "info": "#58A6FF", "override": "#F0883E"}
 SAFETY_CHIP = {"ok": "ok", "slow": "warn", "stop": "bad", "no_scan": "bad", "override": "override"}
@@ -29,6 +29,8 @@ class TitleBar(QWidget):
     nav_chip_clicked = pyqtSignal()
     mission_chip_clicked = pyqtSignal()
     fleet_chip_clicked = pyqtSignal()
+    battery_clicked = pyqtSignal()                           # 4.30
+    plc_chip_clicked = pyqtSignal()                          # 4.29
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -52,7 +54,7 @@ class TitleBar(QWidget):
         self._logo = QLabel()
         self._logo.setFixedSize(38, 34)
         self._logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._logo.setStyleSheet("background:#0D1117;border:1px solid #30363D;border-radius:7px;")
+        self._logo.setStyleSheet("background:transparent;border:none;")
         self._set_logo()
         lay.addWidget(self._logo)
 
@@ -70,8 +72,11 @@ class TitleBar(QWidget):
         self._nav_chip = self._make_chip(self.nav_chip_clicked)
         self._mission_chip = self._make_chip(self.mission_chip_clicked)
         self._fleet_chip = self._make_chip(self.fleet_chip_clicked)
+        self._plc_chip = self._make_chip(self.plc_chip_clicked)
+        self._plc_level = None
+        self.set_plc_chip("off")
         self._fleet_state = ("info", "")
-        for c in (self._safety_chip, self._nav_chip, self._mission_chip, self._fleet_chip):
+        for c in (self._safety_chip, self._nav_chip, self._mission_chip, self._fleet_chip, self._plc_chip):
             lay.addWidget(c)
         self._safety_state = None
         self._nav_state = None
@@ -100,6 +105,9 @@ class TitleBar(QWidget):
         self._bat_icon.setStyleSheet("font-size:14px;background:transparent;")
         self._bat_lbl = QLabel("—%")
         self._bat_lbl.setStyleSheet("font-size:11px;color:#8B949E;background:transparent;")
+        for w in (self._bat_icon, self._bat_lbl):
+            w.setCursor(Qt.CursorShape.PointingHandCursor)
+            w.mousePressEvent = lambda _e: self.battery_clicked.emit()
         lay.addWidget(self._bat_icon)
         lay.addWidget(self._bat_lbl)
 
@@ -158,10 +166,13 @@ class TitleBar(QWidget):
 
     @staticmethod
     def _chip_style(color: str) -> str:
+        # 4.29: Qt đọc #RRGGBBAA thành #AARRGGBB (chip vàng hoá đỏ) -> dùng rgba() tường minh
+        r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        c = lambda a: f"rgba({r},{g},{b},{a})"
         return (
-            f"QPushButton{{background:{color}22;color:{color};border:1px solid {color}66;"
+            f"QPushButton{{background:{c(34)};color:{color};border:1px solid {c(102)};"
             f"border-radius:13px;padding:0 10px;font-size:11px;font-weight:700;}}"
-            f"QPushButton:hover{{background:{color}44;}}"
+            f"QPushButton:hover{{background:{c(68)};}}"
         )
 
     def set_safety_chip(self, state):
@@ -196,11 +207,20 @@ class TitleBar(QWidget):
         self._fleet_chip.setToolTip(tr("chip_fleet_tip"))
         self._fleet_chip.setStyleSheet(self._chip_style(CHIP_COLORS[color]))
 
+    def set_plc_chip(self, level: str):
+        """off | ok | warn | bad (core.plc_view.PlcView.level)"""
+        if level == self._plc_level:
+            return
+        self._plc_level = level
+        self._plc_chip.setText("PLC")
+        self._plc_chip.setToolTip(T("Trạng thái PLC I/O — bấm để xem chi tiết"))
+        self._plc_chip.setStyleSheet(self._chip_style(CHIP_COLORS[level]))
+
     def _set_logo(self):
         if os.path.exists(LOGO_PATH):
             pix = QPixmap(LOGO_PATH)
             if not pix.isNull():
-                self._logo.setPixmap(pix.scaled(32, 30, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                self._logo.setPixmap(icon_pixmap(34))
                 return
         self._logo.setText("TBD")
         self._logo.setStyleSheet(
@@ -217,7 +237,7 @@ class TitleBar(QWidget):
     def set_page_title(self, title: str):
         self._page_lbl.setText(f"  /  {title}" if title else "")
 
-    def set_battery(self, pct: int):
+    def set_battery(self, pct: int, charging: bool = False):
         if pct < 0:
             self._bat_lbl.setText("—%")
             self._bat_icon.setText("🔋")
@@ -225,7 +245,7 @@ class TitleBar(QWidget):
             return
         self._bat_lbl.setText(f"{pct}%")
         color = "#3FB950" if pct > 60 else ("#E3B341" if pct > 20 else "#F85149")
-        self._bat_icon.setText("🔋" if pct > 60 else "🪫")
+        self._bat_icon.setText("⚡" if charging else "🔋" if pct > 60 else "🪫")
         self._bat_lbl.setStyleSheet(f"font-size:11px;color:{color};background:transparent;")
 
     def set_connection(self, state: str):
@@ -257,6 +277,7 @@ class TitleBar(QWidget):
         self.set_nav_chip(self._nav_state)
         self.set_mission_chip(*self._mission_state)
         self._fleet_chip.setToolTip(tr("chip_fleet_tip"))
+        self._plc_chip.setToolTip(T("Trạng thái PLC I/O — bấm để xem chi tiết"))
         self.set_connection(self._connection_state)
         self._lang_selector.retranslate()
 

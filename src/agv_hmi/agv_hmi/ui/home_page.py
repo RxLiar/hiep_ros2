@@ -17,7 +17,7 @@ from PyQt6.QtGui import QPixmap
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.hold_button import HoldButton
 
-LOGO_PATH = "/home/hiep0247/Downloads/TBD_logo.png"
+from agv_hmi.core.brand import LOGO as LOGO_PATH
 
 CONN_OFFLINE = "offline"
 CONN_IDLE = "idle"
@@ -191,7 +191,7 @@ class HomePage(QWidget):
         self._logo_lbl.setFixedSize(120, 78)
         self._logo_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._logo_lbl.setStyleSheet(
-            "background:#0D1117;"
+            "background:#FFFFFF;"
             "border:1px solid #30363D;"
             "border-radius:12px;"
         )
@@ -288,14 +288,9 @@ class HomePage(QWidget):
         if os.path.exists(LOGO_PATH):
             pix = QPixmap(LOGO_PATH)
             if not pix.isNull():
-                self._logo_lbl.setPixmap(
-                    pix.scaled(
-                        112,
-                        72,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                )
+                pix = pix.scaled(212, 140, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                pix.setDevicePixelRatio(2.0)
+                self._logo_lbl.setPixmap(pix)
                 return
 
         self._logo_lbl.setText("TBD")

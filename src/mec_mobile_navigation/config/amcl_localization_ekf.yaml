@@ -26,11 +26,11 @@ amcl:
     # MOTION MODEL - differential drive
     # ========================
     robot_model_type: nav2_amcl::DifferentialMotionModel
-    alpha1: 0.25    # giam de tin tuong odom hon
-    alpha2: 0.25
-    alpha3: 0.25
-    alpha4: 0.25
-    alpha5: 0.25
+    alpha1: 0.10
+    alpha2: 0.10
+    alpha3: 0.10
+    alpha4: 0.10
+    alpha5: 0.10
 
     # ========================
     # LASER MODEL
@@ -46,7 +46,7 @@ amcl:
     z_rand: 0.15              # giam - it nhieu ngau nhien hon
     z_max: 0.05
     z_short: 0.0
-    sigma_hit: 0.2
+    sigma_hit: 0.10
     lambda_short: 0.1
 
     # Beam skip
@@ -69,8 +69,8 @@ amcl:
     transform_tolerance: 0.2
 
     # Recovery
-    recovery_alpha_fast: 0.2  # bat recovery khi bi lac
-    recovery_alpha_slow: 0.01
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
 
     # ========================
     # INITIAL POSE

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import copy
 import math
 
 from agv_diagnostics.battery_core import BatteryMonitor
@@ -21,11 +22,13 @@ def build_node_class():
         def __init__(self):
             super().__init__("battery_monitor")
             for name, default in (("battery_topic", "/battery_state"), ("low_pct", 20.0), ("critical_pct", 10.0),
-                                  ("hysteresis_pct", 2.0), ("comm_timeout_s", 5.0), ("nominal_voltage_v", 25.6)):
+                                  ("hysteresis_pct", 2.0), ("comm_timeout_s", 5.0), ("nominal_voltage_v", 25.6),
+                                  ("chemistry", "lifepo4"), ("expect_bms", True)):
                 self.declare_parameter(name, default)
             gp = lambda n: self.get_parameter(n).value                       # noqa: E731
             self.mon = BatteryMonitor(self._now(), float(gp("low_pct")), float(gp("critical_pct")), float(gp("hysteresis_pct")),
-                                      float(gp("comm_timeout_s")), float(gp("nominal_voltage_v")))
+                                      float(gp("comm_timeout_s")), float(gp("nominal_voltage_v")), str(gp("chemistry")),
+                                      bool(gp("expect_bms")))
             self.throttle = ReportThrottle(5.0)
             self.create_subscription(BatteryState, str(gp("battery_topic")), self._on_state, 10)
             self.out_pub = self.create_publisher(BatteryState, "/agv/battery", 10)
@@ -40,9 +43,7 @@ def build_node_class():
             v = None if math.isnan(m.voltage) else float(m.voltage)
             c = None if math.isnan(m.current) else float(m.current)
             self.mon.update(self._now(), v, float(m.percentage), c)
-            out = BatteryState()
-            out.header = m.header
-            out.voltage, out.current = m.voltage, m.current
+            out = copy.copy(m)                          # 4.30: giữ trạng thái sạc, nhiệt độ, Ah (trước đây bị bỏ nên ACS không biết xe đang sạc)
             out.percentage = float("nan") if self.mon.pct is None else self.mon.pct / 100.0
             self.out_pub.publish(out)
 

@@ -47,10 +47,12 @@ ConfigInfo = make("ConfigInfo", loaded_at=Time, schema_version="", model="", rob
 WheelState = make("WheelState", header=Header, left_fault_code=0, right_fault_code=0, left_current_a=0.0, right_current_a=0.0)
 ModeState = make("ModeState", dict(MODE_AUTO=0, MODE_MANUAL=1, MODE_MAINTENANCE=2, MODE_FAULT=3, MODE_ESTOP=4),
                  header=Header, mode=0, requested_mode=0, transition_allowed=True, reason="", blocking_errors=list)
+MissionState = make("MissionState", dict(STATE_IDLE=0, STATE_EXECUTING=1, STATE_PAUSED=2, STATE_WAITING_TRANSFER=3), header=Header, state=0)
 Heartbeat = make("Heartbeat", dict(STATE_OK=0, STATE_DEGRADED=1, STATE_FAILING=2), header=Header, node="", state=0, detail="")
 SetMode = type("SetMode", (), {})
 AcknowledgeError = type("AcknowledgeError", (), {})
 SoftEstop = type("SoftEstop", (), {})
+SetAuthority = type("SetAuthority", (), {})
 
 MESSAGES = {"sensor_msgs/msg/LaserScan": LaserScan, "std_msgs/msg/String": String, "agv_interfaces/msg/Heartbeat": Heartbeat,
             "sensor_msgs/msg/Imu": make("Imu", header=Header), "sensor_msgs/msg/BatteryState": BatteryState}
@@ -158,5 +160,5 @@ def install():
     mod("sensor_msgs"); mod("sensor_msgs.msg", BatteryState=BatteryState, LaserScan=LaserScan)
     mod("agv_interfaces")
     mod("agv_interfaces.msg", ErrorEvent=ErrorEvent, ActiveErrors=ActiveErrors, CommLink=CommLink, CommHealth=CommHealth,
-        ConfigInfo=ConfigInfo, WheelState=WheelState, ModeState=ModeState, Heartbeat=Heartbeat)
-    mod("agv_interfaces.srv", SetMode=SetMode, AcknowledgeError=AcknowledgeError, SoftEstop=SoftEstop)
+        ConfigInfo=ConfigInfo, WheelState=WheelState, ModeState=ModeState, Heartbeat=Heartbeat, MissionState=MissionState)
+    mod("agv_interfaces.srv", SetMode=SetMode, AcknowledgeError=AcknowledgeError, SoftEstop=SoftEstop, SetAuthority=SetAuthority)

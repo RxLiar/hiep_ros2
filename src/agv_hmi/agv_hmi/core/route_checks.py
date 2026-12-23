@@ -30,3 +30,48 @@ def transfer_issues(waypoints: list, profile: dict | None) -> list[str]:
             if dk.get("enabled") and side and dk.get("side") and dk["side"] != side:
                 out.append(T("điểm {}: docking phía {} khác phía chuyển hàng {}", label, dk['side'], side))
     return out
+
+
+# ---------------------------------------------------------------- 4.28: làn cắt qua vật cản cố định trên map
+def lane_obstacle_issues(wps: list, grid, clearance_m: float = 0.3, occ_thresh: int = 65) -> list[str]:
+    """Đoạn làn (điểm i -> i+1) đi qua ô bị chiếm trên map (tường, kệ...) trong bán kính clearance_m.
+    grid: nav_msgs/OccupancyGrid hoặc vật có .info(width, height, resolution, origin.position.x/y) và .data.
+    Trả danh sách cảnh báo; rỗng nếu không có map."""
+    try:
+        info = grid.info
+        W, H, res = int(info.width), int(info.height), float(info.resolution)
+        ox, oy = float(info.origin.position.x), float(info.origin.position.y)
+        data = grid.data
+    except (AttributeError, TypeError, ValueError):
+        return []
+    if W <= 0 or H <= 0 or res <= 0 or len(data) < W * H:
+        return []
+    import math
+    r = max(0, int(math.ceil(clearance_m / res)))
+
+    def blocked(x: float, y: float) -> bool:
+        cx, cy = int((x - ox) / res), int((y - oy) / res)
+        for j in range(cy - r, cy + r + 1):
+            if not 0 <= j < H:
+                continue
+            row = j * W
+            for i in range(cx - r, cx + r + 1):
+                if 0 <= i < W and (i - cx) ** 2 + (j - cy) ** 2 <= r * r and data[row + i] >= occ_thresh:
+                    return True
+        return False
+
+    out = []
+    for k in range(len(wps) - 1):
+        a, b = wps[k], wps[k + 1]
+        try:
+            ax, ay, bx, by = float(a["x"]), float(a["y"]), float(b["x"]), float(b["y"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        L = math.hypot(bx - ax, by - ay)
+        n = max(1, int(L / res))
+        # bỏ 2 đầu (điểm làm việc sát băng tải / kệ là bình thường)
+        skip = int(min(L / 2, clearance_m + 0.2) / max(L / n, 1e-6))
+        if any(blocked(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(skip, n - skip + 1)):
+            out.append(T("làn {} → {} cắt qua vật cản / tường trên map",
+                         a.get("label", k + 1), b.get("label", k + 2)))
+    return out

@@ -14,6 +14,7 @@ setup(
     packages=find_packages(exclude=['test']),
     package_data={
         'agv_hmi.ui': ['*.qss'],
+        'agv_hmi': ['assets/*'],            # 4.34: icon ứng dụng
     },
     data_files=[
         ('share/ament_index/resource_index/packages',
@@ -30,6 +31,7 @@ setup(
     entry_points={
         'console_scripts': [
             'hmi = agv_hmi.main:main',
+            'install_app = agv_hmi.install_app:main',
         ],
     },
 )

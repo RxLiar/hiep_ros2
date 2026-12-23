@@ -65,6 +65,7 @@ class MappingPage(QWidget):
         self._opened_path = ""         # saved map opened for editing (empty = the live / cleaned map)
         self._clean_finished.connect(self._on_clean_finished)
         self._launcher = ManagedLaunch("Mapping", MAPPING_CMD, kill_patterns=MAPPING_KILL_PATTERNS)
+        self.time_args_fn = None            # 4.32: main.py gắn -> use_sim_time theo việc có ai phát /clock
         self.nav_running_fn = None          # 4.26.1: MainWindow gắn -> biết Nav2 có đang chạy không
         self.shares_nav_nodes = False
         self._is_mapping = False
@@ -590,7 +591,10 @@ class MappingPage(QWidget):
             self._on_edit_ended()
         # 4.26.1: Nav2 đang chạy thì dùng chung ekf + laser_merger của nó (không chạy bộ thứ hai trùng tên)
         self.shares_nav_nodes = bool(self.nav_running_fn and self.nav_running_fn())
-        ok, msg = self._launcher.start(extra_args=["ekf:=false", "merger:=false"] if self.shares_nav_nodes else [])
+        args = ["ekf:=false", "merger:=false"] if self.shares_nav_nodes else []
+        if self.time_args_fn is not None:                       # 4.32: xe thật không có /clock
+            args = args + list(self.time_args_fn())
+        ok, msg = self._launcher.start(extra_args=args)
         self._status_lbl.setText(("🟢 " if ok else "❌ ") + msg)
         self._is_mapping = ok
 

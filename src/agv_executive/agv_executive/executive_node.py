@@ -46,6 +46,7 @@ from agv_executive import charge_core as cc
 from agv_executive import failover_core as fc
 from agv_executive import order_schema as osch
 from agv_executive import map_switch_core as msc            # 4.21
+from agv_executive import lane_core as lane                  # 4.28
 from agv_executive.order_store import OrderStore
 
 try:
@@ -56,6 +57,10 @@ try:
     from nav2_msgs.msg import SpeedLimit
 except ImportError:
     SpeedLimit = None
+try:
+    from rcl_interfaces.srv import GetParameters            # 4.32: đọc tốc độ hành trình của controller_server
+except ImportError:
+    GetParameters = None
 # 4.17: nguồn dữ liệu cho tự về sạc — thiếu gói nào thì tính năng tương ứng suy giảm nhẹ nhàng (không làm hỏng executive)
 try:
     from sensor_msgs.msg import BatteryState
@@ -65,6 +70,16 @@ try:
     from geometry_msgs.msg import PoseWithCovarianceStamped
 except ImportError:
     PoseWithCovarianceStamped = None
+try:
+    from nav_msgs.msg import Odometry                       # 4.27.2: tốc độ xe cho điểm "đi qua"
+except ImportError:
+    Odometry = None
+try:                                                         # 4.28: đi theo làn (follow_path của controller_server)
+    from nav2_msgs.action import FollowPath
+    from nav_msgs.msg import Path as NavPath
+except ImportError:
+    FollowPath = None
+    NavPath = None
 try:
     from agv_interfaces.msg import PlcIoState
 except ImportError:
@@ -84,6 +99,7 @@ except ImportError:
     EmptySrv = None
 
 # STATE_WAITING_CONFIRM mới thêm ở agv_interfaces 4.13; nếu gói interfaces cũ chưa build lại thì dùng PAUSED + detail "confirm: ..."
+LOST_TEXT = "mất định vị (localization lost): đặt lại vị trí xe trên bản đồ rồi bấm Tiếp tục"
 ST_CONFIRM = getattr(MissionState, "STATE_WAITING_CONFIRM", MissionState.STATE_PAUSED)
 
 # HMI cục bộ luôn được dùng các lệnh an toàn này dù quyền đang ở ACS (người đứng cạnh xe)
@@ -139,6 +155,29 @@ class ExecutiveNode(Node):
             # 4.23: docking băng tải + đi qua điểm không dừng
             ("dock_timeout_s", 120.0),
             ("pass_through_radius_m", 0.6),          # còn cách điểm "đi qua" bao nhiêu thì gửi luôn goal kế tiếp
+            # 4.27.2: đổi goal SỚM theo tầm nhìn trước (lookahead) của RPP = tốc độ × lookahead_time, kẹp ≤ max.
+            # Đổi muộn (0.6 m cố định) làm điểm nhìn của RPP nhảy sang nhánh mới đã rẽ -> góc lệch > rotate_to_heading_min_angle
+            # -> xe dừng xoay tại chỗ ở giao lộ (ở 1.5-2 m/s còn trượt quá góc rồi xoay vòng). Giữ khớp navigation_diff.yaml.
+            ("pass_through_lookahead_time_s", 1.5),
+            ("pass_through_max_m", 2.5),
+            ("odom_topic", "/odom"),
+            # 4.28: đi theo làn — đường thẳng giữa hai điểm liên tiếp, gửi thẳng cho controller (không planner)
+            ("lane_follow_default", True),            # bước không ghi params.lane -> dùng giá trị này (cả order ACS)
+            ("lane_join_tol_m", 0.5),                 # xe lệch làn hơn mức này -> vào làn bằng navigate_to_pose
+            ("nav_retry_max", 3), ("nav_retry_s", 3.0),   # 4.31: goal navigate_to_pose lỗi thì thử lại mấy lần, cách nhau bao lâu
+            ("lane_retry_s", 2.0),                    # vật cản trên làn: thử đi tiếp mỗi chừng này giây
+            ("lane_bypass_after_s", 0.0),             # chờ bao lâu thì cho lách (planner vòng qua); 0 = không lách
+            ("lane_give_up_s", 0.0),                  # chờ bao lâu thì báo kẹt E043; 0 = chờ mãi
+            ("follow_path_action", "follow_path"),
+            ("lane_controller_id", "FollowPath"),
+            ("lane_goal_checker_id", "general_goal_checker"),
+            # 4.28.1: qua giao lộ không dừng khi đi theo làn (bước NAVIGATE có pass_through) — một đường liền bo góc
+            ("lane_junction_fillet_m", 0.5),          # bán kính bo cung tại giao lộ
+            ("lane_corner_speed_mps", 0.3),           # tốc độ khi qua giao lộ (giới hạn gửi /speed_limit)
+            ("lane_corner_decel_mps2", 0.3),          # giảm tốc trước giao lộ
+            ("stop_decel_mps2", 0.2), ("stop_speed_mps", 0.10),    # 4.32: giảm tốc tới điểm dừng (nhỏ hơn phanh thật 0,3 vì có trễ)
+            ("start_node_tol_m", 0.4),                # 4.32: đứng cách nút đầu của order không quá mức này -> vào làn luôn
+            ("cruise_speed_mps", 0.0),                # 4.32: tốc độ hành trình; 0 = hỏi controller_server (desired_linear_vel)
         ):
             self.declare_parameter(name, val)
 
@@ -237,6 +276,8 @@ class ExecutiveNode(Node):
             self.create_subscription(PoseWithCovarianceStamped, str(gp("pose_topic")), self._on_pose, sensor_qos)
         if PlcIoState is not None:
             self.create_subscription(PlcIoState, str(gp("plc_io_topic")), self._on_plc, sensor_qos)
+        if Odometry is not None and str(gp("odom_topic")).strip():                  # 4.27.2
+            self.create_subscription(Odometry, str(gp("odom_topic")).strip(), self._on_odom, sensor_qos)
 
         self.mission_pub = self.create_publisher(MissionState, "/agv/mission/state", 10)
         self.ack_pub = self.create_publisher(String, "/agv/mission/ack", 10)
@@ -255,7 +296,15 @@ class ExecutiveNode(Node):
         self._dock_job = ""
         self.dock_timeout_s = float(gp("dock_timeout_s"))
         self.pass_radius = float(gp("pass_through_radius_m"))
+        self.pass_look_t = max(0.0, float(gp("pass_through_lookahead_time_s")))
+        self.pass_max = max(self.pass_radius, float(gp("pass_through_max_m")))
+        self._pose_t = 0.0                    # 4.27.2: lúc nhận /amcl_pose (AMCL chỉ phát mỗi ~0.25 m xe đi)
+        self._speed = 0.0                     # |v| từ odom
+        self._speed_t = 0.0
         self._nav_seq = 0
+        self._nav_tries, self._nav_retry_t = 0, 0.0                 # 4.31
+        self.nav_retry_max, self.nav_retry_s = max(0, int(gp("nav_retry_max"))), max(0.5, float(gp("nav_retry_s")))
+        self._nav_cancel_seq = 0          # 4.27.3: goal gửi trước lần huỷ/tạm dừng này mà Nav2 nhận MUỘN -> huỷ ngay
         self.conveyor_pub = self.create_publisher(String, str(gp("conveyor_topic")), 10)
         self.speed_pub = self.create_publisher(SpeedLimit, "/speed_limit", 10) if SpeedLimit is not None else None
         self.hb_pub = self.create_publisher(Heartbeat, "/agv/heartbeat/agv_executive", 10)
@@ -279,6 +328,33 @@ class ExecutiveNode(Node):
         self.backup_speed = float(gp("backup_speed"))
         self.load_map_cli = self.create_client(LoadMap, str(gp("load_map_service"))) if LoadMap is not None else None
         self.nomotion_cli = self.create_client(EmptySrv, str(gp("nomotion_service"))) if EmptySrv is not None else None
+        self.lane_default = bool(gp("lane_follow_default"))
+        self.lane_join_tol = max(0.05, float(gp("lane_join_tol_m")))
+        self.lane_defaults = (max(0.5, float(gp("lane_retry_s"))), max(0.0, float(gp("lane_bypass_after_s"))),
+                              max(0.0, float(gp("lane_give_up_s"))))
+        self.lane_ctl_id = str(gp("lane_controller_id"))
+        self.lane_gc_id = str(gp("lane_goal_checker_id"))
+        self.follow_cli = (ActionClient(self, FollowPath, str(gp("follow_path_action")))
+                           if (FollowPath is not None and NavPath is not None and not self.sim_mode) else None)
+        self._nav_mode = "free"                 # "lane" (follow_path) | "free" (navigate_to_pose)
+        self.lane_fillet = max(0.0, float(gp("lane_junction_fillet_m")))
+        self.corner_speed = max(0.05, float(gp("lane_corner_speed_mps")))
+        self.corner_decel = max(0.05, float(gp("lane_corner_decel_mps2")))
+        self._chain = None                      # 4.28.1: {"steps": [i..k], "corners": {idx: (c, u_in, u_out)}}
+        self._chain_alive = False               # goal follow_path của chuỗi còn chạy
+        self._chain_done = False                # goal của chuỗi đã tới điểm cuối
+        self._chain_failed = False              # goal của chuỗi thất bại (vật cản)
+        self.stop_decel = max(0.05, float(gp("stop_decel_mps2")))
+        self.stop_speed = max(0.03, float(gp("stop_speed_mps")))
+        self.start_tol = float(gp("start_node_tol_m"))
+        self.cruise = float(gp("cruise_speed_mps"))
+        self._cruise_fixed = self.cruise > 0.0
+        self._cruise_cli = (self.create_client(GetParameters, "/controller_server/get_parameters")
+                            if (GetParameters is not None and not self._cruise_fixed and not self.sim_mode) else None)
+        self._corner_limit = None               # giới hạn tốc độ tuyệt đối đang áp ở giao lộ (m/s)
+        self._speed_pct = None                  # % đang áp bởi _set_speed_limit (tự chủ / pin yếu)
+        self._lane_wait = lane.BlockWait(*self.lane_defaults)
+        self._lane_bypass = False
         self.backup_cli = (ActionClient(self, BackUp, str(gp("backup_action")))
                            if (BackUp is not None and not self.sim_mode) else None)
         self.initpose_pub = (self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
@@ -421,6 +497,7 @@ class ExecutiveNode(Node):
         if self._order is not None and self._order.get("order_id") == order["order_id"] and self._order_source == source:
             self._order["steps"] = order["steps"]
             self._unreleased_since = None
+            self._extend_lane()                      # 4.31: ACS vừa mở thêm đường -> nối dài ngay, không dừng ở nút cũ
             self.get_logger().info(f"Updated order horizon {order['order_id']} ({len(order['steps'])} steps)")
             self._ack(order["order_id"], True, "horizon_updated", source)
             return
@@ -439,6 +516,9 @@ class ExecutiveNode(Node):
         self._detail = f"accepted {self._last_order_id} ({len(order['steps'])} steps)"
         self.get_logger().info(f"Accepted order {self._last_order_id} from {source} ({len(order['steps'])} steps)")
         self._ack(self._last_order_id, True, "accepted", source)
+        if self._loc_state == "lost" and not self.sim_mode:                 # 4.32: trước đây chỉ dừng khi lạc GIỮA nhiệm vụ
+            self.get_logger().error("Nhận nhiệm vụ khi đang mất định vị -> PAUSE")
+            self._pause_lost()
         self._persist(force=True)
 
     # ------------------------------------------------------------------
@@ -465,8 +545,12 @@ class ExecutiveNode(Node):
             busy = (MissionState.STATE_EXECUTING, MissionState.STATE_WAITING_TRANSFER, ST_CONFIRM)
             if self._state in busy:
                 self.get_logger().error("Mất định vị khi đang chạy nhiệm vụ -> PAUSE")
-                self._on_instant_action(String(data=json.dumps(
-                    {"action_type": "PAUSE", "requested_by": "safety:localization_lost"})), "LOCAL_HMI")
+                self._pause_lost()
+
+    def _pause_lost(self) -> None:
+        self._on_instant_action(String(data=json.dumps(
+            {"action_type": "PAUSE", "requested_by": "safety:localization_lost"})), "LOCAL_HMI")
+        self._detail = LOST_TEXT
 
     def _on_instant_action(self, m: String, source: str = "ACS") -> None:
         try:
@@ -497,10 +581,18 @@ class ExecutiveNode(Node):
             self._detail = f"paused by {who}"
 
         elif atype == "RESUME" and self._state == MissionState.STATE_PAUSED:
-            if self._order is not None:
+            if self._loc_state == "lost" and not self.sim_mode:             # 4.32: tiếp tục khi chưa biết mình ở đâu là chạy mù
+                self.get_logger().warning("Không tiếp tục được: xe đang mất định vị")
+                self._detail = LOST_TEXT
+            elif self._order is not None:
                 self._state = MissionState.STATE_EXECUTING
                 self._step_started = False
                 self._detail = f"resumed by {who}"
+
+        elif atype == "CANCEL" and params.get("order_id") and self._order is not None \
+                and str(params["order_id"]) != str(self._order.get("order_id", "")):
+            # 4.31: lệnh huỷ gửi lại tới muộn, xe đã chạy order khác -> không được huỷ nhầm order mới
+            self.get_logger().warning(f"Bỏ qua CANCEL {params['order_id']}: đang chạy {self._order.get('order_id')}")
 
         elif atype == "CANCEL":
             self._cancel_active_subactions()
@@ -681,6 +773,46 @@ class ExecutiveNode(Node):
         msg.speed_limit = float(pct if pct is not None else 100.0)
         self.speed_pub.publish(msg)
         self._speed_limited = pct is not None
+        self._speed_pct = pct
+
+    def _refresh_cruise(self) -> None:
+        """4.32: tốc độ hành trình đang dùng của controller (HMI / agv_config có thể đổi)."""
+        if self._cruise_cli is None or not self._cruise_cli.service_is_ready():
+            return
+        req = GetParameters.Request()
+        req.names = [f"{self.lane_ctl_id}.desired_linear_vel"]
+
+        def done(f):
+            try:
+                v = float(f.result().values[0].double_value)
+            except Exception:
+                return
+            if v > 0.05:
+                self.cruise = v
+        fut = self._cruise_cli.call_async(req)
+        if fut is not None:
+            fut.add_done_callback(done)
+
+    def _set_corner_limit(self, v) -> None:
+        """4.28.1: giới hạn tuyệt đối (m/s) khi qua giao lộ; None = trả lại giới hạn % đang có (hoặc bỏ)."""
+        if self.speed_pub is None:
+            return
+        if v is None:
+            if self._corner_limit is None:
+                return
+            self._corner_limit = None
+            msg = SpeedLimit()
+            msg.percentage = True
+            msg.speed_limit = float(self._speed_pct if self._speed_pct is not None else 100.0)
+            self.speed_pub.publish(msg)
+            return
+        if self._corner_limit is not None and abs(self._corner_limit - v) < 0.05:
+            return
+        self._corner_limit = v
+        msg = SpeedLimit()
+        msg.percentage = False
+        msg.speed_limit = float(v)
+        self.speed_pub.publish(msg)
 
     def _failover_tick(self) -> None:
         now = time.monotonic()
@@ -817,13 +949,24 @@ class ExecutiveNode(Node):
             cur = None if math.isnan(cur) else cur
         except (TypeError, ValueError):
             cur = None
+        # 4.30: dòng dương vài giây khi hãm (tái sinh) không phải là đang sạc; node đọc pin đã lọc trong power_supply_status
+        if cur is not None and cur > 0.0 and getattr(m, "power_supply_status", 0) == 2:      # 2 = DISCHARGING
+            cur = 0.0
         self._batt = (pct, cur, time.monotonic())
+
+    def _on_odom(self, m) -> None:
+        try:
+            self._speed = abs(float(m.twist.twist.linear.x))
+            self._speed_t = time.monotonic()
+        except (AttributeError, TypeError, ValueError):
+            pass
 
     def _on_pose(self, m) -> None:
         try:
             self._pose = (float(m.pose.pose.position.x), float(m.pose.pose.position.y))
         except (AttributeError, TypeError, ValueError):
             return
+        self._pose_t = time.monotonic()
         if self._map_switch.state == msc.LOCALIZING:          # 4.21: đang định vị lại sau khi đổi map
             try:
                 q = m.pose.pose.orientation
@@ -1059,6 +1202,9 @@ class ExecutiveNode(Node):
         self._state = state
         self._record_terminal(state, detail)
         was_standalone = self._order_source == "STANDALONE"
+        self._chain, self._chain_alive, self._chain_done = None, False, False      # 4.28.1
+        self._chain_failed = False
+        self._set_corner_limit(None)
         self._order = None
         self._step_started = False
         self._unreleased_since = None
@@ -1095,6 +1241,10 @@ class ExecutiveNode(Node):
     # Sub-actions: Nav2 / Conveyor OPC UA / Forklift
     # ------------------------------------------------------------------
     def _cancel_active_subactions(self) -> None:
+        self._nav_cancel_seq = self._nav_seq      # 4.27.3: goal đang chờ Nav2 chấp nhận cũng phải bị huỷ khi tới
+        self._chain, self._chain_alive, self._chain_done = None, False, False      # 4.28.1
+        self._chain_failed = False
+        self._set_corner_limit(None)
         if self._nav_goal_handle is not None:
             try:
                 self._nav_goal_handle.cancel_goal_async()
@@ -1117,7 +1267,175 @@ class ExecutiveNode(Node):
             self.dock_pub.publish(String(data=json.dumps({"id": self._dock_job, "cmd": "cancel"})))
             self._dock_job = ""
 
+    def _lane_enabled(self, step: dict) -> bool:
+        params = step.get("params") if isinstance(step.get("params"), dict) else {}
+        return bool(params.get("lane", self.lane_default)) and not self._lane_bypass
+
+    def _send_lane_goal(self, step: dict, x: float, y: float, yaw: float) -> bool:
+        """4.28: gửi đường làn thẳng cho controller. False nếu không dùng được làn (bước đầu, xe lệch làn...)."""
+        if self.follow_cli is None or self._pose is None or not self._order:
+            return False
+        a = lane.lane_start(self._order["steps"], self._step_idx, osch.NAV_ACTIONS)
+        if a is None:
+            return False
+        start = lane.join_point(self._pose, a, (x, y), self.lane_join_tol)
+        if start is None:
+            self.get_logger().info(f"Xe lệch làn ({self._pose[0]:.2f}, {self._pose[1]:.2f}) -> vào làn bằng planner")
+            return False
+        if not self.follow_cli.server_is_ready():
+            return False
+        self._refresh_cruise()
+        pts, end_yaw = self._lane_chain_points(start, (x, y), yaw)
+        path = NavPath()
+        path.header.frame_id = self.map_frame
+        path.header.stamp = self.get_clock().now().to_msg()
+        poses = []
+        for px, py, pyaw in lane.polyline_path(pts, end_yaw, self.lane_fillet):
+            ps = PoseStamped()
+            ps.header.frame_id = self.map_frame
+            ps.header.stamp = path.header.stamp
+            ps.pose.position.x = px
+            ps.pose.position.y = py
+            ps.pose.orientation.z = math.sin(pyaw * 0.5)
+            ps.pose.orientation.w = math.cos(pyaw * 0.5)
+            poses.append(ps)
+        path.poses = poses
+        goal = FollowPath.Goal()
+        goal.path = path
+        if hasattr(goal, "controller_id"):
+            goal.controller_id = self.lane_ctl_id
+        if hasattr(goal, "goal_checker_id"):
+            goal.goal_checker_id = self.lane_gc_id
+        self._nav_mode = "lane"
+        self._nav_status = "RUNNING"
+        self._last_goal_xy = (x, y)
+        self._chain_alive = self._chain is not None
+        self._chain_done = False
+        self._chain_failed = False
+        self._nav_seq += 1
+        seq = self._nav_seq
+        fut = self.follow_cli.send_goal_async(goal)
+        fut.add_done_callback(lambda f, q=seq: self._on_nav_goal_response(f, q))
+        return True
+
+    @staticmethod
+    def _step_xy(step: dict):
+        p = step.get("pose") if isinstance(step.get("pose"), dict) else step
+        return float(p.get("x", 0.0)), float(p.get("y", 0.0)), float(p.get("yaw", 0.0))
+
+    def _lane_chain_points(self, start, target, yaw):
+        """4.28.1: nối các bước pass_through liên tiếp thành một đường; đặt self._chain. Trả (điểm, hướng cuối)."""
+        self._chain = None
+        steps, i = self._order["steps"], self._step_idx
+        pts, prev, k, corners = [start, target], start, i, {}
+        while True:
+            cur = steps[k]
+            params = cur.get("params") if isinstance(cur.get("params"), dict) else {}
+            if not params.get("pass_through") or k + 1 >= len(steps):
+                break
+            nxt = steps[k + 1]
+            if not nxt.get("released", True):
+                break                                     # 4.31: không bao giờ vẽ đường vào nút ACS chưa mở khoá
+            nparams = nxt.get("params") if isinstance(nxt.get("params"), dict) else {}
+            if (str(nxt.get("action", "NAVIGATE")).upper() not in osch.NAV_ACTIONS or nparams.get("reverse")
+                    or not bool(nparams.get("lane", self.lane_default))):
+                break
+            c = self._step_xy(cur)[:2]
+            b = self._step_xy(nxt)[:2]
+            if lane.turn_deg(prev, c, b) > lane.MAX_PASS_TURN_DEG or math.hypot(b[0] - c[0], b[1] - c[1]) < 0.1:
+                break                                     # quay đầu / điểm trùng: dừng tại tâm như thường
+            corners[k] = lane.corner_info(prev, c, b)
+            prev = c
+            k += 1
+            pts.append(b)
+        yaw = self._step_xy(steps[k])[2] if k > i else yaw
+        if k > i:
+            self._chain = {"steps": list(range(i, k + 1)), "corners": corners}
+        return pts, yaw
+
+    def _extend_lane(self) -> None:
+        """4.31: đang chạy theo làn mà ACS mở thêm bước nối tiếp -> gửi đường dài hơn thay goal cũ (controller_server
+        nhận goal follow_path mới mà không dừng xe). Không nối được thì giữ nguyên goal đang chạy."""
+        if self._state != MissionState.STATE_EXECUTING or not self._step_started or self._nav_mode != "lane" \
+                or self._nav_status != "RUNNING" or not self._order:
+            return
+        steps = self._order["steps"]
+        if not (0 <= self._step_idx < len(steps)):
+            return
+        end = self._chain["steps"][-1] if self._chain else self._step_idx
+        if end + 1 >= len(steps) or not steps[end + 1].get("released", True) \
+                or not (steps[end].get("params") or {}).get("pass_through"):
+            return
+        keep = self._chain
+        x, y, yaw = self._step_xy(steps[self._step_idx])
+        if not self._send_lane_goal(steps[self._step_idx], x, y, yaw):
+            self._chain = keep
+
+    def _chain_tick(self, step: dict, now: float) -> bool:
+        """4.28.1: đang trong chuỗi qua giao lộ: giảm tốc trước giao lộ, báo bước xong khi xe đã qua góc."""
+        ch = self._chain
+        if not ch or self._step_idx not in ch["corners"] or self._pose is None:
+            self._apply_cap(self._stop_cap())
+            return False
+        c, u_in, u_out = ch["corners"][self._step_idx]
+        d = math.hypot(self._pose[0] - c[0], self._pose[1] - c[1])
+        v_cap = lane.corner_speed(d, self._corner_speed_for(step), self.corner_decel)
+        if u_in[0] * u_out[0] + u_in[1] * u_out[1] > lane.STRAIGHT_COS:      # 4.31: nút trên đường thẳng, không phải cua
+            v_cap = 9.9
+        self._apply_cap(min(v_cap, self._stop_cap()))
+        if lane.passed_corner(self._pose, c, u_in, u_out):
+            self._set_corner_limit(None)
+            return True
+        return False
+
+    def _stop_cap(self) -> float:
+        """4.32: tốc độ cho phép để dừng ĐÚNG điểm cuối với gia tốc phanh thật. RPP chỉ giảm tốc trong
+        approach_velocity_scaling_dist (0,6 m), trong khi xe cần v²/2a = 1,1 m ở 0,8 m/s -> trôi quá đích 0,3 m."""
+        if self._pose is None or not self._order or not (0 <= self._step_idx < len(self._order["steps"])):
+            return 9.9
+        steps = self._order["steps"]
+        end = self._chain["steps"][-1] if (self._chain and self._nav_mode == "lane"
+                                           and self._step_idx in self._chain["steps"]) else self._step_idx
+        d, p = 0.0, self._pose
+        for k in range(self._step_idx, end + 1):
+            q = self._step_xy(steps[k])[:2]
+            d += math.hypot(q[0] - p[0], q[1] - p[1])
+            p = q
+        now = time.monotonic()
+        if self._pose_t > 0 and now - self._speed_t <= 1.0:             # AMCL phát thưa: trừ phần xe đã đi thêm
+            d -= self._speed * min(0.5, max(0.0, now - self._pose_t))
+        return lane.corner_speed(max(0.0, d), self.stop_speed, self.stop_decel, 0.20)
+
+    def _apply_cap(self, v_cap: float) -> None:
+        # 4.32: /speed_limit tuyệt đối THAY tốc độ hành trình của RPP chứ không chỉ chặn trên. Gửi số lớn hơn tốc độ hành trình
+        # là xe TĂNG tốc trước khúc cua (đo được 1,16 m/s thay vì 0,8) -> chỉ gửi khi thực sự thấp hơn.
+        top = (self.cruise or 0.8) * (self._speed_pct if self._speed_pct is not None else 100.0) / 100.0
+        self._set_corner_limit(v_cap if v_cap < top - 0.02 else None)
+
+    def _corner_speed_for(self, step: dict) -> float:
+        params = step.get("params") if isinstance(step.get("params"), dict) else {}
+        try:
+            return max(0.05, float(params.get("corner_speed_mps", self.corner_speed)))
+        except (TypeError, ValueError):
+            return self.corner_speed
+
     def _send_nav2_goal(self, step: dict) -> None:
+        if (self._chain and self._step_idx in self._chain["steps"] and self._step_idx != self._chain["steps"][0]
+                and self._chain_failed):
+            # 4.28.1: goal của chuỗi vừa thất bại (vật cản) đúng lúc chuyển bước -> vào dừng chờ như thường
+            self._chain_failed = False
+            self._nav_mode = "lane"
+            self._nav_status = "FAILED"
+            self._last_goal_xy = self._step_xy(step)[:2]
+            return
+        if (self._chain and self._step_idx in self._chain["steps"] and self._step_idx != self._chain["steps"][0]
+                and (self._chain_alive or self._chain_done)):
+            # 4.28.1: bước kế trong chuỗi qua giao lộ — goal follow_path đang chạy tiếp, không gửi lại
+            self._nav_mode = "lane"
+            self._nav_status = "DONE" if (self._chain_done and self._step_idx == self._chain["steps"][-1]) \
+                else ("RUNNING" if self._chain_alive else "DONE")
+            self._last_goal_xy = self._step_xy(step)[:2]
+            return
         pose_d = step.get("pose") if isinstance(step.get("pose"), dict) else step
         x = float(pose_d.get("x", 0.0))
         y = float(pose_d.get("y", 0.0))
@@ -1127,6 +1445,12 @@ class ExecutiveNode(Node):
             self._nav_status = "RUNNING"
             self._last_goal_xy = (x, y)
             return
+        if self._at_start_node(step, x, y):
+            self._nav_mode, self._nav_status, self._last_goal_xy = "lane", "DONE", (x, y)
+            return
+        if self._lane_enabled(step) and self._send_lane_goal(step, x, y, yaw):     # 4.28: đi theo làn
+            return
+        self._nav_mode = "free"
 
         if not self.nav_cli.server_is_ready():
             self._nav_status = "FAILED"
@@ -1148,7 +1472,25 @@ class ExecutiveNode(Node):
         self._nav_seq += 1                    # 4.23: goal mới thay goal cũ (đi qua điểm) -> bỏ kết quả của goal cũ
         seq = self._nav_seq
         fut = self.nav_cli.send_goal_async(goal)
-        fut.add_done_callback(lambda f, q=seq: self._on_nav_goal_response(f) if q == self._nav_seq else None)
+        fut.add_done_callback(lambda f, q=seq: self._on_nav_goal_response(f, q))
+
+    def _dock_wait_pose(self):
+        """4.32: điểm chờ = điểm NAVIGATE ngay trước bước docking, để agv_docking bù phần xe dừng lệch."""
+        prev = self._order["steps"][self._step_idx - 1] if self._order and self._step_idx > 0 else None
+        if not prev or str(prev.get("action", "NAVIGATE")).upper() not in osch.NAV_ACTIONS or not isinstance(prev.get("pose"), dict):
+            return None
+        return [round(v, 4) for v in self._step_xy(prev)]
+
+    def _at_start_node(self, step: dict, x: float, y: float) -> bool:
+        """4.32: order ACS bắt đầu bằng nút xe đang đứng. Lệch nút vài cm mà gửi goal thì Nav2 quay xe một vòng để nhích lại.
+        Nút đi qua (bước sau đã mở và theo làn) -> coi như đã tới, vào làn đi tiếp."""
+        if self._step_idx != 0 or self._pose is None or not (step.get("params") or {}).get("pass_through") \
+                or not self._lane_enabled(step) or len(self._order["steps"]) < 2:
+            return False
+        nxt = self._order["steps"][1]
+        return (str(nxt.get("action", "NAVIGATE")).upper() in osch.NAV_ACTIONS and nxt.get("released", True)
+                and not (nxt.get("params") or {}).get("reverse") and self._lane_enabled(nxt)
+                and math.hypot(self._pose[0] - x, self._pose[1] - y) <= self.start_tol)
 
     # ------------------------------------------------------------------
     # 4.21: thang máy — lùi ra khỏi cabin, đổi map
@@ -1172,10 +1514,36 @@ class ExecutiveNode(Node):
         if isinstance(d, dict):
             self._dock_status = d
 
+    def _lane_blocked_tick(self, step: dict, now: float) -> None:
+        w = self._lane_wait
+        decision = w.decide(now)
+        waited = int(w.waited(now))
+        if decision == "give_up":
+            self._state = MissionState.STATE_FAILED
+            self._error_code = "E043"
+            self._detail = f"lane blocked {waited}s at step {self._step_idx} — kẹt trên làn"
+            self.get_logger().error(self._detail)
+        elif decision == "bypass":
+            self.get_logger().warning(f"Vật cản trên làn {waited}s -> cho phép lách (planner)")
+            self._lane_bypass = True
+            self._detail = f"lane blocked {waited}s -> bypass (planner)"
+            self._send_nav2_goal(step)
+        elif decision == "retry":
+            w.tries += 1
+            w.last_try = now
+            self._detail = f"lane blocked {waited}s — waiting (try {w.tries})"
+            self._send_nav2_goal(step)
+        else:
+            self._detail = f"lane blocked {waited}s — waiting"
+
     def _pass_through_ready(self, step: dict) -> bool:
         """Điểm "đi qua" (params.pass_through): khi robot đã tới gần, coi bước xong để gửi ngay goal kế tiếp
         (Nav2 thay goal mà không dừng xe). Chỉ khi bước sau cũng là NAVIGATE đã được mở khoá."""
         if self.sim_mode or not (step.get("params") or {}).get("pass_through") or self._pose is None:
+            return False
+        if self._nav_mode == "lane" or self._lane_enabled(step):
+            # 4.28 / 4.28.1: bước theo làn (kể cả đoạn "vào làn" bằng planner) không dùng kiểu cua sớm tự do;
+            # qua giao lộ theo làn là đường liền bo góc (_chain_tick)
             return False
         o = self._order
         nxt = o["steps"][self._step_idx + 1] if o and self._step_idx + 1 < len(o["steps"]) else None
@@ -1185,7 +1553,21 @@ class ExecutiveNode(Node):
         gx, gy = self._last_goal_xy if self._last_goal_xy else (None, None)
         if gx is None:
             return False
-        return math.hypot(self._pose[0] - gx, self._pose[1] - gy) <= self.pass_radius
+        return self._pass_dist_left(gx, gy) <= self._pass_switch_m()
+
+    def _pass_switch_m(self) -> float:
+        """4.27.2: khoảng cách đổi goal = tầm nhìn trước của RPP ở tốc độ hiện tại (≥ pass_through_radius_m)."""
+        now = time.monotonic()
+        v = self._speed if now - self._speed_t <= 1.0 else 0.0
+        return max(self.pass_radius, min(self.pass_max, v * self.pass_look_t))
+
+    def _pass_dist_left(self, gx: float, gy: float) -> float:
+        """Khoảng cách còn lại tới điểm đi qua; bù phần xe đã đi kể từ /amcl_pose cuối (AMCL phát thưa)."""
+        d = math.hypot(self._pose[0] - gx, self._pose[1] - gy)
+        now = time.monotonic()
+        if self._pose_t > 0 and now - self._speed_t <= 1.0:
+            d -= self._speed * min(1.0, max(0.0, now - self._pose_t))
+        return max(0.0, d)
 
     def _send_backup(self, step: dict) -> None:
         params = step.get("params") or {}
@@ -1249,7 +1631,19 @@ class ExecutiveNode(Node):
             cmds = self._map_switch.on_load_result(False, str(exc), now)
         self._run_map_cmds(cmds)
 
-    def _on_nav_goal_response(self, fut) -> None:
+    def _on_nav_goal_response(self, fut, seq=None) -> None:
+        if seq is not None and seq != self._nav_seq or seq is not None and seq <= self._nav_cancel_seq:
+            # 4.27.3: phản hồi tới muộn. Goal này gửi TRƯỚC một lần tạm dừng / huỷ -> huỷ ngay, không để xe chạy tiếp.
+            # (Goal cũ chỉ bị goal mới hơn thay thế khi đi qua điểm -> Nav2 tự thay, không cần huỷ.)
+            if seq <= self._nav_cancel_seq:
+                try:
+                    gh = fut.result()
+                    if gh and gh.accepted:
+                        gh.cancel_goal_async()
+                        self.get_logger().warning("Huỷ goal Nav2 được chấp nhận sau khi đã tạm dừng / huỷ")
+                except Exception:
+                    pass
+            return
         try:
             gh = fut.result()
         except Exception as exc:
@@ -1268,13 +1662,21 @@ class ExecutiveNode(Node):
 
     def _on_nav_result(self, fut) -> None:
         self._nav_goal_handle = None
+        was_chain = self._chain_alive
+        self._chain_alive = False
         if self._state != MissionState.STATE_EXECUTING:
             return
         try:
             status = int(fut.result().status)
             # GoalStatus.STATUS_SUCCEEDED == 4
             if status == 4:
+                self._chain_done = was_chain
                 self._nav_status = "DONE"
+            elif was_chain:
+                self._chain_failed = True
+                self._nav_status = "FAILED"
+                self._error_code = "E004"
+                self._detail = f"Nav2 kết thúc với status={status}"
             else:
                 self._nav_status = "FAILED"
                 self._error_code = "E004"
@@ -1301,7 +1703,12 @@ class ExecutiveNode(Node):
         self._step_started = True
         self._step_started_s = now
         self._nav_status = "IDLE"
+        self._nav_tries = 0                                         # 4.31
         self._active_fork_id = ""
+        r, b, g = self.lane_defaults                                # 4.28: chờ vật cản — cấu hình theo bước / mặc định
+        self._lane_wait = lane.BlockWait(r, float(params.get("lane_bypass_after_s", b) or 0.0),
+                                         float(params.get("lane_give_up_s", g) or 0.0))
+        self._lane_bypass = False
 
         if action in osch.NAV_ACTIONS and params.get("reverse"):
             self._state = MissionState.STATE_EXECUTING
@@ -1321,7 +1728,7 @@ class ExecutiveNode(Node):
             self._dock_status = {}
             self.dock_pub.publish(String(data=json.dumps({
                 "id": self._dock_job, "cmd": "dock" if action == "DOCK_CONVEYOR" else "undock",
-                "profile": params.get("profile") or {}}, ensure_ascii=False)))
+                "profile": params.get("profile") or {}, "wait_pose": self._dock_wait_pose()}, ensure_ascii=False)))
 
         elif action in osch.CONVEYOR_ACTIONS:
             self._state = MissionState.STATE_WAITING_TRANSFER
@@ -1429,10 +1836,34 @@ class ExecutiveNode(Node):
                             step_done = True
                         elif self._nav_status == "DONE":
                             step_done = True
+                        elif self._nav_status == "FAILED" and self._nav_mode == "lane":
+                            # 4.28: vật cản trên làn -> DỪNG CHỜ (không lách, không xoay gỡ kẹt), thử lại định kỳ
+                            self._lane_wait.on_fail(now)
+                            self._nav_status = "BLOCKED"
+                            self._error_code = ""
+                            self._detail = f"lane blocked {int(self._lane_wait.waited(now))}s — waiting"
+                        elif self._nav_status == "BLOCKED":
+                            self._lane_blocked_tick(cur, now)
+                        elif self._nav_status == "FAILED" and self._nav_tries < self.nav_retry_max:
+                            # 4.31: lỗi thoáng qua của Nav2 không làm hỏng cả nhiệm vụ: chờ rồi gửi lại goal
+                            self._nav_tries += 1
+                            self._nav_status, self._nav_retry_t = "RETRY", now + self.nav_retry_s
+                            self.get_logger().warning(f"Nav2 lỗi ({self._detail}) -> thử lại {self._nav_tries}/{self.nav_retry_max}")
+                        elif self._nav_status == "RETRY":
+                            self._detail = f"nav retry {self._nav_tries}/{self.nav_retry_max} at step {self._step_idx}"
+                            if now >= self._nav_retry_t:
+                                self._error_code = ""
+                                self._send_nav2_goal(cur)
                         elif self._nav_status == "FAILED":
                             self._state = MissionState.STATE_FAILED
                         elif self._pass_through_ready(cur):      # 4.23: đi qua không dừng
                             step_done = True
+                        elif self._nav_mode == "lane" and self._chain_tick(cur, now):   # 4.28.1: qua giao lộ
+                            step_done = True
+                        else:
+                            if self._nav_mode == "free":         # 4.32: vào điểm bằng planner cũng phanh kịp
+                                self._apply_cap(self._stop_cap())
+                            self._extend_lane()                  # 4.31: lúc ACS mở đường xe đang giữa góc cua -> thử lại
 
                     elif action in ("DOCK_CONVEYOR", "UNDOCK_CONVEYOR"):      # 4.23
                         ds = self._dock_status

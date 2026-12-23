@@ -70,14 +70,19 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
         step.update(extra)
         steps.append(step)
 
+    lane = WM.lane_settings()                                   # 4.28: đi theo làn
     for i, wp in enumerate(waypoints):
         label = str(wp.get("label", i + 1))
         nav_extra = {}
         # 4.23: điểm không dừng -> executive gửi luôn goal kế khi tới gần (Nav2 không giảm tốc về 0)
-        if not manual and not WM.stops_at(waypoints, i):      # chế độ xác nhận tay: dừng ở mọi điểm
-            nav_extra["params"] = {"pass_through": True}
+        if not manual and not WM.stops_at(waypoints, i) and WM.junction_pass_enabled():   # 4.28.1: chỉ khi theo làn
+            nav_extra["params"] = {"pass_through": True, "corner_speed_mps": WM.corner_speed_mps()}
             if str(wp.get("type", "")) == "junction":
                 nav_extra["params"]["straight"] = True
+        lp = {"lane": lane["lane"]}
+        if lane["lane"]:
+            lp.update(lane_bypass_after_s=lane["bypass_s"], lane_give_up_s=lane["give_up_s"])
+        nav_extra["params"] = {**nav_extra.get("params", {}), **lp}
         # 4.23: hướng thật tại điểm (trước đây luôn 0 -> robot phải xoay nhìn sang phải ở mọi điểm)
         add("NAVIGATE", i, wp, K_MOVE, pose={"x": float(wp["x"]), "y": float(wp["y"]),
                                             "yaw": round(WM.yaw_of(waypoints, i), 4)}, **nav_extra)

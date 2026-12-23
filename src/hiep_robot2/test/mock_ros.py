@@ -35,6 +35,7 @@ class Node:
     def create_timer(self, *a, **k): pass
     def create_client(self, *a, **k): return Client()
     def get_subscriptions_info_by_topic(self, topic): return []
+    def get_clock(self): return types.SimpleNamespace(now=lambda: types.SimpleNamespace(to_msg=lambda: None))
     def get_logger(self): return types.SimpleNamespace(**{n: (lambda *a, **k: None) for n in ("info", "warning", "error")})
 
 

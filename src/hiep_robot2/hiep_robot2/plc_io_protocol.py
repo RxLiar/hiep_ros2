@@ -222,6 +222,11 @@ def encode_aux_command(sequence: int, mask: int) -> bytes:
     return append_crc(f"AUX,{int(sequence)},{int(mask) & 0x0F}")
 
 
+def encode_horn_command(sequence: int, duration_ms: int) -> bytes:
+    """HORN,<seq>,<ms>*XX (fw >= 0.7.0). Firmware tự tắt còi, tối đa 5000 ms; 0 = tắt ngay."""
+    return append_crc(f"HORN,{int(sequence)},{max(0, min(5000, int(duration_ms)))}")
+
+
 def encode_stop_all(sequence: int) -> bytes:
     return append_crc(f"STOPALL,{int(sequence)}")
 
@@ -264,6 +269,28 @@ def parse_ack(line: str, require_crc: bool = True) -> Optional[PlcAck]:
         command=fields[2],
         detail=fields[3],
     )
+
+
+@dataclass(frozen=True)
+class PlcRawIo:
+    x_mask: int          # bit n = Xn có tín hiệu
+    y_mask: int          # bit n = Yn đang bật
+    charge_contact: bool
+    relay_fault: bool
+    horn: bool
+
+
+def parse_raw_io(line: str, require_crc: bool = True) -> Optional[PlcRawIo]:
+    """XSTAT,<seq>,<x hex>,<y hex>,<flags>*XX (fw >= 0.7.0)."""
+    payload, ok = strip_and_verify_crc(line, require_crc=require_crc)
+    fields = payload.split(",") if ok and payload else []
+    if len(fields) != 5 or fields[0] != "XSTAT":
+        return None
+    try:
+        x, y, flags = int(fields[2], 16), int(fields[3], 16), int(fields[4])
+    except ValueError:
+        return None
+    return PlcRawIo(x & 0xFFFFFF, y & 0xFFFFF, bool(flags & 1), bool(flags & 2), bool(flags & 4))
 
 
 def parse_link_status(line: str, require_crc: bool = True) -> Optional[PlcLinkStatus]:

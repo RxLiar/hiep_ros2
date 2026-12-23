@@ -53,9 +53,13 @@ class DockController:
         self.error_code = ""
         self.detail = ""
         self.result: dict = {}
+        self._acc: list = []                 # 4.32: các lần đo lúc xe đứng yên
+        self._yaw_f: Optional[float] = None
+        self.yaw_fixes = 0
 
     # ------------------------------------------------------------------ bắt đầu
-    def start_dock(self, now: float, odom: tuple[float, float, float]) -> None:
+    def start_dock(self, now: float, odom: tuple[float, float, float], extra_m: float = 0.0) -> None:
+        """extra_m (4.32): xe dừng lệch điểm chờ bao nhiêu theo hướng vào -> đi thêm / bớt chừng đó để tới đúng chỗ."""
         errs = self.p.validate()
         self.__init__(self.p)
         if errs:
@@ -64,7 +68,7 @@ class DockController:
         self.mode = "dock"
         self.t0 = now
         self.retries = 0
-        self._origin(odom, self.p.approach_dist_m + self.p.offset_long_m)
+        self._origin(odom, self.p.approach_dist_m + self.p.offset_long_m + extra_m)
         self.lat0: Optional[float] = None
         self.last_meas_t = now
         self.obst_since: Optional[float] = None
@@ -193,22 +197,42 @@ class DockController:
             return Output(v, _clamp(w, -p.w_max, p.w_max), self.state, f"còn {r:.3f} m")
 
         if self.state == SETTLE:
+            if now - self.t_state < min(0.3, p.settle_s * 0.5):
+                self._acc = []
+            elif meas.ok:
+                self._acc.append(meas)
             if now - self.t_state < p.settle_s:
                 return Output(0.0, 0.0, SETTLE, "ổn định")
-            return self._judge(now, odom, meas)
+            return self._judge(now, odom, self._mean(meas))
 
         if self.state == YAW_FIX:
             if not meas.ok:
                 return self._fail("D02", "mất mặt băng tải khi chỉnh góc")
-            err = meas.angle_rad - self._tgt_angle()
-            if abs(err) <= p.tol_yaw_rad * 0.6:
-                return self._judge(now, odom, meas)
+            # 4.32: lọc nhiễu từng lần quét; đạt thì DỪNG HẲN rồi đo lại (SETTLE). Trước đây kết luận ngay khi xe còn đang xoay,
+            # bằng một lần quét: laser nhiễu hoặc động cơ trễ là lệch 0,6-0,9° mà vẫn báo đạt 0,5°
+            raw = meas.angle_rad - self._tgt_angle()
+            self._yaw_f = raw if self._yaw_f is None else 0.7 * self._yaw_f + 0.3 * raw
+            err = self._yaw_f
+            if abs(err) <= p.tol_yaw_rad * 0.5:
+                self.state, self.t_state, self._acc = SETTLE, now, []
+                return Output(0.0, 0.0, SETTLE, "đo lại sau khi chỉnh góc")
             if now - self.t_state > 8.0:
                 return self._fail("D03", f"không chỉnh được góc (còn {math.degrees(err):.2f}°)")
             w = _clamp((-1.5 if p.is_end else 1.5) * err, -0.06, 0.06)   # bên hông: α giảm khi quay trái; đầu/đuôi: ngược lại
             w = math.copysign(max(abs(w), 0.02), w)
             return Output(0.0, w, YAW_FIX, f"chỉnh góc {math.degrees(err):.2f}°")
         return Output(0.0, 0.0, self.state, self.detail)
+
+    def _mean(self, last: Measurement) -> Measurement:
+        """4.32: trung bình các lần đo lúc đứng yên (nhiễu giảm theo căn số lần đo)."""
+        a = self._acc
+        if len(a) < 3:
+            return last
+        avg = lambda f: sum(f(m) for m in a) / len(a)            # noqa: E731
+        refl = [m.reflector_x_m for m in a if m.reflector_x_m is not None]
+        return Measurement(True, lateral_m=avg(lambda m: m.lateral_m), angle_rad=avg(lambda m: m.angle_rad),
+                           reflector_x_m=sum(refl) / len(refl) if len(refl) * 2 >= len(a) else None,
+                           center_m=avg(lambda m: m.center_m), n_points=last.n_points, rms_m=last.rms_m, detail=f"{len(a)} lần đo")
 
     def _judge(self, now: float, odom, meas: Measurement) -> Output:
         p = self.p
@@ -238,8 +262,12 @@ class DockController:
             self.state, self.lat0 = RETRY_OUT, self.lat0
             self._origin(odom, min(0.8, p.approach_dist_m * 0.7))
             return Output(0.0, 0.0, RETRY_OUT, f"thử lại {self.retries}: lệch ngang {lat_err*100:.1f} cm")
-        if abs(yaw_err) > p.tol_yaw_rad:
-            self.state, self.t_state = YAW_FIX, now
+        if abs(yaw_err) > p.tol_yaw_rad * 0.8:
+            self.yaw_fixes += 1
+            if self.yaw_fixes > 5 and abs(yaw_err) > p.tol_yaw_rad:
+                return self._fail("D03", f"không chỉnh được góc (còn {math.degrees(yaw_err):.2f}° sau 5 lần)")
+        if abs(yaw_err) > p.tol_yaw_rad * 0.8 and self.yaw_fixes <= 5:
+            self.state, self.t_state, self._yaw_f = YAW_FIX, now, None
             return Output(0.0, 0.0, YAW_FIX, "chỉnh góc")
         return self._done(long_err, lat_err, yaw_err, "đạt sai số")
 

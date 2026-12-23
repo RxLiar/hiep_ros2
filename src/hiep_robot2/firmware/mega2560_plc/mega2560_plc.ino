@@ -15,7 +15,8 @@
 // 1) CRC-8/SMBUS (poly 0x07, init 0x00) formatted as "*XX" on EVERY frame in
 //    both directions (Robot <-> PLC). Corrupted frames are rejected with
 //    NACK,0,CRC,BAD_CRC*XX and counted in LSTAT.
-// 2) Half-duplex RS485 Master/Slave on Serial2 (RXD=D17, TXD=D16, 115200 bps):
+// 2) Master/Slave link, 115200 bps. From 0.6.1 the default port is RS232 on Serial1
+//    (RXD=D19, TXD=D18); set AGV_LINK_PORT 2 for RS485 on Serial2 (RXD=D17, TXD=D16):
 //    PLC transmits ONLY in response to Robot requests (DISCOVER, POLL, HB,
 //    CV, LED, AUX, FORK, STOPALL). USB Serial (D0/D1) remains debug mirror.
 // 3) Asymmetric hardware input debounce:
@@ -39,15 +40,34 @@
 // ---------------------------------------------------------------------------
 // Communication configuration
 // ---------------------------------------------------------------------------
+// Chọn cổng nối với PC robot (bo IOTPLC-A02 có cả hai):
+//   1 = RS232 trên Serial1 (RXD = D19, TXD = D18)  <- mặc định từ 0.6.1, đúng với cáp RS232 hiện dùng
+//   2 = RS485 trên Serial2 (RXD = D17, TXD = D16)  <- cách nối của 0.6.0
+// RS485 bán song công cần điều khiển chân DE/RE; firmware này KHÔNG điều khiển DE, nên RS485 chỉ chạy
+// được nếu mạch RS485 trên bo tự chuyển chiều.
+#ifndef AGV_LINK_PORT
+#define AGV_LINK_PORT 1
+#endif
+#if AGV_LINK_PORT == 1
+#define AGV_SERIAL Serial1                 // RS232: RXD D19, TXD D18
+#define AGV_LINK_NAME "RS232=Serial1(D18/D19)"
+#elif AGV_LINK_PORT == 2
 #define AGV_SERIAL Serial2                 // RS485: RXD D17, TXD D16
+#define AGV_LINK_NAME "RS485=Serial2(D16/D17)"
+#else
+#error "AGV_LINK_PORT phai la 1 (RS232) hoac 2 (RS485)"
+#endif
 constexpr uint32_t AGV_BAUD = 115200;
 constexpr uint32_t USB_DEBUG_BAUD = 115200;
 
 // Mirror PLC telemetry to the USB Serial Monitor without changing the
-// RS485 link to the robot. Set to 0 to disable USB mirroring in production.
-#define USB_MONITOR_MIRROR 1
+// robot link. 0.6.2: OFF by default (it blocked the main loop up to ~12 ms per
+// cycle). Set to 1 only while debugging on the bench.
+#ifndef USB_MONITOR_MIRROR
+#define USB_MONITOR_MIRROR 0
+#endif
 
-constexpr char FW_VERSION[] = "0.6.0";
+constexpr char FW_VERSION[] = "0.7.0";
 
 // ---------------------------------------------------------------------------
 // Board input pin map (X terminals - IOTPLC-A02)
@@ -72,6 +92,24 @@ constexpr uint8_t PIN_STOP         = 43;  // X12
 // Optional fork limit inputs.
 constexpr uint8_t PIN_FORK_TOP    = 4;    // X13
 constexpr uint8_t PIN_FORK_BOTTOM = 5;    // X14
+
+// ---------------------------------------------------------------------------
+// 0.7.0 inputs (pin plan approved 2026-12-22, PLC_PINOUT_REVIEW.md)
+// ---------------------------------------------------------------------------
+// Charger contact: +24V on X20 (PNP 24V input, D9) when the robot is on the charger.
+constexpr uint8_t PIN_CHARGE_CONTACT = 9;            // X20
+constexpr bool CHARGE_CONTACT_ACTIVE_HIGH = false;   // opto ON pulls the MCU pin low -> CHECK ON THE BOARD
+constexpr uint16_t CHARGE_DEBOUNCE_MS = 100;
+// E-stop relay feedback on X13: auxiliary NC contact, closed (X13 = 0V) when the relay has dropped out.
+// Conveyor vehicles only (X13 is the fork top limit). Off until the wire is fitted.
+constexpr bool RELAY_FEEDBACK_ENABLED = false;
+constexpr uint8_t PIN_RELAY_FEEDBACK = 4;            // X13
+constexpr uint32_t RELAY_FEEDBACK_MAX_MS = 500;
+
+// Every X terminal in order, only for the raw I/O report (XSTAT).
+const uint8_t X_ALL[24] = {A15, A14, A13, A12, A11, A10, A9, A8, A7, A6, A5, A4, 43, 4, 5, 2,
+                           3, 6, 7, 8, 9, 49, 48, 47};
+const uint8_t Y_ALL[20] = {23, 38, 24, 25, 26, 27, 28, 29, 39, 30, 31, 32, 33, 34, 35, 36, 40, 41, 14, 15};
 
 // PCB has isolated/conditioned X inputs -> INPUT (not INPUT_PULLUP).
 constexpr uint8_t INPUT_PIN_MODE = INPUT;
@@ -119,10 +157,20 @@ const uint8_t LIGHT_PINS[4] = {
   PIN_LIGHT_RIGHT_2
 };
 
-// Optional auxiliary NPN outputs (e.g. bit0=buzzer on Y8, bit1..3=IO on Y9..Y11).
-// Disabled by default until field wiring on CM3 (Y8..Y11) is verified.
+// PIO outputs TR_REQ / BUSY / COMPT on Y8..Y10 (CM3). Disabled until the station PIO is wired.
 constexpr bool AUX_ENABLED = false;
-const uint8_t AUX_PINS[4] = {39, 30, 31, 32};  // Y8, Y9, Y10, Y11 (CM3)
+constexpr uint8_t AUX_COUNT = 3;
+const uint8_t AUX_PINS[AUX_COUNT] = {39, 30, 31};  // Y8, Y9, Y10
+
+// 0.7.0: horn has its own output and command, so it can never look like TR_REQ to a station.
+constexpr uint8_t PIN_HORN = 32;                    // Y11 (CM3)
+constexpr uint32_t HORN_MAX_MS = 5000;              // firmware switches it off by itself
+
+// 0.7.0: flashing lamps driven locally on NPN outputs (relays would wear out).
+constexpr uint8_t PIN_LAMP_LINK  = 35;              // Y14: slow flash = no host link
+constexpr uint8_t PIN_LAMP_ALARM = 36;              // Y15: fast flash = E-stop / STOP / bumper / relay fault
+constexpr uint32_t LAMP_LINK_HALF_MS = 500;
+constexpr uint32_t LAMP_ALARM_HALF_MS = 250;
 
 // Optional fork outputs: NPN Y12/Y13 + 5V PWM D46. Disabled by default.
 constexpr bool FORK_ENABLED = false;
@@ -142,11 +190,13 @@ constexpr bool RELAY_OUTPUT_ACTIVE_HIGH = false;
 const int8_t CONVEYOR_DIRECTION_SIGN[CONVEYOR_COUNT] = {1, 1, 1, 1};
 constexpr bool BUMPER_STOPS_CONVEYORS = true;
 constexpr uint32_t MAX_RUN_TIME_MS = 15000;  // Hard local safety limit
+constexpr uint32_t CONV_DEADTIME_MS = 150;    // 0.7.0: pause before reversing a belt
+constexpr uint32_t CARGO_CLEAR_MS = 2000;     // 0.7.0: both sensors empty this long at rest -> cargo removed by hand
 constexpr uint32_t ID_PERIOD_MS = 1000;
 
 // Bidirectional communications / watchdog.
-// Robot Master sends POLL,<seq>*XX every 100 ms (10 Hz).
-constexpr uint32_t COMM_TIMEOUT_MS = 2000;
+// Robot Master sends POLL,<seq>*XX every 50 ms (20 Hz).
+constexpr uint32_t COMM_TIMEOUT_MS = 800;   // 0.7.0: was 2000; POLL runs at 20 Hz
 constexpr uint32_t USB_LOCAL_STATUS_PERIOD_MS = 100;
 constexpr bool REQUIRE_HEARTBEAT_FOR_MOTION = true;
 
@@ -212,6 +262,13 @@ struct ConveyorRuntime {
   bool cargoPresent;
   bool sendSawSensorA;
   bool fault;
+  bool recvSawSensorA;    // cargo has entered during RECEIVE
+  bool cargoSettled;      // cargo was seen by a sensor while the belt was at rest
+  uint32_t emptySinceMs;  // 0 = a sensor is covered
+  int8_t appliedDir;      // direction on the outputs now (0 = stopped)
+  int8_t lastDir;         // last direction driven
+  uint32_t stoppedMs;     // when the outputs last dropped
+  int8_t pendingDir;      // direction waiting for the dead time
 };
 
 DebouncedInput dinSensorA[CONVEYOR_COUNT];
@@ -223,6 +280,11 @@ DebouncedInput dinStart;
 DebouncedInput dinStop;
 DebouncedInput dinForkTop;
 DebouncedInput dinForkBottom;
+DebouncedInput dinCharge;
+uint32_t hornUntilMs = 0;
+bool hornOn = false;
+bool relayFault = false;
+uint32_t estopSinceMs = 0;
 
 ConveyorRuntime conveyor[CONVEYOR_COUNT];
 uint32_t statusSequence = 0;
@@ -355,6 +417,7 @@ void updateInputs() {
   dinStop.update(now);
   dinForkTop.update(now);
   dinForkBottom.update(now);
+  dinCharge.update(now);
 }
 
 inline bool sensorA(uint8_t index) { return dinSensorA[index].stable; }
@@ -365,6 +428,7 @@ inline bool emergencyActive()      { return dinEmg.stable; }
 inline bool startPressed()         { return dinStart.stable; }
 inline bool stopPressed()          { return dinStop.stable; }
 inline bool forkTop()              { return dinForkTop.stable; }
+inline bool chargeContact()        { return dinCharge.stable; }
 inline bool forkBottom()           { return dinForkBottom.stable; }
 
 bool generalSafetyStop() {
@@ -379,27 +443,31 @@ void stopConveyorHardware(uint8_t index) {
   writeNpnOutput(CONV_FWD[index], false);
   writeNpnOutput(CONV_REV[index], false);
   analogWrite(CONV_PWM[index], 0);
+  ConveyorRuntime &c = conveyor[index];
+  c.pendingDir = 0;
+  if (c.appliedDir != 0) {
+    c.lastDir = c.appliedDir;
+    c.appliedDir = 0;
+    c.stoppedMs = millis();
+  }
 }
 
-void driveConveyorHardware(uint8_t index, int direction, uint8_t speedPercent) {
-  if (CONVEYOR_DIRECTION_SIGN[index] < 0) {
-    direction = -direction;
-  }
+// Returns false while the belt is still in the reversing dead time (pendingDir keeps the request).
+bool driveConveyorHardware(uint8_t index, int direction, uint8_t speedPercent) {
+  ConveyorRuntime &c = conveyor[index];
+  const int8_t dir = static_cast<int8_t>(CONVEYOR_DIRECTION_SIGN[index] < 0 ? -direction : direction);
 
   // Always drop both direction coils and PWM before asserting new direction.
-  writeNpnOutput(CONV_FWD[index], false);
-  writeNpnOutput(CONV_REV[index], false);
-  analogWrite(CONV_PWM[index], 0);
-
-  if (direction > 0) {
-    writeNpnOutput(CONV_FWD[index], true);
-  } else if (direction < 0) {
-    writeNpnOutput(CONV_REV[index], true);
-  } else {
-    return;
+  stopConveyorHardware(index);
+  if (dir == 0) return true;
+  if (c.lastDir != 0 && c.lastDir != dir && (millis() - c.stoppedMs) < CONV_DEADTIME_MS) {
+    c.pendingDir = static_cast<int8_t>(direction);
+    return false;
   }
-
+  writeNpnOutput(dir > 0 ? CONV_FWD[index] : CONV_REV[index], true);
   analogWrite(CONV_PWM[index], speedPercentToPwm(speedPercent));
+  c.appliedDir = dir;
+  return true;
 }
 
 void setIdle(uint8_t index) {
@@ -432,6 +500,8 @@ bool startConveyor(uint8_t index, ConveyorMode mode, uint8_t speedPercent,
   conveyor[index].startedMs = millis();
   conveyor[index].requestedDurationMs = durationMs;
   conveyor[index].sendSawSensorA = false;
+  conveyor[index].recvSawSensorA = false;
+  conveyor[index].cargoSettled = false;
 
   if (conveyor[index].speedPercent == 0) {
     setIdle(index);
@@ -466,11 +536,34 @@ void applyLightMask(uint8_t mask) {
 }
 
 void applyAuxMask(uint8_t mask) {
-  auxMask = mask & 0x0F;
+  auxMask = mask & 0x07;
   if (!AUX_ENABLED) return;
-  for (uint8_t i = 0; i < 4; ++i) {
+  for (uint8_t i = 0; i < AUX_COUNT; ++i) {
     writeNpnOutput(AUX_PINS[i], (auxMask & (1U << i)) != 0);
   }
+}
+
+void setHorn(uint32_t durationMs) {
+  if (durationMs > HORN_MAX_MS) durationMs = HORN_MAX_MS;
+  hornOn = durationMs > 0;
+  hornUntilMs = millis() + durationMs;
+  writeNpnOutput(PIN_HORN, hornOn);
+}
+
+// Horn time-out, E-stop relay feedback and the two flashing lamps.
+void updateSignals() {
+  const uint32_t now = millis();
+  if (hornOn && static_cast<int32_t>(now - hornUntilMs) >= 0) setHorn(0);
+
+  if (!emergencyActive()) {
+    estopSinceMs = now;
+    relayFault = false;
+  } else if (RELAY_FEEDBACK_ENABLED && !FORK_ENABLED && (now - estopSinceMs) > RELAY_FEEDBACK_MAX_MS) {
+    relayFault = digitalRead(PIN_RELAY_FEEDBACK) == HIGH;   // E-stop pressed but the relay has not dropped out
+  }
+
+  writeNpnOutput(PIN_LAMP_LINK, !commOnline && ((now / LAMP_LINK_HALF_MS) & 1U));
+  writeNpnOutput(PIN_LAMP_ALARM, (generalSafetyStop() || relayFault) && ((now / LAMP_ALARM_HALF_MS) & 1U));
 }
 
 // ============================================================================
@@ -506,6 +599,7 @@ void stopAllActuators() {
   if (AUX_ENABLED) {
     applyAuxMask(0);
   }
+  setHorn(0);
 }
 
 void updateFork() {
@@ -593,16 +687,42 @@ void updateConveyors() {
   for (uint8_t i = 0; i < CONVEYOR_COUNT; ++i) {
     ConveyorRuntime &c = conveyor[i];
 
-    if (c.mode == MODE_IDLE && (sensorA(i) || sensorB(i))) {
-      c.cargoPresent = true;
+    if (sensorA(i) || sensorB(i)) {
+      c.emptySinceMs = 0;
+      if (c.mode == MODE_IDLE) {
+        c.cargoPresent = true;
+        c.cargoSettled = true;
+      }
+    } else if (c.emptySinceMs == 0) {
+      c.emptySinceMs = (now != 0) ? now : 0xFFFFFFFFUL;   // 0 means "covered"; never a time in the future
+    } else if (c.mode == MODE_IDLE && c.cargoSettled && (now - c.emptySinceMs) >= CARGO_CLEAR_MS) {
+      // Cargo rested on a sensor and is gone: taken off by hand. Cargo stopped BETWEEN the sensors is never
+      // "settled", so it is not forgotten here.
+      c.cargoPresent = false;
+      c.cargoSettled = false;
     }
 
     if (c.mode == MODE_IDLE || c.mode == MODE_FAULT) continue;
 
+    if (c.pendingDir != 0) {
+      if (driveConveyorHardware(i, c.pendingDir, c.speedPercent)) c.startedMs = now;
+      else continue;
+    }
+
     const uint32_t elapsed = now - c.startedMs;
+    if (c.mode == MODE_RECEIVE && sensorA(i)) {
+      c.recvSawSensorA = true;
+      c.cargoPresent = true;
+    }
 
     if (c.requestedDurationMs > 0 && elapsed >= c.requestedDurationMs) {
+      // 0.7.0: cargo came in but never reached the far sensor -> it is stuck half way, report a fault.
+      const bool stuck = c.mode == MODE_RECEIVE && c.recvSawSensorA && !sensorB(i);
       setIdle(i);
+      if (stuck) {
+        c.mode = MODE_FAULT;
+        c.fault = true;
+      }
       continue;
     }
 
@@ -791,6 +911,23 @@ void publishStatusToRobotAndMonitor() {
   sendProtocolLine(line);
 }
 
+// 0.7.0: raw terminals. X bit = 1: input energised (MCU pin low). Y bit = 1: output on.
+// flags: bit0 charger contact, bit1 E-stop relay fault, bit2 horn.
+void publishRawIo() {
+  uint32_t x = 0;
+  for (uint8_t i = 0; i < 24; ++i) if (digitalRead(X_ALL[i]) == LOW) x |= (1UL << i);
+  uint32_t y = 0;
+  for (uint8_t i = 0; i < 20; ++i) {
+    const bool activeHigh = i < 16 ? NPN_OUTPUT_ACTIVE_HIGH : RELAY_OUTPUT_ACTIVE_HIGH;
+    if ((digitalRead(Y_ALL[i]) == HIGH) == activeHigh) y |= (1UL << i);
+  }
+  const uint8_t flags = (chargeContact() ? 1U : 0U) | (relayFault ? 2U : 0U) | (hornOn ? 4U : 0U);
+  char line[48];
+  snprintf(line, sizeof(line), "XSTAT,%lu,%06lX,%05lX,%u", (unsigned long)statusSequence,
+           (unsigned long)x, (unsigned long)y, static_cast<unsigned int>(flags));
+  sendProtocolLine(line);
+}
+
 void publishLocalUsbStatus() {
 #if USB_MONITOR_MIRROR
   ++statusSequence;
@@ -901,6 +1038,7 @@ void handleLine(char *line) {
     if (strcmp(cmd, "POLL") == 0) {
       publishStatusToRobotAndMonitor();
       publishForkStatus();
+      publishRawIo();
       publishLinkStatusToRobotAndMonitor();  // final POLL response line
     } else {
       publishLinkStatusToRobotAndMonitor();
@@ -914,8 +1052,13 @@ void handleLine(char *line) {
       sendNack(seq, cmd, "BAD_FIELD_COUNT");
       return;
     }
-    // DISCOVER is stateless/idempotent: always reply with ID so fresh host
-    // reconnects work immediately even before COMM_TIMEOUT_MS expires.
+    // Sent once by a host that has just (re)opened the port: forget the previous
+    // host's sequence so its first POLL is not rejected as STALE_SEQUENCE.
+    // Outputs and the heartbeat timer are left untouched.
+    haveLastCommandSeq = false;
+    lastCommandFrame[0] = '\0';
+    lastCommandName[0] = '\0';
+    lastResponseReady = false;
     sendAck(seq, cmd, "OK");
     publishIdentity();
     return;
@@ -1059,6 +1202,28 @@ void handleLine(char *line) {
     return;
   }
 
+  // -------------------------------- HORN -----------------------------------
+  // HORN,<seq>,<ms>: 0 = off, at most HORN_MAX_MS. Allowed during E-stop (it is a warning).
+  if (strcmp(cmd, "HORN") == 0) {
+    uint32_t ms = 0;
+    if (fieldCount != 3 || !parseU32(fields[2], ms)) {
+      sendNack(seq, cmd, fieldCount != 3 ? "BAD_FIELD_COUNT" : "BAD_DURATION");
+      return;
+    }
+    bool duplicate = false;
+    if (!checkSequence(seq, originalFrame, cmd, duplicate)) {
+      sendNack(seq, cmd, "STALE_SEQUENCE");
+      return;
+    }
+    if (duplicate) {
+      sendDuplicateResponse(seq, cmd);
+      return;
+    }
+    setHorn(ms);
+    sendAck(seq, cmd, "OK");
+    return;
+  }
+
   // -------------------------------- FORK -----------------------------------
   if (strcmp(cmd, "FORK") == 0) {
     if (fieldCount != 4) {
@@ -1165,9 +1330,14 @@ void setup() {
   wdt_disable();
 
   Serial.begin(USB_DEBUG_BAUD);  // USB debug/programming port
-  AGV_SERIAL.begin(AGV_BAUD);    // RS485 UART2 to AGV/ROS bridge
+  AGV_SERIAL.begin(AGV_BAUD);    // link to AGV/ROS bridge (AGV_LINK_PORT)
 
-  // Preload all hardware outputs to safe inactive levels first.
+  // Preload all hardware outputs to safe inactive levels first. 0.7.0: ALL 20 Y terminals, also the unused ones.
+  for (uint8_t i = 0; i < 20; ++i) {
+    if (i < 16) configureNpnOutput(Y_ALL[i]);
+    else configureRelayOutput(Y_ALL[i]);
+  }
+  for (uint8_t i = 0; i < 24; ++i) pinMode(X_ALL[i], INPUT_PIN_MODE);
   for (uint8_t i = 0; i < CONVEYOR_COUNT; ++i) {
     configureNpnOutput(CONV_FWD[i]);
     configureNpnOutput(CONV_REV[i]);
@@ -1185,6 +1355,13 @@ void setup() {
     conveyor[i].cargoPresent = false;
     conveyor[i].sendSawSensorA = false;
     conveyor[i].fault = false;
+    conveyor[i].recvSawSensorA = false;
+    conveyor[i].cargoSettled = false;
+    conveyor[i].emptySinceMs = 0;
+    conveyor[i].appliedDir = 0;
+    conveyor[i].lastDir = 0;
+    conveyor[i].stoppedMs = 0;
+    conveyor[i].pendingDir = 0;
 
     stopConveyorHardware(i);
   }
@@ -1204,13 +1381,15 @@ void setup() {
   dinForkBottom.begin(PIN_FORK_BOTTOM, FORK_LIMIT_ACTIVE_HIGH,
                       SAFETY_ENGAGE_DEBOUNCE_MS, SAFETY_RELEASE_DEBOUNCE_MS);
 
+  dinCharge.begin(PIN_CHARGE_CONTACT, CHARGE_CONTACT_ACTIVE_HIGH, CHARGE_DEBOUNCE_MS, CHARGE_DEBOUNCE_MS);
+
   for (uint8_t i = 0; i < 4; ++i) {
     configureRelayOutput(LIGHT_PINS[i]);
   }
   applyLightMask(0);
 
   if (AUX_ENABLED) {
-    for (uint8_t i = 0; i < 4; ++i) {
+    for (uint8_t i = 0; i < AUX_COUNT; ++i) {
       configureNpnOutput(AUX_PINS[i]);
     }
     applyAuxMask(0);
@@ -1225,11 +1404,11 @@ void setup() {
   }
 
   delay(50);
-  Serial.println(F("AGV PLC IOTPLC-A02 ready; RS485=Serial2, protocol=0.6.0, CRC8=ON, WDT=1s"));
+  Serial.println(F("AGV PLC IOTPLC-A02 ready; " AGV_LINK_NAME ", fw=0.7.0, protocol=0.6.0, CRC8=ON, WDT=1s"));
 #if USB_MONITOR_MIRROR
   Serial.println(F("[MONITOR] USB mirror enabled"));
   Serial.println(F("[LINK] WAITING_FOR_HEARTBEAT"));
-  Serial.println(F("[PROTOCOL] Robot: POLL,<seq>*XX every 100 ms; watchdog = 2000 ms"));
+  Serial.println(F("[PROTOCOL] Robot: POLL,<seq>*XX every 50 ms; watchdog = 800 ms"));
   char idLine[48];
   snprintf(idLine, sizeof(idLine), "ID,AGV_PLC_MEGA2560,%s", FW_VERSION);
   writeFramedTo(Serial, idLine);
@@ -1242,17 +1421,17 @@ void setup() {
 void loop() {
   wdt_reset();
 
-  static uint32_t lastUsbStatusMs = 0;
-  static uint32_t lastUsbIdMs = 0;
-
   updateInputs();
   parseSerialInput();
   updateCommunicationWatchdog();
   updateConveyors();
   updateFork();
+  updateSignals();
 
-  const uint32_t now = millis();
 #if USB_MONITOR_MIRROR
+  static uint32_t lastUsbStatusMs = 0;
+  static uint32_t lastUsbIdMs = 0;
+  const uint32_t now = millis();
   if (now - lastUsbStatusMs >= USB_LOCAL_STATUS_PERIOD_MS) {
     lastUsbStatusMs = now;
     publishLocalUsbStatus();

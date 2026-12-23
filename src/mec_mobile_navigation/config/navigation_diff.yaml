@@ -59,9 +59,9 @@ controller_server:
       plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
       desired_linear_vel: 0.8
       lookahead_dist: 0.9
-      min_lookahead_dist: 0.5
+      min_lookahead_dist: 0.8          # 4.32: 0.5 + góc xoay 0.6 làm xe dừng-xoay-lắc ±25 cm sau góc cua khi động cơ trễ
       max_lookahead_dist: 2.5          # 4.25: ở 2 m/s, lookahead_time 1.5 s cần ~3 m; 1.6 m làm xe lắc khi chạy nhanh
-      lookahead_time: 1.5
+      lookahead_time: 2.0
       rotate_to_heading_angular_vel: 0.6
       transform_tolerance: 0.5
       use_velocity_scaled_lookahead_dist: true
@@ -77,7 +77,7 @@ controller_server:
       regulated_linear_scaling_min_speed: 0.25
       use_rotate_to_heading: true
       allow_reversing: false
-      rotate_to_heading_min_angle: 0.6
+      rotate_to_heading_min_angle: 0.9 # 4.32: chỉ xoay tại chỗ khi lệch hẳn (~50°)
       max_angular_accel: 1.0
       max_robot_pose_search_dist: 10.0
       interpolate_curvature_after_goal: false
@@ -119,6 +119,7 @@ local_costmap:
           data_type: LaserScan
           raytrace_max_range: 20.0
           raytrace_min_range: 0.0
+          inf_is_valid: true         # 4.32: tia không gặp gì vẫn được xoá vật cản cũ (hành lang dài hơn tầm lidar)
           obstacle_max_range: 15.0
           obstacle_min_range: 0.0
       always_send_full_costmap: true
@@ -149,6 +150,7 @@ global_costmap:
           data_type: LaserScan
           raytrace_max_range: 20.0
           raytrace_min_range: 0.0
+          inf_is_valid: true         # 4.32: tia không gặp gì vẫn được xoá vật cản cũ (hành lang dài hơn tầm lidar)
           obstacle_max_range: 15.0
           obstacle_min_range: 0.0
       static_layer:

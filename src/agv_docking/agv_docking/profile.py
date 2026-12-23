@@ -47,7 +47,7 @@ class DockProfile:
     tol_lateral_m: float = 0.02
     tol_long_m: float = 0.02
     tol_yaw_rad: float = math.radians(0.5)
-    settle_s: float = 0.5
+    settle_s: float = 0.8                   # 4.32 (cũ 0,5): bỏ 0,3 s đầu cho xe dừng hẳn, phần còn lại lấy trung bình các lần quét
     # --- 4.27.0: bù sai số (chỉnh tinh sau khi dạy, không cần dạy lại). Áp vào ĐÍCH, cả lúc vào lẫn lúc kiểm tra ---
     offset_long_m: float = 0.0     # + = đi vào SÂU hơn theo hướng vào (tiến: xa hơn về trước; lùi: xa hơn về sau)
     offset_lat_m: float = 0.0      # bên hông: + = SÁT băng tải hơn · đầu/đuôi: + = lệch sang TRÁI robot

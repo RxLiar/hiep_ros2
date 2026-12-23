@@ -15,8 +15,9 @@
 
       <geometry>
 
+        <!-- wheel.stl vẽ bánh 160 mm: phóng 1,25 lần thành 200 mm -->
         <mesh filename="file://$(find mec_mobile_description)/meshes/wheel.stl" 
-              scale="0.001 0.001 0.001"/>
+              scale="0.00125 0.001 0.00125"/>
 
       </geometry>
 
@@ -27,23 +28,23 @@
       <!-- Xoay 90 do quanh X de truc cylinder trung voi truc Y -->
         <origin xyz="0 0 0" rpy="1.5708 0 0"/>
         <geometry>
-            <cylinder radius="0.08" length="0.04"/>
+            <cylinder radius="0.10" length="0.04"/>
         </geometry>
     </collision>
 
   <inertial>
       <mass value="6.0"/>
-      <!-- cylinder: radius=0.08m, length=0.04m, trục quay y -->
-      <!-- ixx=iyy = (1/12)*m*(3r²+l²) = (1/12)*6*(3*0.0064+0.0016) = 0.0106 -->
-      <!-- izz = (1/2)*m*r² = 0.5*6*0.0064 = 0.0192 -->
+      <!-- cylinder: radius=0.10m, length=0.04m, trục quay y -->
+      <!-- ixx=iyy = (1/12)*m*(3r²+l²) = (1/12)*6*(3*0.01+0.0016) = 0.0158 -->
+      <!-- izz = (1/2)*m*r² = 0.5*6*0.01 = 0.0300 -->
       <origin xyz="0 0 0"/>
       <inertia
-          ixx="0.0106"
+          ixx="0.0158"
           ixy="0.0"
           ixz="0.0"
-          iyy="0.0192"
+          iyy="0.0300"
           iyz="0.0"
-          izz="0.0106"/>
+          izz="0.0158"/>
   </inertial>
 
   </link>

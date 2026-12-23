@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""ROS 2 bridge cho driver servo KEYA KYDAS — Thái Bình Dương AMRA."""
+"""ROS 2 bridge cho driver servo KEYA KYDAS — Thái Bình Dương AMRA.
+
+4.33 (theo tài liệu KYDAS-S2A V2.3 của KYDAS4402A):
+  * RS485 dùng khung riêng (ID + checksum); bus nửa song công nên lệnh và câu hỏi được xếp lượt, không gửi đè lên câu trả lời.
+  * Một motor báo lỗi, hoặc mất truyền thông khi đang chạy -> tắt CẢ HAI motor và chốt lại, người vận hành phải bật lại.
+  * Chưa khai báo gear_ratio thì không cho bật motor.
+"""
 from __future__ import annotations
 
 import json
@@ -11,6 +17,7 @@ from typing import Optional
 import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool
@@ -18,27 +25,7 @@ from agv_interfaces.msg import CommLink, Heartbeat, WheelState
 
 import serial
 
-from .keya_protocol import (
-    FRAME_LEN,
-    HEARTBEAT_START,
-    QUERY_CURRENT,
-    QUERY_ENCODER,
-    QUERY_FAULT,
-    QUERY_SPEED,
-    QUERY_START,
-    QUERY_TEMPERATURE,
-    QUERY_VOLTAGE,
-    build_disable_frame,
-    build_query_frame,
-    build_speed_frame,
-    parse_current_response,
-    parse_encoder_response,
-    parse_fault_response,
-    parse_speed_response,
-    parse_temperature_response,
-    parse_voltage_response,
-    speed_rpm_to_command,
-)
+from . import keya_protocol as K
 
 
 class KeyaDriverBridgeNode(Node):
@@ -51,7 +38,9 @@ class KeyaDriverBridgeNode(Node):
         self.declare_parameter("reconnect_period", 2.0)
         self.declare_parameter("telemetry_timeout", 0.7)
         self.declare_parameter("transport", "rs485")
-        self.declare_parameter("rs485_echo_filter", False)
+        self.declare_parameter("rs485_echo_filter", False)   # tự nhận nếu bộ chuyển có dội lệnh; đặt true để ép
+        self.declare_parameter("rs485_id", 1)                # tham số 0018 của driver
+        self.declare_parameter("reply_timeout", 0.012)       # RS485: chờ câu trả lời tối đa bao lâu trước khi gửi khung kế
 
         self.declare_parameter("command_rate", 40.0)
         self.declare_parameter("command_timeout", 0.25)
@@ -60,12 +49,12 @@ class KeyaDriverBridgeNode(Node):
         self.declare_parameter("max_wheel_speed", 1.2)
         self.declare_parameter("arm_on_start", False)
         self.declare_parameter("estop_topic", "/agv/estop_hw")
-        self.declare_parameter("encoder_jump_speed_limit", 2.0)
-        self.declare_parameter("current_scale_a_per_unit", 0.1)
+        self.declare_parameter("encoder_jump_speed_limit", 3.3)
+        self.declare_parameter("current_scale_a_per_unit", 1.0)
 
         self.declare_parameter("wheel_radius", 0.10)
         self.declare_parameter("wheel_separation", 0.50)
-        self.declare_parameter("gear_ratio", 1.0)
+        self.declare_parameter("gear_ratio", 0.0)            # 0 = chưa khai báo: không cho bật motor
         self.declare_parameter("rated_speed_rpm", 1500.0)
         self.declare_parameter("encoder_counts_per_motor_rev", 10000.0)
         self.declare_parameter("motor1_command_sign", 1.0)
@@ -73,11 +62,9 @@ class KeyaDriverBridgeNode(Node):
         self.declare_parameter("motor1_encoder_sign", 1.0)
         self.declare_parameter("motor2_encoder_sign", 1.0)
 
-        self.declare_parameter("encoder_poll_rate", 20.0)
-        self.declare_parameter("diagnostic_poll_rate", 5.0)
-
         self.declare_parameter("cmd_vel_topic", "/cmd_vel_safe")
         self.declare_parameter("wheel_odom_topic", "/wheel/odom")
+        self.declare_parameter("odom_alias_topic", "/odom")
         self.declare_parameter("wheel_state_topic", "/agv/wheel_state")
         self.declare_parameter("odom_frame", "odom")
         self.declare_parameter("base_frame", "base_footprint")
@@ -111,8 +98,6 @@ class KeyaDriverBridgeNode(Node):
         self.motor1_encoder_sign = float(gp("motor1_encoder_sign"))
         self.motor2_encoder_sign = float(gp("motor2_encoder_sign"))
 
-        self.encoder_poll_rate = float(gp("encoder_poll_rate"))
-        self.diagnostic_poll_rate = float(gp("diagnostic_poll_rate"))
         self.cmd_vel_topic = str(gp("cmd_vel_topic"))
         self.wheel_odom_topic = str(gp("wheel_odom_topic"))
         self.odom_frame = str(gp("odom_frame"))
@@ -120,9 +105,20 @@ class KeyaDriverBridgeNode(Node):
 
         if self.transport not in ("rs232", "rs485"):
             raise ValueError("transport must be 'rs232' or 'rs485'")
+        self.codec = K.Codec(self.transport, int(gp("rs485_id")))
+        self.reply_timeout = float(gp("reply_timeout"))
+        self.wheel_limit = self.max_wheel_speed
+        if self.gear_ratio > 0.0:       # 100 % lệnh = tốc độ định mức motor: vượt thì hai bánh bị cắt khác nhau, xe đi sai cung
+            self.wheel_limit = min(self.max_wheel_speed,
+                                   0.98 * K.max_wheel_speed_mps(self.rated_speed_rpm, self.gear_ratio, self.wheel_radius))
 
         self.cmd_sub = self.create_subscription(Twist, self.cmd_vel_topic, self._cmd_vel_callback, 10)
         self.odom_pub = self.create_publisher(Odometry, self.wheel_odom_topic, 20)
+        # 4.32: EKF, safety_monitor, executive, docking đều nghe /odom (như Gazebo phát). Chỉ phát /wheel/odom thì trên xe thật
+        # EKF không có tốc độ bánh và docking báo "chưa có /odom".
+        alias = str(gp("odom_alias_topic")).strip()
+        self.odom_alias_pub = (self.create_publisher(Odometry, alias, 20)
+                               if alias and alias != self.wheel_odom_topic else None)
         self.wheel_state_pub = self.create_publisher(WheelState, str(gp("wheel_state_topic")), 20)
         self.connection_pub = self.create_publisher(String, "/connection_status", 10)
         self.robot_status_pub = self.create_publisher(String, "/robot_status", 10)
@@ -151,9 +147,18 @@ class KeyaDriverBridgeNode(Node):
         self._last_current_2 = 0.0
         self._last_voltage: Optional[int] = None
         self._last_temperature: Optional[int] = None
+        self._motor_temp: list = [None, None]
+        self._raw_fault = (0, 0)
+        self._trip = ""                       # lý do node tự tắt motor; xoá khi bật lại được
+        self._armed_at = time.monotonic()
+        self._comm_bad = 0
+        self._replied = threading.Event(); self._replied.set()
+        self._reply_deadline = 0.0
+        self._query_sent_ros = None
+        self._echo_code: Optional[int] = None
+        self._slot = 0
         self._last_speed_1 = 0
         self._last_speed_2 = 0
-        self._diag_query_index = 0
         self._estop_active = False
 
         self._rx_count = 0
@@ -176,14 +181,12 @@ class KeyaDriverBridgeNode(Node):
         self._reader_thread = threading.Thread(target=self._reader_loop, daemon=True)
         self._reader_thread.start()
 
-        self.create_timer(1.0 / self.command_rate, self._command_timer)
-        self.create_timer(1.0 / self.encoder_poll_rate, self._encoder_poll_timer)
-        if self.diagnostic_poll_rate > 0.0:
-            self.create_timer(1.0 / self.diagnostic_poll_rate, self._diagnostic_poll_timer)
+        self.create_timer(0.5 / self.command_rate, self._bus_timer)     # lượt chẵn: lệnh, lượt lẻ: hỏi
         self.create_timer(0.2, self._health_timer)
 
         self.get_logger().info(
-            f"KEYA bridge ready on {self.serial_port} ({self.transport} @ {self.baudrate}); "
+            f"KEYA bridge ready on {self.serial_port} ({self.transport} @ {self.baudrate}), gear_ratio={self.gear_ratio}, "
+            f"wheel limit {self.wheel_limit:.2f} m/s; "
             f"cmd={self.cmd_vel_topic}, estop={self.estop_topic}, wheel_state={gp('wheel_state_topic')}"
         )
 
@@ -195,31 +198,69 @@ class KeyaDriverBridgeNode(Node):
             self._target_wz = wz
             self._last_cmd_monotonic = time.monotonic()
 
+    def _why_not_enable(self) -> str:
+        if self._estop_active:
+            return "Emergency stop is active - release it before enabling motors"
+        if self.gear_ratio <= 0.0:
+            return "Chưa khai báo tỉ số truyền (drive.gear_ratio) / gear_ratio is not set"
+        if not self._online():
+            return "Driver KEYA không trả lời / KEYA driver is not answering"
+        bad = [K.fault_text(c & ~K.COMM_BITS) for c in self._raw_fault]
+        if any(bad):
+            return f"KEYA fault: motor1 [{bad[0] or '-'}], motor2 [{bad[1] or '-'}]"
+        return ""
+
     def _enable_callback(self, request: SetBool.Request, response: SetBool.Response):
-        if request.data and self._estop_active:
+        why = self._why_not_enable() if request.data else ""
+        if why:
             response.success = False
-            response.message = "Emergency stop is active - release it before enabling motors"
+            response.message = why
             self._publish_robot_status("error", response.message)
             return response
+        if request.data and not self._armed:
+            self._armed_at, self._comm_bad, self._trip = time.monotonic(), 0, ""
         self._armed = bool(request.data)
         if not self._armed:
-            self._write_frame(build_disable_frame())
+            self._write_frame(self.codec.disable())
         response.success = True
         response.message = "KEYA motor output enabled" if self._armed else "KEYA motor output disabled"
         self._publish_robot_status("ok", response.message)
         return response
+
+    def _trip_off(self, why: str) -> None:
+        """Tắt cả hai motor. Chỉ tắt bánh hỏng thì bánh kia làm xe quay ngoắt."""
+        if not self._armed:
+            return
+        self._armed, self._trip = False, why
+        self._write_frame(self.codec.disable())
+        self.get_logger().error(f"KEYA: tắt cả hai motor: {why}")
+        self._publish_robot_status("error", why)
 
     def _estop_callback(self, msg: Bool) -> None:
         active = bool(msg.data)
         if active and not self._estop_active:
             self._estop_active = True
             self._armed = False
-            self._write_frame(build_disable_frame())
+            self._write_frame(self.codec.disable())
             self.get_logger().warning("Hardware E-stop active: KEYA output disabled")
             self._publish_robot_status("error", "Emergency stop active - motors disabled")
         elif not active and self._estop_active:
             self._estop_active = False
             self.get_logger().info("Hardware E-stop released: motors stay disabled until /motor_enable")
+
+    def _bus_timer(self) -> None:
+        self._slot = (self._slot + 1) % 32
+        if self._slot % 2 == 0:
+            self._command_timer()
+            return
+        q = self._slot // 2                    # 40 lượt hỏi/s: encoder 20 Hz, lỗi 10 Hz, bốn mục còn lại 2,5 Hz mỗi mục
+        if q % 2 == 0:
+            code = K.QUERY_ENCODER
+        elif q % 4 == 1:
+            code = K.QUERY_FAULT
+        else:
+            code = (K.QUERY_SPEED, K.QUERY_CURRENT, K.QUERY_VOLTAGE, K.QUERY_TEMPERATURE)[(q // 4) % 4]
+        self._write_frame(self.codec.query(code), expect=code)
 
     def _command_timer(self) -> None:
         now = time.monotonic()
@@ -229,22 +270,22 @@ class KeyaDriverBridgeNode(Node):
             wz = 0.0 if stale else self._target_wz
 
         if not self._armed:
-            self._write_frame(build_disable_frame())
+            self._write_frame(self.codec.disable())
             return
 
         left_mps = vx - 0.5 * self.wheel_separation * wz
         right_mps = vx + 0.5 * self.wheel_separation * wz
         peak = max(abs(left_mps), abs(right_mps))
-        if peak > self.max_wheel_speed and peak > 0.0:
-            scale = self.max_wheel_speed / peak
+        if peak > self.wheel_limit and peak > 0.0:
+            scale = self.wheel_limit / peak
             left_mps *= scale
             right_mps *= scale
 
         m1_rpm = (left_mps / (2.0 * math.pi * self.wheel_radius)) * 60.0 * self.gear_ratio * self.motor1_command_sign
         m2_rpm = (right_mps / (2.0 * math.pi * self.wheel_radius)) * 60.0 * self.gear_ratio * self.motor2_command_sign
-        c1 = speed_rpm_to_command(m1_rpm, self.rated_speed_rpm)
-        c2 = speed_rpm_to_command(m2_rpm, self.rated_speed_rpm)
-        self._write_frame(build_speed_frame(c1, c2, enable_mask=0x03))
+        c1 = K.speed_rpm_to_command(m1_rpm, self.rated_speed_rpm)
+        c2 = K.speed_rpm_to_command(m2_rpm, self.rated_speed_rpm)
+        self._write_frame(self.codec.speed(c1, c2, 0x03))
 
     def _try_connect(self, force: bool = False) -> None:
         now = time.monotonic()
@@ -261,6 +302,8 @@ class KeyaDriverBridgeNode(Node):
                 )
                 self._serial.reset_input_buffer()
                 self._serial.reset_output_buffer()
+                self.codec.reset()
+                self._replied.set()
                 self._prev_enc1 = self._prev_enc2 = self._last_odom_ros_time = None
                 self.get_logger().info(f"Connected to KEYA driver on {self.serial_port} ({self.transport})")
             except (serial.SerialException, OSError) as exc:
@@ -279,26 +322,25 @@ class KeyaDriverBridgeNode(Node):
         self._err_count += 1
         self.get_logger().warning(reason)
 
-    def _write_frame(self, frame: bytes) -> None:
+    def _write_frame(self, frame: bytes, expect: Optional[int] = None) -> None:
         if self._serial is None or not self._serial.is_open:
             self._try_connect()
             return
+        if self.codec.rs485 and not self._replied.is_set():     # bus nửa song công: đừng nói đè lên câu trả lời
+            self._replied.wait(max(0.0, self._reply_deadline - time.monotonic()))
         try:
+            if expect is not None:
+                self._replied.clear()
+                self._echo_code = expect if (self.rs485_echo_filter or self.codec.echo_seen) else None
+                self._reply_deadline = time.monotonic() + self.reply_timeout + 2 * 12 * 10.0 / self.baudrate
+                if expect == K.QUERY_ENCODER:
+                    self._query_sent_ros = self.get_clock().now()
             with self._serial_lock:
                 if self._serial is not None and self._serial.is_open:
                     self._serial.write(frame)
                     self._tx_count += 1
         except (serial.SerialException, serial.SerialTimeoutException, OSError) as exc:
             self._disconnect(f"KEYA serial write failed: {exc}")
-
-    def _read_exact_after_start(self, ser: serial.Serial, start_byte: int) -> Optional[bytes]:
-        data = bytearray((start_byte,))
-        deadline = time.monotonic() + max(0.05, self.serial_timeout * 4.0)
-        while len(data) < FRAME_LEN and time.monotonic() < deadline:
-            chunk = ser.read(FRAME_LEN - len(data))
-            if chunk:
-                data.extend(chunk)
-        return bytes(data) if len(data) == FRAME_LEN else None
 
     def _reader_loop(self) -> None:
         while self._running and rclpy.ok():
@@ -311,61 +353,56 @@ class KeyaDriverBridgeNode(Node):
                     ser = self._serial
                 if ser is None or not ser.is_open:
                     continue
-                first = ser.read(1)
-                if not first or first[0] not in (QUERY_START, HEARTBEAT_START):
+                chunk = ser.read(1)
+                if not chunk:
+                    self.codec.reset()          # im lặng quá lâu: khung dở dang là rác
                     continue
-                frame = self._read_exact_after_start(ser, first[0])
-                if frame is None:
-                    continue
-                if self.rs485_echo_filter and frame[0] == QUERY_START and not any(frame[2:]):
-                    continue
-                self._last_rx_monotonic = time.monotonic()
-                self._rx_count += 1
-                self._handle_frame(frame)
-            except (serial.SerialException, OSError) as exc:
+                chunk += ser.read(ser.in_waiting or 0)
+                for reply in self.codec.feed(chunk):
+                    if self._echo_code == reply.code and K.is_zero(reply):
+                        self._echo_code = None  # bộ chuyển RS485 dội lại câu hỏi, câu trả lời thật tới sau
+                        continue
+                    self._last_rx_monotonic = time.monotonic()
+                    self._rx_count += 1
+                    self._handle_reply(reply)
+                    if reply.code >= 0:
+                        self._replied.set()
+            except (serial.SerialException, OSError, TypeError) as exc:     # TypeError: cổng bị đóng giữa lúc đọc
                 self._disconnect(f"KEYA serial read failed: {exc}")
                 time.sleep(0.1)
             except Exception as exc:
                 self.get_logger().error(f"KEYA reader error: {exc}")
                 time.sleep(0.05)
 
-    def _encoder_poll_timer(self) -> None:
-        self._write_frame(build_query_frame(QUERY_ENCODER))
+    def _handle_reply(self, r: K.Reply) -> None:
+        if r.code == K.QUERY_ENCODER:
+            self._process_encoder(*K.decode_encoder(r))
+        elif r.code == K.QUERY_SPEED:
+            self._last_speed_1, self._last_speed_2 = K.decode_pair(r)
+        elif r.code == K.QUERY_CURRENT:
+            i1, i2 = K.decode_pair(r)
+            self._last_current_1, self._last_current_2 = round(i1 * self.current_scale, 2), round(i2 * self.current_scale, 2)
+        elif r.code == K.QUERY_FAULT:
+            self._on_fault(*K.decode_fault(r))
+        elif r.code == K.QUERY_VOLTAGE:
+            self._last_voltage = int(r.data[0])
+        elif r.code == K.QUERY_TEMPERATURE:
+            self._last_temperature, a, b = K.decode_temperature(r, self.codec.rs485)
+            self._motor_temp = [a, b]
 
-    def _diagnostic_poll_timer(self) -> None:
-        queries = (QUERY_SPEED, QUERY_CURRENT, QUERY_FAULT, QUERY_VOLTAGE, QUERY_TEMPERATURE)
-        self._write_frame(build_query_frame(queries[self._diag_query_index % len(queries)]))
-        self._diag_query_index += 1
-
-    def _handle_frame(self, frame: bytes) -> None:
-        if frame[0] != QUERY_START:
+    def _on_fault(self, f1: int, f2: int) -> None:
+        self._raw_fault = (f1, f2)
+        hide = 0 if self._armed else K.COMM_BITS         # motor đang tắt: cờ "mất truyền thông" không phải lỗi
+        self._last_fault_1, self._last_fault_2 = K.real_faults(f1) & ~hide, K.real_faults(f2) & ~hide
+        if not self._armed:
             return
-        code = frame[1]
-        try:
-            if code == QUERY_ENCODER:
-                enc = parse_encoder_response(frame)
-                self._process_encoder(enc.motor1_count, enc.motor2_count)
-            elif code == QUERY_SPEED:
-                sp = parse_speed_response(frame)
-                self._last_speed_1, self._last_speed_2 = sp.motor1_rpm, sp.motor2_rpm
-            elif code == QUERY_CURRENT:
-                cur = parse_current_response(frame)
-                self._last_current_1 = round(cur.motor1_raw * self.current_scale, 2)
-                self._last_current_2 = round(cur.motor2_raw * self.current_scale, 2)
-            elif code == QUERY_FAULT:
-                flt = parse_fault_response(frame)
-                self._last_fault_1, self._last_fault_2 = flt.motor1_code, flt.motor2_code
-                if flt.motor1_code or flt.motor2_code:
-                    self._publish_robot_status(
-                        "error", f"KEYA fault: motor1=0x{flt.motor1_code:04X}, motor2=0x{flt.motor2_code:04X}"
-                    )
-            elif code == QUERY_VOLTAGE:
-                self._last_voltage = parse_voltage_response(frame)
-            elif code == QUERY_TEMPERATURE:
-                self._last_temperature = parse_temperature_response(frame)
-        except ValueError as exc:
-            self._err_count += 1
-            self.get_logger().warning(f"Invalid KEYA response: {exc}")
+        both = self._last_fault_1 | self._last_fault_2
+        # "mất truyền thông" và "chưa enable" còn sót lại ngay sau khi bật là bình thường; còn mãi thì là lỗi
+        late = time.monotonic() - self._armed_at > 0.5 and (both & K.COMM_BITS or (f1 | f2) & K.DISABLED_BIT)
+        self._comm_bad = self._comm_bad + 1 if late else 0
+        if both & ~K.COMM_BITS or self._comm_bad >= 3:
+            t = [K.fault_text(f) or ("not enabled" if f & K.DISABLED_BIT else "-") for f in (f1, f2)]
+            self._trip_off(f"KEYA fault: motor1 [{t[0]}], motor2 [{t[1]}]")
 
     @staticmethod
     def _int32_delta(current: int, previous: int) -> int:
@@ -377,7 +414,9 @@ class KeyaDriverBridgeNode(Node):
         e2 = int(round(raw2 * self.motor2_encoder_sign))
         self.encoder_pub.publish(String(data=f"{e1},{e2}"))
 
-        now_ros = self.get_clock().now()
+        if self.gear_ratio <= 0.0:
+            return
+        now_ros = self._query_sent_ros or self.get_clock().now()     # driver chốt số đếm lúc nhận câu hỏi, không phải lúc PC đọc xong
         if self._prev_enc1 is None or self._prev_enc2 is None:
             self._prev_enc1, self._prev_enc2, self._last_odom_ros_time = e1, e2, now_ros
             return
@@ -427,6 +466,8 @@ class KeyaDriverBridgeNode(Node):
         odom.pose.covariance[7] = odom.twist.covariance[7] = 0.05
         odom.pose.covariance[35] = odom.twist.covariance[35] = 0.05
         self.odom_pub.publish(odom)
+        if self.odom_alias_pub is not None:
+            self.odom_alias_pub.publish(odom)
 
         self._publish_wheel_state(stamp)
         self.moving_pub.publish(Bool(data=abs(odom.twist.twist.linear.x) > 0.01 or abs(odom.twist.twist.angular.z) > 0.02))
@@ -440,29 +481,32 @@ class KeyaDriverBridgeNode(Node):
         ws.right_velocity_rad_s = self._vel_r_rps
         ws.left_current_a = float(self._last_current_1)
         ws.right_current_a = float(self._last_current_2)
-        temp = float(self._last_temperature) if self._last_temperature is not None else float("nan")
-        ws.left_temperature_c = temp
-        ws.right_temperature_c = temp
+        drv = float(self._last_temperature) if self._last_temperature is not None else float("nan")
+        ws.left_temperature_c, ws.right_temperature_c = (drv if t is None else float(t) for t in self._motor_temp)
         ws.left_fault_code = int(self._last_fault_1) & 0xFFFF
         ws.right_fault_code = int(self._last_fault_2) & 0xFFFF
         ws.enabled = bool(self._armed)
         self.wheel_state_pub.publish(ws)
 
+    def _online(self) -> bool:
+        return (self._serial is not None and self._serial.is_open and self._last_rx_monotonic is not None
+                and (time.monotonic() - self._last_rx_monotonic) <= self.telemetry_timeout)
+
     def _health_timer(self) -> None:
         now = time.monotonic()
         stamp = self.get_clock().now().to_msg()
-        online = (
-            self._serial is not None
-            and self._serial.is_open
-            and self._last_rx_monotonic is not None
-            and (now - self._last_rx_monotonic) <= self.telemetry_timeout
-        )
+        online = self._online()
+        if self._armed and not online and now - self._armed_at > self.telemetry_timeout:
+            self._trip_off("Mất truyền thông với driver KEYA / KEYA link lost")   # có lại dây thì xe không tự chạy tiếp
         self.connection_pub.publish(String(data="online" if online else "offline"))
         self.driver_diag_pub.publish(String(data=json.dumps({
             "online": online, "armed": self._armed, "estop": self._estop_active,
             "speed_rpm": [self._last_speed_1, self._last_speed_2],
             "current_a": [self._last_current_1, self._last_current_2],
-            "fault": [self._last_fault_1, self._last_fault_2],
+            "fault": [self._last_fault_1, self._last_fault_2],      # không tính cờ "disabled"
+            "fault_text": [K.fault_text(self._last_fault_1), K.fault_text(self._last_fault_2)],
+            "trip": self._trip, "gear_ratio": self.gear_ratio, "limit_mps": round(self.wheel_limit, 3),
+            "motor_temp_c": self._motor_temp, "bad_bytes": self.codec.bad,
             "voltage_v": self._last_voltage, "temperature_c": self._last_temperature,
         }, separators=(",", ":"))))
 
@@ -470,12 +514,15 @@ class KeyaDriverBridgeNode(Node):
             self._publish_robot_status("error", "Emergency stop active - motors disabled")
         elif not online:
             self._publish_robot_status("warn", "KEYA driver communication offline")
+        elif self._trip:
+            self._publish_robot_status("error", self._trip)
+        elif (self._last_fault_1 | self._last_fault_2) & ~K.COMM_BITS:
+            self._publish_robot_status("error", "KEYA fault: motor1 [%s], motor2 [%s]" % (
+                K.fault_text(self._last_fault_1) or "-", K.fault_text(self._last_fault_2) or "-"))
+        elif self.gear_ratio <= 0.0:
+            self._publish_robot_status("warn", "Chưa khai báo drive.gear_ratio / gear_ratio is not set")
         elif not self._armed:
             self._publish_robot_status("warn", "KEYA motor output disabled")
-        elif self._last_fault_1 or self._last_fault_2:
-            self._publish_robot_status(
-                "error", f"KEYA fault: motor1=0x{self._last_fault_1:04X}, motor2=0x{self._last_fault_2:04X}"
-            )
         else:
             self._publish_robot_status("ok", "")
 
@@ -511,7 +558,7 @@ class KeyaDriverBridgeNode(Node):
         self._running = False
         self._armed = False
         try:
-            self._write_frame(build_disable_frame())
+            self._write_frame(self.codec.disable())
         except Exception:
             pass
         if hasattr(self, "_reader_thread") and self._reader_thread.is_alive():
@@ -531,7 +578,7 @@ def main(args=None) -> None:
     node = KeyaDriverBridgeNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

@@ -273,6 +273,42 @@ def heading_deg(wp: dict) -> Optional[float]:
         return None
 
 
+def lane_settings() -> dict:
+    """4.28: đi theo làn (prefs). lane: đường thẳng giữa các điểm (mặc định BẬT); gặp vật cản thì dừng chờ.
+    bypass_s: chờ bao lâu thì cho lách (0 = không lách); give_up_s: chờ bao lâu thì báo kẹt (0 = chờ mãi)."""
+    try:
+        from agv_hmi.core import prefs
+        g = prefs.get
+        lane_on = g("route_lane")
+        return {"lane": True if lane_on is None else bool(lane_on),
+                "bypass_s": max(0.0, float(g("route_lane_bypass_s") or 0.0)),
+                "give_up_s": max(0.0, float(g("route_lane_giveup_s") or 0.0))}
+    except Exception:
+        return {"lane": True, "bypass_s": 0.0, "give_up_s": 0.0}
+
+
+def corner_speed_mps() -> float:
+    """4.28.1: tốc độ khi qua giao lộ không dừng (prefs "route_corner_speed", mặc định 0.3 m/s)."""
+    try:
+        from agv_hmi.core import prefs
+        return min(1.0, max(0.1, float(prefs.get("route_corner_speed") or 0.3)))
+    except Exception:
+        return 0.3
+
+
+def junction_pass_enabled() -> bool:
+    """4.28.1: "qua giao lộ không dừng" CHỈ dùng khi đi theo làn (đường liền bo góc qua sát tâm giao lộ).
+    Không đi theo làn -> luôn tới tâm giao lộ rồi quay (kiểu cua sớm tự do 4.27.2 làm xe bỏ qua giao lộ cũ).
+    4.27.3: kiểu qua giao lộ. Mặc định False = đi THẲNG tới tâm giao lộ (sai số 8 cm), quay tại chỗ về hướng
+    đoạn kế, rồi đi tiếp — đúng làn, dễ đoán cho người và cho điều phối ACS. True = cua sớm, không dừng (4.27.2):
+    nhanh hơn nhưng cắt góc 0.3–0.7 m. Lưu ở prefs "route_junction_pass"."""
+    try:
+        from agv_hmi.core import prefs
+        return bool(prefs.get("route_junction_pass") or False) and lane_settings()["lane"]
+    except Exception:
+        return False
+
+
 def stops_at(wps: list[dict], i: int) -> bool:
     """Robot DỪNG ở điểm i? Mặc định: dừng nếu có task, là điểm cuối, hoặc loại sạc/home/cửa thang/kết thúc;
     điểm giao và điểm làm việc không có task thì ĐI QUA (không giảm tốc về 0)."""
@@ -280,6 +316,8 @@ def stops_at(wps: list[dict], i: int) -> bool:
     if wp.get("stop") is not None:
         return bool(wp["stop"])
     if i == len(wps) - 1 or (wp.get("tasks") or []) or type_of(wp) in STOP_TYPES:
+        return True
+    if heading_deg(wp) is not None:          # 4.28.1: đã đặt hướng cố định -> phải dừng tại tâm để quay đúng hướng
         return True
     return False
 

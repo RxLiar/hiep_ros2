@@ -120,7 +120,7 @@ def test_pass_through_chains_goals_and_ignores_old_result():
     n, _ = make_node(sim_mode=False)
     n.nav_cli = _Nav()
     mode(n, 2)
-    steps = [nav(1, x=2.0, params={"pass_through": True}), nav(2, x=4.0), nav(3, x=6.0)]
+    steps = [nav(1, x=2.0, params={"pass_through": True, "lane": False}), nav(2, x=4.0), nav(3, x=6.0)]
     send(n, steps)
     run(n, 0.4)
     assert len(n.nav_cli.sent) == 1
@@ -141,3 +141,74 @@ def test_pass_through_chains_goals_and_ignores_old_result():
     n._pose = (3.8, 0.0)
     run(n, 0.4)
     assert len(n.nav_cli.sent) == 2, "điểm 2 không phải điểm đi qua: chờ Nav2 báo xong"
+
+
+def test_pass_through_switch_distance_follows_rpp_lookahead_427_2():
+    """4.27.2: đổi goal ở khoảng = tốc độ × 1.5 s (tầm nhìn RPP), kẹp [0.6, 2.5] m; bù /amcl_pose phát thưa bằng odom."""
+    from test_executive_node import Clock
+    Pose = lambda: types.SimpleNamespace(position=types.SimpleNamespace(x=0.0, y=0.0),
+                                         orientation=types.SimpleNamespace(z=0.0, w=1.0))
+    XN.NavigateToPose = types.SimpleNamespace(Goal=lambda: types.SimpleNamespace(pose=None))
+    XN.PoseStamped = lambda: types.SimpleNamespace(header=types.SimpleNamespace(frame_id="", stamp=None), pose=Pose())
+    n, _ = make_node(sim_mode=False)
+    n.nav_cli = _Nav()
+    mode(n, 2)
+    assert n.pass_look_t == 1.5 and n.pass_max == 2.5
+    send(n, [nav(1, x=10.0, params={"pass_through": True, "lane": False}), nav(2, x=10.0, y=-10.0)])
+    run(n, 0.4)
+    gh = _GH(); n.nav_cli.sent[0][1].val = gh; n.nav_cli.sent[0][1].cbs[0](n.nav_cli.sent[0][1])
+
+    def odom(v):
+        n._on_odom(types.SimpleNamespace(twist=types.SimpleNamespace(twist=types.SimpleNamespace(
+            linear=types.SimpleNamespace(x=v)))))
+
+    def pose(x):
+        n._on_pose(types.SimpleNamespace(pose=types.SimpleNamespace(pose=types.SimpleNamespace(
+            position=types.SimpleNamespace(x=x, y=0.0), orientation=types.SimpleNamespace(z=0.0, w=1.0)))))
+
+    odom(0.0)
+    assert n._pass_switch_m() == 0.6, "đứng yên / không có odom: như cũ 0.6 m"
+    odom(1.0)
+    assert abs(n._pass_switch_m() - 1.5) < 1e-9
+    odom(2.0)
+    assert n._pass_switch_m() == 2.5, "kẹp theo max_lookahead_dist của RPP"
+    odom(1.0); pose(8.0)                          # còn 2 m > 1.5 m
+    run(n, 0.2)
+    assert len(n.nav_cli.sent) == 1
+    odom(1.0); pose(8.3)                          # còn 1.7 m, AMCL chưa phát thêm; 0.4 s sau xe đã đi thêm ~0.4 m
+    run(n, 0.4); odom(1.0)
+    run(n, 0.2)
+    assert len(n.nav_cli.sent) == 2 and last_state(n).current_step_index == 1, "bù odom: đổi goal đúng lúc"
+    Clock.t += 5.0                                # odom cũ (> 1 s) -> bỏ, về 0.6 m
+    assert n._pass_switch_m() == 0.6
+
+
+def test_pause_cancels_goal_accepted_late_427_3():
+    """4.27.3: bấm Tạm dừng khi goal vừa gửi mà Nav2 chưa chấp nhận -> khi chấp nhận phải huỷ ngay (trước: xe chạy tiếp)."""
+    Pose = lambda: types.SimpleNamespace(position=types.SimpleNamespace(x=0.0, y=0.0),
+                                         orientation=types.SimpleNamespace(z=0.0, w=1.0))
+    XN.NavigateToPose = types.SimpleNamespace(Goal=lambda: types.SimpleNamespace(pose=None))
+    XN.PoseStamped = lambda: types.SimpleNamespace(header=types.SimpleNamespace(frame_id="", stamp=None), pose=Pose())
+    n, _ = make_node(sim_mode=False)
+    n.nav_cli = _Nav()
+    mode(n, 2)
+    send(n, [nav(1, x=5.0), nav(2, x=9.0)])
+    run(n, 0.4)
+    assert len(n.nav_cli.sent) == 1
+    n.subs["/agv/hmi/instant_action_raw"](M.String(data=json.dumps({"action_type": "PAUSE"})))
+    run(n, 0.2)
+    assert last_state(n).state == MS.STATE_PAUSED
+    gh = _GH(); gh.cancelled = 0
+    gh.cancel_goal_async = lambda: setattr(gh, "cancelled", gh.cancelled + 1)
+    n.nav_cli.sent[0][1].val = gh
+    for cb in n.nav_cli.sent[0][1].cbs:                   # Nav2 chấp nhận MUỘN
+        cb(n.nav_cli.sent[0][1])
+    assert gh.cancelled == 1 and n._nav_goal_handle is None
+    n.subs["/agv/hmi/instant_action_raw"](M.String(data=json.dumps({"action_type": "RESUME"})))
+    run(n, 0.4)
+    assert len(n.nav_cli.sent) == 2, "Tiếp tục: gửi lại goal mới"
+    gh2 = _GH()
+    n.nav_cli.sent[1][1].val = gh2
+    for cb in n.nav_cli.sent[1][1].cbs:
+        cb(n.nav_cli.sent[1][1])
+    assert n._nav_goal_handle is gh2

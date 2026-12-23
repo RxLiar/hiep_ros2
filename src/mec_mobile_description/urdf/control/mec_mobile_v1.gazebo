@@ -6,13 +6,14 @@
             <left_joint>left_drive_wheel_joint</left_joint>
             <right_joint>right_drive_wheel_joint</right_joint>
             <wheel_separation>0.50</wheel_separation>
-            <wheel_radius>0.08</wheel_radius>
-            <min_acceleration>-2.0</min_acceleration>
-            <max_acceleration>2.0</max_acceleration>
-            <max_linear_velocity>1.5</max_linear_velocity>
-            <min_linear_velocity>-1.5</min_linear_velocity>
-            <max_angular_velocity>0.5</max_angular_velocity>
-            <min_angular_velocity>-0.5</min_angular_velocity>
+            <wheel_radius>0.10</wheel_radius>
+            <!-- 4.32: để safety_monitor / Nav2 quyết định tốc độ; ở đây chỉ là trần như xe thật (agv_config: 2,0 m/s, 0,8 rad/s) -->
+            <min_acceleration>-1.0</min_acceleration>
+            <max_acceleration>1.0</max_acceleration>
+            <max_linear_velocity>2.0</max_linear_velocity>
+            <min_linear_velocity>-2.0</min_linear_velocity>
+            <max_angular_velocity>1.0</max_angular_velocity>
+            <min_angular_velocity>-1.0</min_angular_velocity>
             <topic>cmd_vel</topic>
             <odom_topic>odom</odom_topic>
             <tf_topic></tf_topic>  
@@ -44,7 +45,7 @@
                     <torsional>
                         <coefficient>1.0</coefficient>
                         <use_patch_radius>true</use_patch_radius>
-                        <patch_radius>0.08</patch_radius>
+                        <patch_radius>0.10</patch_radius>
                     </torsional>
                 </friction>
             </surface>
@@ -72,7 +73,7 @@
                     <torsional>
                         <coefficient>1.0</coefficient>
                         <use_patch_radius>true</use_patch_radius>
-                        <patch_radius>0.08</patch_radius>
+                        <patch_radius>0.10</patch_radius>
                     </torsional>
                 </friction>
             </surface>
@@ -88,6 +89,9 @@
 
     <!-- BASE COLOR -->
     <gazebo reference="base_link">
+        <!-- 4.32: đáy xe và 4 bánh đỡ không ma sát (bánh xoay thật lăn tự do) -->
+        <mu1>0.0</mu1>
+        <mu2>0.0</mu2>
         <visual>
             <material>
                 <script>

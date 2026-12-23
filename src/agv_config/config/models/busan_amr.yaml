@@ -70,7 +70,7 @@ safety:
   lidar_mode: merged              # merged = /scan from laser_merger, dual = one topic per lidar
 
 topics:                           # names of the topics the AGV nodes share
-  cmd_vel_nav: /cmd_vel_nav       # Nav2 output when control.use_cmd_vel_mux is true
+  cmd_vel_nav: /cmd_vel_auto        # 4.32: đầu ra Nav2 vào mode_manager. KHÔNG dùng /cmd_vel_nav (Nav2 Jazzy dùng bên trong)
   cmd_vel_teleop: /cmd_vel_teleop # teleop client (gateway / HMI)
   cmd_vel_out: /cmd_vel           # mode_manager output = safety_monitor input
   odom: /odometry/filtered

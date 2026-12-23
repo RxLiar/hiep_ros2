@@ -4,7 +4,7 @@ conveyor_dock:
   ros__parameters:
     scan_topic: /scan                 # scan gộp trước+sau (laser_merger, khung base_footprint)
     odom_topic: /odom
-    cmd_vel_topic: /cmd_vel           # dùng /cmd_vel_fork nếu bật control.use_cmd_vel_mux (agv_config)
+    cmd_vel_topic: auto               # 4.32: có mode_manager nghe /cmd_vel_fork thì dùng kênh đó, không thì /cmd_vel
     io_state_topic: /agv/plc/io_state
     ready_bit: 1                      # PIO vào HO_AVBL = băng tải sẵn sàng; -1 = không kiểm
     rate_hz: 20.0

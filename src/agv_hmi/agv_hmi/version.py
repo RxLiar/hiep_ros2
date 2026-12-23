@@ -1,5 +1,13 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v4.34.0: cài như ứng dụng Linux (ros2 run agv_hmi install_app): icon trong menu và trên màn hình nền, nhật ký, báo lỗi khi không mở được.
+v4.33.0: lỗi driver KEYA hiện bằng chữ (trái / phải, tên lỗi), báo khi node tự tắt cả hai motor và khi chưa khai báo tỉ số truyền;
+        không còn báo lỗi nhầm lúc motor đang tắt.
+v4.32.0: joystick đi qua mode_manager khi nó đang chạy (/cmd_vel_teleop); mở Nav2 / Dựng Maps đúng đồng hồ (xe thật hay Gazebo) và
+        đúng cấu hình đã sinh của robot.
+v4.30.0: đọc pin Tabos (CAN / serial), HMI hiện mức pin, trạng thái sạc và bảng chi tiết; báo khi mất dữ liệu pin.
+v4.29.0: trang Chẩn đoán -> PLC I/O (từng đầu nối, đường truyền, nhật ký, thử đầu ra), chip PLC, báo lý do khi PLC từ chối lệnh.
+v4.28.3: hiện E-stop phần cứng đúng topic theo model xe (/agv/estop_hw); lệnh PLC cũ không chạy muộn, lệnh dừng không bị mất.
 v4.27.0: hồ sơ gia tốc theo loại hàng (hệ số tăng dần riêng cho tăng / giảm tốc, robot định hình trong safety_monitor),
         bù sai số docking băng tải (dọc / ngang / góc) theo từng tác vụ.
 v4.26.1: cài đặt gia tốc / giảm tốc (trang Cài đặt -> Nav2 velocity_smoother + joystick), panel phải Dựng Maps / Lộ trình
@@ -31,7 +39,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "4.27.0"
+APP_VERSION = "4.34.0"
 ROS_DISTRO = "ROS2 Jazzy"
 
 

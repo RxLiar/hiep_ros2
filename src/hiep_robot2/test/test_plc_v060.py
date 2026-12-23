@@ -226,8 +226,11 @@ def test_bridge_rs485_transactions_retries_and_stopall():
     assert node._send_with_retries(fake2, stop_item) is True
     assert fake2.stopped_all_count == 1
 
-    # 4) AUX buzzer command
+    # 4) 4.29: còi có lệnh riêng HORN (tự tắt); AUX chỉ còn cho PIO / io
     node._conveyor_cmd_callback(M.String(json.dumps({"type": "buzzer", "on": True})))
+    horn = node._pop_command()
+    assert horn is not None and horn.cmd == "HORN" and b",500*" in horn.frame
+    node._conveyor_cmd_callback(M.String(json.dumps({"type": "io", "mask": 1})))
     aux_item = node._pop_command()
     assert aux_item is not None and aux_item.cmd == "AUX"
     assert node._send_with_retries(fake2, aux_item) is True

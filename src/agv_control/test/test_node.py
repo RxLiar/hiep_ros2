@@ -75,7 +75,7 @@ def test_auto_follows_nav_and_ignores_teleop_and_the_other_way_round():
     n.subs["/odometry/filtered"](odom())
     assert call(n, "/agv/mode/set", mode=AUTO, requested_by=OP) == (True, "")
     def feed(t):
-        n.subs["/cmd_vel_nav"](twist(0.6)); n.subs["/cmd_vel_teleop"](twist(-0.2))
+        n.subs["/cmd_vel_auto"](twist(0.6)); n.subs["/cmd_vel_teleop"](twist(-0.2))
     run(n, 0.3, per_step=feed)
     assert mode(n) == AUTO and last_out(n).linear.x == 0.6
     assert call(n, "/agv/mode/set", mode=MANUAL, requested_by=OP)[0]
@@ -89,7 +89,7 @@ def test_the_speed_ceiling_of_the_config_is_enforced():
     n = make_node(max_linear_mps=1.0, max_angular_rps=0.8)
     n.subs["/odometry/filtered"](odom())
     call(n, "/agv/mode/set", mode=AUTO, requested_by=OP)
-    run(n, 0.3, per_step=lambda t: n.subs["/cmd_vel_nav"](twist(3.0, 5.0)))
+    run(n, 0.3, per_step=lambda t: n.subs["/cmd_vel_auto"](twist(3.0, 5.0)))
     assert (last_out(n).linear.x, last_out(n).angular.z) == (1.0, 0.8)
 
 
@@ -97,7 +97,7 @@ def test_a_blocking_error_stops_the_robot_and_auto_is_not_resumed_by_itself():
     n = make_node()
     n.subs["/odometry/filtered"](odom())
     call(n, "/agv/mode/set", mode=AUTO, requested_by=OP)
-    feed = lambda t: n.subs["/cmd_vel_nav"](twist(0.6))                  # noqa: E731
+    feed = lambda t: n.subs["/cmd_vel_auto"](twist(0.6))                  # noqa: E731
     run(n, 0.5, per_step=feed)
     assert last_out(n).linear.x == 0.6
     n.subs["/agv/errors/active"](active(("E001", 1, 3)))                 # the lidar error blocks AUTO and MANUAL
@@ -130,7 +130,7 @@ def test_hardware_estop_and_soft_estop_report_their_errors_and_force_estop():
     n.subs["/odometry/filtered"](odom())
     call(n, "/agv/mode/set", mode=AUTO, requested_by=OP)
     n.subs["/agv/estop_hw"](R.Bool(data=True))
-    run(n, 0.3, per_step=lambda t: n.subs["/cmd_vel_nav"](twist(0.6)))
+    run(n, 0.3, per_step=lambda t: n.subs["/cmd_vel_auto"](twist(0.6)))
     assert mode(n) == ESTOP and last_out(n).linear.x == 0.0
     assert [(m.code, m.state) for m in n.pubs["/agv/errors/report"].sent] == [("E008", 0)]
     n.subs["/agv/estop_hw"](R.Bool(data=False))

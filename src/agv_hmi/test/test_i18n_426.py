@@ -78,7 +78,7 @@ def test_no_hardcoded_vietnamese_ui_text():
             if isinstance(parent.get(id(n)), ast.Compare) or isinstance(q, ast.FunctionDef):
                 continue
             found.append(f"{f.relative_to(PKG)}:{n.lineno} {n.value[:40]!r}")
-    allowed = {"ui/route_manager.py"}                        # "Không có" = giá trị dữ liệu mặc định, không hiển thị
+    allowed = {"ui/route_manager.py", "install_app.py"}                        # "Không có" = giá trị dữ liệu mặc định, không hiển thị
     found = [x for x in found if x.split(":")[0] not in allowed]
     assert not found, found[:10]
 

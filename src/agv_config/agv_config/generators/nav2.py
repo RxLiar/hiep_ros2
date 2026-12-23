@@ -65,7 +65,7 @@ def build(resolved, base_text: str) -> tuple[str, dict]:
         (("behavior_server", P, "max_rotational_vel"), m["max_angular_velocity_rps"]),
         (("behavior_server", P, "rotational_acc_lim"), alpha),
     ]
-    if c["control"]["use_cmd_vel_mux"]:                    # Nav2 -> /cmd_vel_nav -> mode_manager -> /cmd_vel
+    if c["control"]["use_cmd_vel_mux"]:                    # Nav2 -> /cmd_vel_auto -> mode_manager -> /cmd_vel
         rules.append((("collision_monitor", P, "cmd_vel_out_topic"), c["topics"]["cmd_vel_nav"]))
     for path, value in rules:
         _set(tree, path, value, applied, skipped)

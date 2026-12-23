@@ -63,6 +63,9 @@ from agv_hmi.ui.alarm_center import AlarmCenterPage
 from agv_hmi.ui.diagnostics_page import DiagnosticsPage
 from agv_hmi.ui.preflight import PreflightDialog
 from agv_hmi.ui.toast import ToastManager
+from agv_hmi.core import battery_view
+from agv_hmi.core.brand import icon_pixmap
+from agv_hmi.ui.battery_panel import BatteryDialog
 from agv_hmi.ui.reports_page import ReportsPage
 from agv_hmi.ui.stations_page import StationsPage
 from agv_hmi.ui.schedule_page import SchedulePage
@@ -97,6 +100,7 @@ from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QVariantAnimation, QEvent
 from PyQt6.QtGui import QKeySequence, QShortcut
 
 from agv_hmi.ui.i18n import tr, set_lang, get_lang, LANGUAGES
+from agv_hmi.ui import i18n_keya
 from agv_hmi.ui import anim
 from agv_hmi.ui.anim import AnimatedStack
 from agv_hmi.ui.collapsible import CollapsiblePanel, collapse_panels
@@ -114,6 +118,7 @@ from agv_hmi.ui.map_library_page import MapLibraryPage
 from agv_hmi.ui.settings_page import SettingsPage
 from agv_hmi.ui.fleet_page import FleetPage
 import agv_hmi.ui.route_manager as RM
+from agv_hmi.core import nav_runtime as NR
 from agv_hmi.fleet.map_registry import HmiFleetMapRegistry
 
 NAV_CMD = ['ros2', 'launch', 'mec_mobile_navigation', 'navigation.launch.py']
@@ -188,11 +193,9 @@ class Sidebar(QWidget):
         logo_w = QWidget(); logo_w.setObjectName("LogoArea")
         logo_w.setFixedHeight(64)
         ll = QHBoxLayout(logo_w); ll.setContentsMargins(14, 0, 14, 0)
-        self._logo = QLabel("🤖")
-        self._logo.setFixedSize(36, 36)
-        self._logo.setStyleSheet(
-            "background:#185FA5;border-radius:8px;font-size:20px;"
-            "qproperty-alignment:AlignCenter;")
+        self._logo = QLabel()                               # 4.34: logo công ty + xe băng tải
+        self._logo.setFixedSize(42, 42)
+        self._logo.setPixmap(icon_pixmap(42))
         self._txt = QWidget(); tl = QVBoxLayout(self._txt)
         tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(1)
         self._app_lbl = QLabel(tr("app_name"))
@@ -369,6 +372,8 @@ class MainWindow(QMainWindow):
     motor_enable_signal  = pyqtSignal(bool)   # -> RosInterface.set_motor_enable
     soft_estop_signal    = pyqtSignal()       # -> RosInterface.soft_estop
     light_mask_signal    = pyqtSignal(int)    # -> RosInterface.publish_light_mask
+    plc_stop_all_signal  = pyqtSignal()       # 4.29 -> RosInterface.publish_plc_stop_all
+    plc_test_signal      = pyqtSignal(dict)   # 4.29 -> RosInterface.publish_conveyor_cmd (thử đầu ra)
     safety_config_signal = pyqtSignal(str)    # -> RosInterface.publish_safety_config
     robot_model_signal = pyqtSignal(str)      # 4.26 -> RosInterface.publish_robot_model (factsheet cho ACS)
     motion_profile_signal = pyqtSignal(str)   # 4.27 -> RosInterface.publish_motion_profile (/motion_profile, latched)
@@ -499,6 +504,8 @@ class MainWindow(QMainWindow):
         # [E] Auto/Manual: False = Auto (mặc định), True = Manual.
         # Đồng bộ với toggle trên RoutesPage qua mode_changed signal.
         self._manual_mode: bool = False
+        self._goal_seq = 0          # 4.27.2: goal mới thay goal cũ (điểm đi qua) -> bỏ kết quả / feedback của goal cũ
+        self._robot_speed = 0.0
         # Hành động đang chờ operator bấm "bước kế" trong Manual mode:
         # ("task", idx) = đang chờ chạy Task tại WP idx (hoặc xác nhận
         #                  nếu WP không có task).
@@ -671,6 +678,15 @@ class MainWindow(QMainWindow):
             lambda: self._sidebar.switch(Sidebar.IDX_SAFETY if self._role == "engineer" else Sidebar.IDX_HOME))
         self._titlebar.nav_chip_clicked.connect(lambda: self._sidebar.switch(Sidebar.IDX_NAV))
         self._titlebar.fleet_chip_clicked.connect(lambda: self._sidebar.switch(Sidebar.IDX_FLEET))
+        self._battery_dlg = None                                                             # 4.30
+        self._titlebar.battery_clicked.connect(self._open_battery)
+        self._titlebar.plc_chip_clicked.connect(self._open_plc)                              # 4.29
+        tab = self._diag.plc_tab
+        tab.set_context(self._plc_test_context)
+        tab.stop_all.connect(self.plc_stop_all_signal)
+        tab.conveyor_cmd.connect(self._on_plc_test_cmd)
+        tab.light_test.connect(self._on_plc_light_test)
+        self._plc_timer = QTimer(self); self._plc_timer.timeout.connect(self._plc_watch); self._plc_timer.timeout.connect(self._battery_watch); self._plc_timer.start(500)
         self._titlebar.mission_chip_clicked.connect(
             lambda: self._mission_bar_goto() if self._mission_running else self._sidebar.switch(Sidebar.IDX_ROUTES))
         self._titlebar.alarms_clicked.connect(
@@ -896,13 +912,16 @@ class MainWindow(QMainWindow):
             self._ops425.reset_session()
         if self._nav_launcher.is_running():
             current_args = getattr(self._nav_launcher, "current_extra_args", [])
-            if current_args == extra_args:
+            if NR.same_map(current_args, extra_args):
                 return True, T("Nav2 đang chạy đúng {}", display_map)
 
             self._sidebar.set_ros_status(
                 T("Map thay đổi — đang khởi động lại Nav2..."), ok=True)
             self._nav_launcher.stop()
 
+        fn = getattr(self, "nav_runtime_fn", None)               # 4.32: giờ thật / giờ mô phỏng, có bộ phân xử lệnh hay không
+        if fn is not None:
+            extra_args = extra_args + list(fn())
         try:
             ok, msg = self._nav_launcher.start(extra_args=extra_args)
         except TypeError as e:
@@ -1033,11 +1052,14 @@ class MainWindow(QMainWindow):
         self._nav.update_pose(x, y, yaw)
 
     def on_odom_twist_update(self, linear: float, angular: float):
+        self._robot_speed = float(linear)
+        self._odom_twist = (float(linear), float(angular), _time.monotonic())                 # 4.29
         self._routes.update_velocity(linear, angular)
         self._diag.feed_odom_twist(linear, angular)
         self._dashboard.set_speed(linear, angular)
 
     def on_map_update(self, msg):
+        self._map_msg = msg                                    # 4.28: kiểm làn cắt qua vật cản trước khi chạy
         self._mapping.update_map(msg)
         if not self._nav._selected_map_path:
             self._nav.update_map(msg)
@@ -1056,10 +1078,39 @@ class MainWindow(QMainWindow):
         self._routes.update_scan(world_pts)
 
     def on_battery_update(self, pct: int):
-        self._titlebar.set_battery(pct)
-        self.health.battery_pct = int(pct)
+        """pct < 0 = không biết (chưa có hoặc mất dữ liệu pin): hiện "—", không giữ số cũ."""
+        bat = self._diag.battery_view.live()
+        self._titlebar.set_battery(pct, bool(bat and bat["charging"]))
+        self.health.battery_pct = int(pct) if pct >= 0 else None
         self._dashboard.set_battery(int(pct))
-        self.alarms.set_condition("battery.low", pct < 15, "warn", tr("al_battery", pct), "Battery")
+        self.alarms.set_condition("battery.low", 0 <= pct < 15, "warn", tr("al_battery", pct), "Battery")
+
+    def on_battery_state(self, d: dict):
+        """4.30: /agv/battery"""
+        self._diag.battery_view.feed_battery(d)
+        self.on_battery_update(-1 if d["pct"] is None else d["pct"])
+
+    def on_bms_state(self, d: dict):
+        """4.30: /agv/bms/state"""
+        self._diag.battery_view.feed_bms(d)
+        active = {k: (t, lv) for k, t, lv in battery_view.status_items(d["status_bits"] if d["online"] else 0)}
+        for k in battery_view.ALL_STATUS:
+            text, lv = active.get(k, ("", "warn"))
+            self.alarms.set_condition(f"battery.{k}", k in active, lv, text, "Battery")
+
+    def _battery_watch(self):
+        view = self._diag.battery_view
+        lost = view.lost()
+        self.alarms.set_condition("battery.lost", lost, "error", T("Mất dữ liệu pin"), "Battery")
+        if lost and self.health.battery_pct is not None:
+            self.on_battery_update(-1)
+
+    def _open_battery(self):
+        if self._battery_dlg is None:
+            self._battery_dlg = BatteryDialog(self._diag.battery_view, self)
+        self._battery_dlg.setWindowTitle(T("Pin"))
+        self._battery_dlg.panel.retranslate()
+        self._battery_dlg.show(); self._battery_dlg.raise_()
 
     def on_connection_update(self, state: str):
         self._titlebar.set_connection(state)
@@ -1118,7 +1169,11 @@ class MainWindow(QMainWindow):
         self.alarms.set_condition("driver.offline", not online, "error", tr("al_driver_offline"), "KEYA")
         self.alarms.set_condition(
             "driver.fault", online and any(faults), "critical",
-            tr("al_driver_fault", "/".join(f"{c:04X}" for c in faults)), "KEYA")
+            tr("al_driver_fault", i18n_keya.text(faults, get_lang()) or "/".join(f"{c:04X}" for c in faults)), "KEYA")
+        # 4.33: node tự tắt cả hai motor (một motor lỗi, hoặc mất truyền thông). Phải bấm Bật motor lại
+        trip = str(d.get("trip") or "")
+        self.alarms.set_condition("driver.trip", bool(trip), "critical", tr("al_driver_trip"), "KEYA")
+        self.alarms.set_condition("driver.gear", online and d.get("gear_ratio") == 0, "warn", tr("al_driver_gear"), "KEYA")
 
     def on_motor_enable_result(self, requested: bool, success: bool, message: str):
         self._home.motor_request_done()
@@ -1447,7 +1502,7 @@ class MainWindow(QMainWindow):
         if sig != self._mission_bar_state:
             self._mission_bar_state = sig
             self._mission_bar.setStyleSheet(
-                f"QWidget#MissionBar{{background:{color}26;border-bottom:2px solid {color};}}"
+                f"QWidget#MissionBar{{background:#26{color[1:]};border-bottom:2px solid {color};}}"
                 f"QLabel{{color:{color};}}")
         self._mission_bar.setVisible(True)
 
@@ -1493,8 +1548,21 @@ class MainWindow(QMainWindow):
             return False
         issues = self._ops425.route_issues(wps)                   # 4.25: route khớp model xe
         if issues:
-            self._toasts.show_toast(tr("pf_route_model") + ": " + "; ".join(issues[:3]), "error", 9000)
+            more = T(" (+{} lỗi nữa)", len(issues) - 3) if len(issues) > 3 else ""
+            self._toasts.show_toast(tr("pf_route_model") + ": " + "; ".join(issues[:3]) + more + "\n" +
+                                    T("Sửa: Lộ trình → mở route → chọn điểm → task băng tải, chọn lại băng tải; "
+                                      "hoặc thêm băng tải vào model ở Cài đặt → Robot & An toàn."), "error", 12000)
             return False
+        if WM.lane_settings()["lane"] and getattr(self, "_map_msg", None) is not None:    # 4.28: chỉ cảnh báo
+            try:
+                w = float(self._safety.active_profile().get("width_m", 0.6) or 0.6)
+            except Exception:
+                w = 0.6
+            from agv_hmi.core import route_checks as RC
+            lane_warn = RC.lane_obstacle_issues(wps, self._map_msg, clearance_m=max(0.1, w / 2 - 0.05))
+            if lane_warn:
+                self._toasts.show_toast(T("Đi theo làn: {}. Xe sẽ dừng chờ ở đó — kiểm tra lại điểm.",
+                                          "; ".join(lane_warn[:3])), "warn", 10000)
         return True
 
     def _start_fork_task(self, task: dict, tasks: list, next_idx: int, on_done, token):
@@ -2188,10 +2256,12 @@ class MainWindow(QMainWindow):
             yaw = WM.yaw_of(self._mission_wps, idx)
         except (KeyError, TypeError, ValueError, IndexError):
             yaw = 0.0
+        self._goal_seq += 1
+        q = self._goal_seq
         self.nav_client.send_goal(
             wp["x"], wp["y"], yaw,
-            on_result=lambda ok, t=t: self._nav_result_signal.emit(ok, t),
-            on_feedback=lambda d, t=t: self._nav_feedback_signal.emit(
+            on_result=lambda ok, t=t, q=q: q == self._goal_seq and self._nav_result_signal.emit(ok, t),
+            on_feedback=lambda d, t=t, q=q: q == self._goal_seq and self._nav_feedback_signal.emit(
                 idx + 1, d, t),
         )
 
@@ -2204,6 +2274,15 @@ class MainWindow(QMainWindow):
         self._nav.set_status(msg)
         if self._mission_source == "routes":
             self._routes.set_status(msg)
+        if self._pass_through_due(n - 1, dist):          # 4.27.2: bộ chạy cục bộ cũng đi qua điểm giao, không dừng
+            self._goal_seq += 1                          # kết quả "bị thay" của goal cũ sẽ bị bỏ qua
+            self._on_wp_result(True, token)
+
+    def _pass_through_due(self, idx: int, dist: float) -> bool:
+        """Điểm idx là điểm đi qua (không task, không phải điểm dừng) và còn ≤ tầm nhìn trước RPP (v × 1.5 s, 0.6..2.5 m)."""
+        # 4.28.1: bộ chạy dự phòng không đi theo làn -> KHÔNG cua sớm (cua sớm tự do làm xe bỏ qua giao lộ cũ,
+        # có khi đi chéo cách giao lộ vài mét). Luôn tới tâm giao lộ rồi quay (bản cua sớm: xem overlay 4.27.2).
+        return False
 
     def _on_wp_result(self, success: bool, token: int = None):
         if token is not None and token != self._mission_token:
@@ -2694,6 +2773,9 @@ class MainWindow(QMainWindow):
         if not (self._exec_run and self._exec_pending == order_id and self._mission_running):
             return
         msg = tr("exec_fallback")
+        if WM.lane_settings()["lane"]:                          # 4.28: bộ chạy dự phòng dùng planner, không theo làn
+            msg += " " + T("Bộ chạy dự phòng KHÔNG đi theo làn (Nav2 tự tìm đường).")
+            self._toasts.show_toast(msg, "warn", 8000)
         self._nav.set_status(msg)
         if self._mission_source == "routes":
             self._routes.set_status(msg)
@@ -2751,7 +2833,27 @@ class MainWindow(QMainWindow):
                 self._exec_pending = None
                 self._exec_step = int(ms.get("step", 0))
             self._exec_apply(self._exec_mirror.feed(ms))
+        self._show_lane_block(ms)                                          # 4.28
         self._refresh_banner()
+
+    def _show_lane_block(self, ms: dict):
+        """4.28: executive đang dừng chờ vật cản trên làn -> báo rõ trên Lộ trình / Điều hướng."""
+        import re
+        m = re.match(r"lane blocked (\d+)s(.*)", str(ms.get("detail", "")))
+        blocked = bool(m) and int(ms.get("state", -1)) != 6          # 6 = STATE_FAILED (đã báo kẹt E043)
+        if blocked:
+            secs, rest = int(m.group(1)), m.group(2)
+            msg = T("⛔ Có vật cản trên làn — xe đang dừng chờ ({} s)", secs)
+            if "bypass" in rest:
+                msg = T("↪ Vật cản trên làn {} s — cho phép lách, Nav2 đang tìm đường vòng", secs)
+            self._nav.set_status(msg)
+            if self._mission_source == "routes":
+                self._routes.set_status(msg)
+            if not getattr(self, "_lane_block_toast", False):
+                self._toasts.show_toast(msg, "warn", 5000)
+                self._lane_block_toast = True
+        else:
+            self._lane_block_toast = False
 
     def _exec_apply(self, events: list):
         routes = self._mission_source == "routes"
@@ -2931,6 +3033,49 @@ class MainWindow(QMainWindow):
 
     def on_plc_io(self, online: bool, sensor_mask: int, pio_in_mask: int):
         self._settings.charge_box.set_plc(online, sensor_mask, pio_in_mask)
+
+    # ── 4.29: PLC I/O ────────────────────────────────────────────────
+
+    def _open_plc(self):
+        if self._role == "engineer":
+            self._sidebar.switch(Sidebar.IDX_DIAG)
+            self._diag.open_plc_tab()
+        else:
+            self._sidebar.switch(Sidebar.IDX_HOME)
+
+    def _plc_test_context(self):
+        tw = getattr(self, "_odom_twist", None)
+        speed = None if tw is None else (tw[0], tw[1], _time.monotonic() - tw[2])
+        return (self._role == "engineer", bool(self._mission_running),
+                (self._exec_mode or "") if self._exec_alive() else "", speed)
+
+    def _on_plc_test_cmd(self, payload: dict):
+        audit_log.audit("plc_output_test", json.dumps(payload))
+        self.plc_test_signal.emit(payload)
+
+    def _on_plc_light_test(self, mask: int):
+        """Bật thử một đèn; -1 = trả lại đèn theo trạng thái xe."""
+        self.light_mask_signal.emit(mask if mask >= 0 else max(0, int(self._last_tower_mask or 0)))
+
+    def on_plc_state(self, d: dict):
+        self._diag.plc_view.feed(d)
+        self.alarms.set_condition("plc.relay_fault", d["online"] and d["relay_fault"], "critical",
+                                  T("Nhấn dừng khẩn nhưng rơ-le an toàn không nhả"), "PLC")
+        for i in range(4):
+            self.alarms.set_condition(f"plc.conveyor_fault.{i + 1}", bool(d["online"] and d["fault_mask"] >> i & 1), "error",
+                                      T("Băng tải {} báo lỗi: hàng kẹt hoặc chạy quá giờ", i + 1), "PLC")
+
+    def on_plc_cmd_result(self, d: dict):
+        text = self._diag.plc_view.feed_result(d)
+        if text:
+            self._toasts.show_toast(text, "warn", 6000)
+
+    def _plc_watch(self):
+        """Node cầu PLC chết thì không ai báo 'offline' nữa: HMI tự nhận ra khi hết dữ liệu."""
+        view = self._diag.plc_view
+        self._titlebar.set_plc_chip(view.level())
+        if view.stale() and self.health.plc_online:
+            self.on_plc_connection_update("offline")
 
     # ── banner quyền điều phối ───────────────────────────────────────
 

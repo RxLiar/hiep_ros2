@@ -66,6 +66,11 @@ class _Pub:
     def __init__(self, topic):
         self.topic, self.sent = topic, []
 
+    n_subs = 0
+
+    def get_subscription_count(self):
+        return self.n_subs
+
     def publish(self, msg):
         self.sent.append(msg)
 

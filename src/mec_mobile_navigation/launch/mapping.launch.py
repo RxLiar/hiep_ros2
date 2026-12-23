@@ -3,8 +3,9 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, Command
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, Command, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
@@ -80,6 +81,26 @@ def generate_launch_description():
         {'use_sim_time': LaunchConfiguration('use_sim_time')}
     ]
     )
+    # 4.32: xe thật không có Gazebo nên trước đây không ai phát TF base_footprint -> lidar: laser_merger không ra /scan.
+    robot_tf_arg = DeclareLaunchArgument(
+        'robot_tf', default_value='auto',
+        description='robot_state_publisher: auto = chạy khi use_sim_time:=false (mô phỏng đã có sẵn) | true | false'
+    )
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[{
+            'robot_description': ParameterValue(Command(['xacro ', os.path.join(
+                get_package_share_directory('mec_mobile_description'), 'urdf', 'robots', 'robot_3d_agv.urdf.xacro')]),
+                value_type=str),
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
+        }],
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration('robot_tf'), "'.lower() == 'true' or ('", LaunchConfiguration('robot_tf'),
+            "'.lower() == 'auto' and '", LaunchConfiguration('use_sim_time'), "'.lower() == 'false' and '", LaunchConfiguration('merger'), "'.lower() == 'true')"]))
+    )
     # ========================
     # LASER MERGER NODE
     # ========================
@@ -101,6 +122,8 @@ def generate_launch_description():
     launchDescriptionObject.add_action(sim_time_arg)
     launchDescriptionObject.add_action(ekf_arg)
     launchDescriptionObject.add_action(merger_arg)
+    launchDescriptionObject.add_action(robot_tf_arg)
+    launchDescriptionObject.add_action(robot_state_publisher)
     launchDescriptionObject.add_action(ekf_node)
     launchDescriptionObject.add_action(laser_merger_node)
     launchDescriptionObject.add_action(slam_toolbox_launch)

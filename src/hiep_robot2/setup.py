@@ -24,6 +24,7 @@ setup(
     entry_points={
         "console_scripts": [
             "keya_driver_bridge_node = hiep_robot2.keya_driver_bridge_node:main",
+            "keya_check = hiep_robot2.keya_check:main",
             "mega2560_plc_bridge_node = hiep_robot2.mega2560_plc_bridge_node:main",
             "safety_monitor_node = hiep_robot2.safety_monitor_node:main",
             "localization_monitor_node = hiep_robot2.localization_monitor_node:main",

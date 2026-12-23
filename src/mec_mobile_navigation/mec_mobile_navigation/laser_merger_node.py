@@ -1,278 +1,89 @@
 #!/usr/bin/env python3
+"""laser_merger — /front_lidar/scan + /rear_lidar/scan -> /scan (khung base_footprint).
+
+4.32: tính bằng numpy (merge_core), giữ cường độ phản xạ, phân biệt "nhìn mà không gặp gì" (inf) với "không nhìn thấy" (nan).
+Một lidar mất tín hiệu quá ``single_timeout_s`` -> KHÔNG phát scan chỉ có một nửa: safety_monitor sẽ dừng xe vì mất scan.
+"""
+import math
 
 import rclpy
-from rclpy.node import Node
-
-from sensor_msgs.msg import LaserScan
-from laser_geometry import LaserProjection
-
-from message_filters import Subscriber
-from message_filters import ApproximateTimeSynchronizer
-
 import tf2_ros
-import tf2_sensor_msgs
-
+from message_filters import ApproximateTimeSynchronizer, Subscriber
 from rclpy.duration import Duration
-from rclpy.qos import QoSProfile
-from rclpy.qos import ReliabilityPolicy
-from rclpy.qos import HistoryPolicy
+from rclpy.node import Node
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from sensor_msgs.msg import LaserScan
 
-import numpy as np
-import struct
+from mec_mobile_navigation.merge_core import merge
 
 
 class LaserMerger(Node):
 
     def __init__(self):
-
         super().__init__('laser_merger')
-
-        self.target_frame = 'base_footprint'
-
+        self.target_frame = str(self.declare_parameter('target_frame', 'base_footprint').value)
+        front = str(self.declare_parameter('front_topic', '/front_lidar/scan').value)
+        rear = str(self.declare_parameter('rear_topic', '/rear_lidar/scan').value)
+        slop = float(self.declare_parameter('slop_s', 0.03).value)
         self.tf_buffer = tf2_ros.Buffer()
-        self.tf_listener = tf2_ros.TransformListener(
-            self.tf_buffer,
-            self
-        )
+        self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
+        self._pose = {}                          # lidar gắn cứng trên xe: chỉ cần tra TF một lần
+        qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=20)
+        self.front_sub = Subscriber(self, LaserScan, front, qos_profile=qos)
+        self.rear_sub = Subscriber(self, LaserScan, rear, qos_profile=qos)
+        self.sync = ApproximateTimeSynchronizer([self.front_sub, self.rear_sub], queue_size=20, slop=slop)
+        self.sync.registerCallback(self.on_scans)
+        self.pub = self.create_publisher(LaserScan, '/scan', 10)
+        self.get_logger().info(f'Laser merger started: {front} + {rear} -> /scan')
 
-        self.projector = LaserProjection()
-
-        qos = QoSProfile(
-            reliability=ReliabilityPolicy.BEST_EFFORT,
-            history=HistoryPolicy.KEEP_LAST,
-            depth=20
-        )
-
-        self.front_sub = Subscriber(
-            self,
-            LaserScan,
-            '/front_lidar/scan',
-            qos_profile=qos
-        )
-
-        self.rear_sub = Subscriber(
-            self,
-            LaserScan,
-            '/rear_lidar/scan',
-            qos_profile=qos
-        )
-
-        self.sync = ApproximateTimeSynchronizer(
-            [self.front_sub, self.rear_sub],
-            queue_size=20,
-            slop=0.03
-        )
-
-        self.sync.registerCallback(
-            self.synced_scan_callback
-        )
-
-        self.pub = self.create_publisher(
-            LaserScan,
-            '/scan',
-            10
-        )
-
-        self.get_logger().info(
-            'Laser merger started'
-        )
-
-    def synced_scan_callback(
-        self,
-        front_scan,
-        rear_scan
-    ):
-
-        front_time = (
-            front_scan.header.stamp.sec +
-            front_scan.header.stamp.nanosec * 1e-9
-        )
-
-        rear_time = (
-            rear_scan.header.stamp.sec +
-            rear_scan.header.stamp.nanosec * 1e-9
-        )
-
-        dt = abs(front_time - rear_time)
-
-        self.get_logger().debug(
-            f'Sync dt = {dt:.6f}s'
-        )
-
-        try:
-
-            merged = self.merge_scans(
-                front_scan,
-                rear_scan
-            )
-
-            if merged is not None:
-                self.pub.publish(merged)
-
-        except Exception as e:
-
-            self.get_logger().error(
-                f'Merge failed: {str(e)}'
-            )
-
-    def merge_scans(
-        self,
-        front_scan,
-        rear_scan
-    ):
-
-        angle_min = -np.pi
-        angle_max = np.pi
-
-        angle_increment = front_scan.angle_increment
-
-        num_samples = int(
-            (angle_max - angle_min)
-            / angle_increment
-        )
-
-        merged_ranges = np.full(
-            num_samples,
-            np.inf,
-            dtype=np.float32
-        )
-
-        scans = [
-            front_scan,
-            rear_scan
-        ]
-
-        for scan in scans:
-
+    def lidar_pose(self, frame):
+        if frame not in self._pose:
             try:
+                t = self.tf_buffer.lookup_transform(self.target_frame, frame, Time(), timeout=Duration(seconds=0.0)).transform
+            except Exception as exc:
+                self.get_logger().warning(f'Chưa có TF {self.target_frame} <- {frame} (robot_state_publisher đã chạy chưa?): {exc}',
+                                          throttle_duration_sec=5.0)
+                return None
+            q = t.rotation
+            # lidar có thể lắp úp: trục z chúi xuống thì góc quét đảo chiều
+            up = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
+            yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+            self._pose[frame] = (t.translation.x, t.translation.y, yaw, 1.0 if up >= 0.0 else -1.0)
+        return self._pose[frame]
 
-                transform = self.tf_buffer.lookup_transform(
-                    self.target_frame,
-                    scan.header.frame_id,
-                    scan.header.stamp,
-                    timeout=Duration(seconds=0.2)
-                )
-
-                cloud = self.projector.projectLaser(
-                    scan
-                )
-
-                cloud_tf = (
-                    tf2_sensor_msgs.do_transform_cloud(
-                        cloud,
-                        transform
-                    )
-                )
-
-                points = self.cloud_to_xy(
-                    cloud_tf
-                )
-
-                for x, y in points:
-
-                    dist = np.hypot(x, y)
-
-                    if dist < scan.range_min:
-                        continue
-
-                    if dist > scan.range_max:
-                        continue
-
-                    angle = np.arctan2(y, x)
-
-                    idx = int(
-                        (angle - angle_min)
-                        / angle_increment
-                    )
-
-                    if (
-                        idx < 0
-                        or idx >= num_samples
-                    ):
-                        continue
-
-                    if dist < merged_ranges[idx]:
-                        merged_ranges[idx] = dist
-
-            except Exception as e:
-
-                self.get_logger().warn(
-                    f'TF error {scan.header.frame_id}: {e}'
-                )
-
-        output = LaserScan()
-
-        output.header.stamp = front_scan.header.stamp
-        output.header.frame_id = self.target_frame
-
-        output.angle_min = angle_min
-        output.angle_max = angle_max
-        output.angle_increment = angle_increment
-
-        output.time_increment = 0.0
-        output.scan_time = front_scan.scan_time
-
-        output.range_min = front_scan.range_min
-        output.range_max = front_scan.range_max
-
-        output.ranges = merged_ranges.tolist()
-
-        return output
-
-    def cloud_to_xy(
-        self,
-        cloud_msg
-    ):
-
-        points = []
-
-        point_step = cloud_msg.point_step
-        data = cloud_msg.data
-
-        for i in range(cloud_msg.width):
-
-            offset = i * point_step
-
-            x = struct.unpack_from(
-                'f',
-                data,
-                offset
-            )[0]
-
-            y = struct.unpack_from(
-                'f',
-                data,
-                offset + 4
-            )[0]
-
-            if (
-                np.isnan(x)
-                or np.isnan(y)
-            ):
-                continue
-
-            points.append(
-                (x, y)
-            )
-
-        return points
+    def on_scans(self, front, rear):
+        parts = []
+        for s in (front, rear):
+            p = self.lidar_pose(s.header.frame_id)
+            if p is None:
+                return
+            x, y, yaw, up = p
+            parts.append((s.ranges, s.intensities, s.angle_min * up, s.angle_increment * up, (x, y, yaw)))
+        rmin, rmax = min(front.range_min, rear.range_min), max(front.range_max, rear.range_max)
+        a0, da, ranges, inten = merge(parts, abs(front.angle_increment), rmin, rmax)
+        m = LaserScan()
+        m.header.stamp = front.header.stamp
+        m.header.frame_id = self.target_frame
+        m.angle_min, m.angle_increment = a0, da
+        m.angle_max = a0 + da * (len(ranges) - 1)
+        m.scan_time = front.scan_time
+        m.range_min, m.range_max = rmin, rmax
+        m.ranges = ranges.astype('float32').tolist()
+        if inten is not None:
+            m.intensities = inten.astype('float32').tolist()
+        self.pub.publish(m)
 
 
 def main():
-
     rclpy.init()
-
     node = LaserMerger()
-
     try:
         rclpy.spin(node)
-
     except KeyboardInterrupt:
         pass
-
     node.destroy_node()
-
-    rclpy.shutdown()
+    rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

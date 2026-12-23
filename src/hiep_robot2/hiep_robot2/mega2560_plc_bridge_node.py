@@ -2,8 +2,6 @@
 """ROS 2 <-> Mega2560 PLC (RS232, protocol v0.6.0 + CRC-8/SMBUS) cho Thái Bình Dương AMRA."""
 from __future__ import annotations
 
-from collections import deque
-from dataclasses import dataclass
 import json
 import threading
 import time
@@ -12,11 +10,12 @@ from typing import Optional
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, String
-from agv_interfaces.msg import CommLink, ErrorEvent, Heartbeat, PioState, PlcIoState
+from agv_interfaces.msg import CommLink, ErrorEvent, Heartbeat, PioState, PlcIoState, PlcCmdResult, PlcState
 
 import serial
 import serial.tools.list_ports
 
+from .plc_cmd_queue import PendingCommand as _PendingCommand, PlcCommandQueue, advance_sequence, initial_sequence
 from .plc_io_protocol import (
     PLC_DEVICE_ID,
     PROTOCOL_VERSION,
@@ -25,6 +24,7 @@ from .plc_io_protocol import (
     PlcStatus,
     append_crc,
     encode_aux_command,
+    encode_horn_command,
     encode_conveyor_command,
     encode_discover,
     encode_fork_command,
@@ -36,6 +36,7 @@ from .plc_io_protocol import (
     parse_device_identity,
     parse_fork_status,
     parse_link_status,
+    parse_raw_io,
     parse_plc_status,
     strip_and_verify_crc,
 )
@@ -59,15 +60,6 @@ _NON_RETRYABLE_NACKS = frozenset({
 })
 
 
-@dataclass
-class _PendingCommand:
-    seq: int
-    cmd: str
-    frame: bytes
-    description: str
-    priority: bool = False
-
-
 class Mega2560PlcBridgeNode(Node):
     """Node cầu nối duy nhất giữa ROS 2 và mạch PLC Arduino Mega2560 qua cổng RS232."""
 
@@ -80,14 +72,15 @@ class Mega2560PlcBridgeNode(Node):
         self.declare_parameter("serial_timeout", 0.03)
         self.declare_parameter("auto_detect_serial", False)
         self.declare_parameter("probe_timeout", 0.6)
-        self.declare_parameter("dtr_reset_wait_s", 2.0)
+        self.declare_parameter("dtr_reset_wait_s", 0.0)
         self.declare_parameter("expected_device_id", PLC_DEVICE_ID)
         self.declare_parameter("preferred_usb_serial", "")
         self.declare_parameter("reconnect_period", 2.0)
         self.declare_parameter("telemetry_timeout", 1.0)
-        self.declare_parameter("poll_period", 0.1)
+        self.declare_parameter("poll_period", 0.05)
         self.declare_parameter("response_timeout", 0.15)
         self.declare_parameter("command_retries", 3)
+        self.declare_parameter("command_max_age_s", 1.0)      # 4.28.3: lệnh thường quá tuổi này thì bỏ
         self.declare_parameter("require_crc", True)
         self.declare_parameter("sim_mode", False)
 
@@ -153,6 +146,8 @@ class Mega2560PlcBridgeNode(Node):
 
         # Publishers chuẩn kiến trúc Tầng 2
         self.plc_io_pub = self.create_publisher(PlcIoState, str(gp("plc_io_state_topic")), 10)
+        self.plc_state_pub = self.create_publisher(PlcState, "/agv/plc/state", 10)             # 4.29
+        self.cmd_result_pub = self.create_publisher(PlcCmdResult, "/agv/plc/cmd_result", 20)   # 4.29
         self.pio_state_pub = self.create_publisher(PioState, str(gp("pio_state_topic")), 10)
         self.link_pub = self.create_publisher(CommLink, "/agv/comm/link", 10)
         self.err_pub = self.create_publisher(ErrorEvent, "/agv/errors/report", 20)
@@ -161,9 +156,8 @@ class Mega2560PlcBridgeNode(Node):
         self._serial: Optional[serial.Serial] = None
         self._serial_lock = threading.Lock()
         self._connect_lock = threading.Lock()
-        self._cmd_lock = threading.Lock()
         self._cmd_event = threading.Event()
-        self._cmd_queue: deque[_PendingCommand] = deque()
+        self._cmd_queue = PlcCommandQueue(max_age_s=max(0.2, float(gp("command_max_age_s"))), on_drop=self._on_cmd_dropped)
 
         self._active_port: Optional[str] = None
         self._firmware_version: str = ""
@@ -171,11 +165,13 @@ class Mega2560PlcBridgeNode(Node):
         self._last_status_monotonic: Optional[float] = None
         self._running = True
         self._was_online: Optional[bool] = None
-        self._tx_sequence = 0
+        self._tx_sequence = initial_sequence()          # 4.28.3: theo giờ (ms), không bị STALE sau khi khởi động lại
         self._seq_lock = threading.Lock()
 
         self._last_status: Optional[PlcStatus] = None
         self._last_link_status: Optional[PlcLinkStatus] = None
+        self._last_raw = None                          # 4.29: PlcRawIo (fw >= 0.7.0)
+        self._rtt_ms = -1.0
         self._refresh_tick = 0
         self._health_tick = 0
         self._consecutive_poll_failures = 0
@@ -184,9 +180,11 @@ class Mega2560PlcBridgeNode(Node):
         self._tx_count = 0
         self._host_crc_errors = 0
         self._host_nack_count = 0
+        self._last_nack = ""
         self._host_retries = 0
 
         self._pio_out_mask = 0
+        self._pio_sent_mask: Optional[int] = 0         # None = PLC có thể đang khác -> phải gửi lại
         self._sim_led_mask = 0
         self._last_bumper_err: Optional[bool] = None
         self._last_bumper_report_t = 0.0
@@ -207,28 +205,38 @@ class Mega2560PlcBridgeNode(Node):
     # ------------------------------------------------------------------
     def _next_sequence(self) -> int:
         with self._seq_lock:
-            self._tx_sequence = (self._tx_sequence + 1) & 0x7FFFFFFF
-            if self._tx_sequence == 0:
-                self._tx_sequence = 1
+            self._tx_sequence = advance_sequence(self._tx_sequence)
             return self._tx_sequence
 
-    def _enqueue_command(self, seq: int, cmd: str, frame: bytes, description: str, priority: bool = False) -> None:
+    def _enqueue_command(self, seq: int, cmd: str, frame: bytes, description: str, priority: bool = False,
+                         target: str = "") -> None:
         if self.sim_mode:
             self._tx_count += 1
             return
-        item = _PendingCommand(seq=seq, cmd=cmd, frame=frame, description=description, priority=priority)
-        with self._cmd_lock:
-            if priority:
-                self._cmd_queue.appendleft(item)
-            else:
-                while len(self._cmd_queue) >= 32:
-                    self._cmd_queue.popleft()
-                self._cmd_queue.append(item)
+        item = _PendingCommand(seq=seq, cmd=cmd, frame=frame, description=description, priority=priority,
+                               target=target or cmd)
+        ser = self._serial
+        self._cmd_queue.push(item, connected=ser is not None and ser.is_open)
         self._cmd_event.set()
 
     def _pop_command(self) -> Optional[_PendingCommand]:
-        with self._cmd_lock:
-            return self._cmd_queue.popleft() if self._cmd_queue else None
+        return self._cmd_queue.pop()
+
+    def _report_result(self, item: _PendingCommand, ok: bool, reason: str = "") -> None:
+        """4.29: báo kết quả từng lệnh cho HMI / executive (trước đây chỉ ghi log)."""
+        m = PlcCmdResult()
+        m.stamp = self.get_clock().now().to_msg()
+        m.command, m.description, m.ok, m.reason = item.cmd, item.description, bool(ok), "" if ok else (reason or "NO_REPLY")
+        m.latency_ms = float(max(0.0, time.monotonic() - item.t_queued) * 1000.0) if item.t_queued else -1.0
+        self.cmd_result_pub.publish(m)
+
+    def _on_cmd_dropped(self, item: _PendingCommand, why: str) -> None:
+        self._report_result(item, False, {"mất kết nối PLC": "LINK_LOST", "hàng đợi đầy": "QUEUE_FULL",
+                                          "bị lệnh dừng thay thế": "REPLACED_BY_STOP"}.get(
+                                              why, "EXPIRED" if why.startswith("quá") else "NO_REPLY"))
+        if item.cmd == "AUX":
+            self._pio_sent_mask = None                 # để lần gửi PIO sau không bị coi là trùng
+        self.get_logger().warning(f"Bỏ lệnh PLC {item.cmd} ({item.description}): {why}")
 
     # ------------------------------------------------------------------
     # ROS -> PLC callbacks
@@ -243,9 +251,11 @@ class Mega2560PlcBridgeNode(Node):
         if "type" in payload and "conveyor_id" not in payload:
             aux_type = str(payload.get("type", "")).lower().strip()
             if aux_type == "buzzer":
-                mask = 0x01 if bool(payload.get("on", payload.get("state", True))) else 0x00
+                # 4.29: còi có chân riêng (Y11) và tự tắt; trước đây dùng chung bit với PIO TR_REQ
+                on = bool(payload.get("on", payload.get("state", True)))
+                ms = int(float(payload.get("duration", 0.5)) * 1000) if on else 0
                 seq = self._next_sequence()
-                self._enqueue_command(seq, "AUX", encode_aux_command(seq, mask), f"buzzer={bool(mask)}")
+                self._enqueue_command(seq, "HORN", encode_horn_command(seq, ms), f"còi {ms} ms")
                 return
             if aux_type == "io" and "mask" in payload:
                 mask = int(payload["mask"]) & 0x0F
@@ -268,7 +278,8 @@ class Mega2560PlcBridgeNode(Node):
             return
 
         desc = f"conveyor {conveyor_id}: mode={mode}, speed={max(0, min(100, speed))}%, dur={max(0.0, duration):.1f}s"
-        self._enqueue_command(seq, "CV", frame, desc, priority=(mode == "stop"))
+        self._enqueue_command(seq, "CV", frame, desc, priority=(mode == "stop"),
+                              target=f"CV{conveyor_id}")
 
     def _fork_cmd_callback(self, msg: String) -> None:
         try:
@@ -282,8 +293,6 @@ class Mega2560PlcBridgeNode(Node):
             return
 
         is_stop = direction.upper().startswith("S")
-        with self._cmd_lock:
-            self._cmd_queue = deque(c for c in self._cmd_queue if c.cmd != "FORK")
         self._enqueue_command(seq, "FORK", frame, f"fork dir={direction} speed={speed}%", priority=is_stop)
 
     def _light_cmd_callback(self, msg: String) -> None:
@@ -316,18 +325,18 @@ class Mega2560PlcBridgeNode(Node):
             mask |= PIO_OUT_BUSY
         if d.get("compt"):
             mask |= PIO_OUT_COMPT
-        if mask == self._pio_out_mask and not self.sim_mode:
+        if mask == self._pio_sent_mask and not self.sim_mode:
             return
-        self._pio_out_mask = mask
+        self._pio_out_mask = self._pio_sent_mask = mask
         seq = self._next_sequence()
         self._enqueue_command(seq, "AUX", encode_aux_command(seq, mask), f"pio_out=0x{mask:X}")
 
     def _stop_all_callback(self, msg: Bool) -> None:
         if not bool(msg.data):
             return
-        self._pio_out_mask = 0
+        self._pio_out_mask = self._pio_sent_mask = 0
         seq = self._next_sequence()
-        self._enqueue_command(seq, "STOPALL", encode_stop_all(seq), "STOPALL", priority=True)
+        self._enqueue_command(seq, "STOPALL", encode_stop_all(seq), "STOPALL", priority=True, target="ALL")
 
     # ------------------------------------------------------------------
     # RS232 connection (ưu tiên cổng cố định /dev/agv_plc_rs232)
@@ -420,6 +429,11 @@ class Mega2560PlcBridgeNode(Node):
                 if self.dtr_reset_wait_s > 0:
                     time.sleep(self.dtr_reset_wait_s)
                 candidate.reset_input_buffer()
+                try:
+                    self._say_hello(candidate)
+                except (serial.SerialException, OSError):
+                    candidate.close()                  # mở exclusive: không đóng thì lần nối sau không mở được
+                    raise
                 with self._serial_lock:
                     self._serial = candidate
                     self._active_port = self.serial_port
@@ -429,6 +443,21 @@ class Mega2560PlcBridgeNode(Node):
             self.get_logger().warning(f"PLC RS232 unavailable ({self.serial_port}): {exc}")
         finally:
             self._connect_lock.release()
+
+    def _say_hello(self, ser: serial.Serial) -> None:
+        """4.28.3: DISCOVER khi vừa mở cổng — đọc phiên bản firmware; fw >= 0.6.2 đặt lại số thứ tự. Không bắt buộc."""
+        ser.write(encode_discover(self._next_sequence()))
+        ser.flush()
+        deadline = time.monotonic() + 0.3
+        while self._running and time.monotonic() < deadline:
+            raw = ser.readline()
+            identity = parse_device_identity(raw.decode("ascii", errors="ignore").strip(),
+                                             require_crc=self.require_crc) if raw else None
+            if identity:
+                self._firmware_version = identity[1]
+                self.get_logger().info(f"PLC {identity[0]} firmware {identity[1]}")
+                return
+        self.get_logger().warning("PLC không trả lời DISCOVER; tiếp tục bằng POLL")
 
     def _disconnect(self, reason: str = "") -> None:
         with self._serial_lock:
@@ -442,6 +471,9 @@ class Mega2560PlcBridgeNode(Node):
                 pass
         self._last_status_monotonic = None
         self._consecutive_poll_failures = 0
+        self._cmd_queue.link_lost()                    # 4.28.3: không chạy lại lệnh cũ khi có cổng lại
+        self._pio_sent_mask = None
+        self._last_raw = None
         if reason:
             self.get_logger().warning(reason)
 
@@ -476,7 +508,13 @@ class Mega2560PlcBridgeNode(Node):
         lstat = parse_link_status(line, require_crc=self.require_crc)
         if lstat is not None:
             self._last_link_status = lstat
+            self._publish_plc_state(True, time.monotonic())        # LSTAT là dòng cuối của một lượt POLL
             return None, lstat, None
+
+        raw = parse_raw_io(line, require_crc=self.require_crc)
+        if raw is not None:
+            self._last_raw = raw
+            return None, None, None
 
         identity = parse_device_identity(line, require_crc=self.require_crc)
         if identity is not None:
@@ -492,6 +530,7 @@ class Mega2560PlcBridgeNode(Node):
         self, ser: serial.Serial, frame: bytes, expected_seq: int, expected_cmd: str, expect_lstat: bool = False
     ) -> tuple[Optional[PlcAck], bool]:
         ser.reset_input_buffer()
+        t_sent = time.monotonic()
         ser.write(frame)
         ser.flush()
         self._tx_count += 1
@@ -513,6 +552,8 @@ class Mega2560PlcBridgeNode(Node):
                     not rx_ack.ok and rx_ack.detail == "BAD_CRC"
                 ):
                     ack = rx_ack
+                    if expected_cmd == "POLL":
+                        self._rtt_ms = (time.monotonic() - t_sent) * 1000.0
                     if not rx_ack.ok or not expect_lstat:
                         return ack, True
             if rx_lstat is not None:
@@ -527,12 +568,14 @@ class Mega2560PlcBridgeNode(Node):
         payload = item.frame.decode("ascii").strip().rsplit("*", 1)[0]
         parts = payload.split(",")
         parts[1] = str(int(new_seq))
-        return _PendingCommand(new_seq, item.cmd, append_crc(",".join(parts)), item.description, item.priority)
+        return _PendingCommand(new_seq, item.cmd, append_crc(",".join(parts)), item.description, item.priority,
+                               item.target, item.t_queued)
 
     def _send_with_retries(self, ser: serial.Serial, item: _PendingCommand, allow_recovery: bool = True) -> bool:
         for attempt in range(1, self.command_retries + 1):
             ack, completed = self._run_transaction(ser, item.frame, item.seq, item.cmd, expect_lstat=False)
             if ack is not None:
+                self._last_nack = "" if ack.ok else ack.detail
                 if ack.ok:
                     if item.cmd in ("CV", "STOPALL"):
                         self.get_logger().info(f"PLC ACK {item.cmd} ({item.description}): {ack.detail}")
@@ -547,6 +590,28 @@ class Mega2560PlcBridgeNode(Node):
                     return False
             if attempt < self.command_retries:
                 self._host_retries += 1
+        return False
+
+    def _send_item(self, ser: serial.Serial, item: _PendingCommand) -> bool:
+        """Gửi một lệnh từ hàng đợi. False = PLC không trả lời (lệnh dừng / đèn được giữ lại để gửi tiếp).
+
+        Số thứ tự cấp lại ngay trước khi gửi: lệnh dừng chen ngang hoặc POLL xen giữa không làm lệnh sau bị STALE.
+        """
+        self._last_nack = ""
+        fresh = self._resequence_command(item, self._next_sequence())
+        try:
+            ok = self._send_with_retries(ser, fresh)
+        except (serial.SerialException, OSError):
+            self._cmd_queue.restore(item)
+            raise
+        if ok or self._last_nack in _NON_RETRYABLE_NACKS:
+            self._report_result(item, ok, self._last_nack)
+            if not ok and item.cmd == "AUX":
+                self._pio_sent_mask = None
+            return True
+        self._cmd_queue.restore(item)
+        if not item.priority and item.cmd != "LED":
+            self._on_cmd_dropped(item, f"PLC không nhận sau {self.command_retries} lần gửi")
         return False
 
     def _do_poll(self, ser: serial.Serial) -> bool:
@@ -575,7 +640,8 @@ class Mega2560PlcBridgeNode(Node):
                     if item is None:
                         break
                     processed = True
-                    self._send_with_retries(ser, item)
+                    if not self._send_item(ser, item):
+                        break                          # đường truyền đang lỗi: để POLL kiểm tra lại liên kết
                 now = time.monotonic()
                 if now >= next_poll:
                     next_poll = now + self.poll_period
@@ -671,6 +737,32 @@ class Mega2560PlcBridgeNode(Node):
             "host_retries": self._host_retries,
         })
 
+    def _publish_plc_state(self, online: bool, now: float) -> None:
+        """4.29: một bản tin có kiểu, đủ mọi thứ về PLC. Các topic cũ giữ nguyên."""
+        m = PlcState()
+        m.header.stamp = self.get_clock().now().to_msg()
+        st, lk, raw = self._last_status, self._last_link_status, self._last_raw
+        m.online = bool(online)
+        m.port = str(self._active_port or ("sim" if self.sim_mode else self.serial_port))
+        m.firmware = self._firmware_version
+        m.age_s = -1.0 if self._last_status_monotonic is None else float(now - self._last_status_monotonic)
+        m.rtt_ms = float(self._rtt_ms)
+        m.rx_count, m.tx_count = self._rx_count, self._tx_count
+        m.crc_errors_host, m.nack_count = self._host_crc_errors, self._host_nack_count
+        m.crc_errors_plc = int(lk.crc_error_count) if lk else 0
+        m.retry_count, m.dropped_count = self._host_retries, self._cmd_queue.dropped
+        if online and st is not None:
+            m.uptime_ms = int(st.uptime_ms) & 0xFFFFFFFF
+            m.estop, m.stop_button, m.start_button = st.emergency_stop, st.stop_button, st.start_button
+            m.bumper_left, m.bumper_right = st.bumper("left"), st.bumper("right")
+            m.sensor_mask, m.cargo_mask = st.sensor_mask & 0xFF, st.cargo_mask & 0x0F
+            m.running_mask, m.fault_mask, m.tower_light_mask = st.running_mask, st.fault_mask, st.led_mask
+            m.conveyor_mode = [int(x) for x in st.modes]
+            if raw is not None:
+                m.raw_valid, m.x_mask, m.y_mask = True, raw.x_mask, raw.y_mask
+                m.charge_contact, m.relay_fault, m.horn = raw.charge_contact, raw.relay_fault, raw.horn
+        self.plc_state_pub.publish(m)
+
     def _publish_edge_interfaces(self, online: bool, now: float) -> None:
         stamp = self.get_clock().now().to_msg()
         st = self._last_status
@@ -691,7 +783,9 @@ class Mega2560PlcBridgeNode(Node):
         io.bumper_right = bmpr_r
         io.cargo_present = cargo_any
         io.tower_light_mask = int(st.led_mask) if (online and st) else 0
-        io.sensor_mask = int(st.sensor_mask) if (online and st) else 0
+        # 4.29: bit 8 = tiếp xúc trạm sạc (X20) — khớp contact_bit mặc định của executive / HMI
+        contact = bool(online and self._last_raw and self._last_raw.charge_contact)
+        io.sensor_mask = (int(st.sensor_mask) if (online and st) else 0) | (0x100 if contact else 0)
 
         if self.sim_mode:
             pio_in = PIO_IN_ES_OK | PIO_IN_HO_AVBL | PIO_IN_L_REQ
@@ -785,6 +879,8 @@ class Mega2560PlcBridgeNode(Node):
                 self.get_logger().warning("Mega2560 PLC (RS232) offline")
 
         self._publish_edge_interfaces(online, now)
+        if self.sim_mode or not online:
+            self._publish_plc_state(online, now)
 
         if not self.sim_mode and self._serial is not None and not online:
             stale = (

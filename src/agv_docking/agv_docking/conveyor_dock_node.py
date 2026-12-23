@@ -6,7 +6,7 @@ Giao tiếp (JSON trong std_msgs/String, giống phong cách các node khác c�
                       "result": {...}, "measure": {"ok", "lateral_m", "angle_deg", "reflector_x_m", "n"}}
 Vào: /scan (LaserScan, gộp trước/sau — khung lấy theo tf nếu có, không thì tham số laser_x/y/yaw),
      /odom, /agv/plc/io_state (PIO vào: bit ``ready_bit`` = băng tải sẵn sàng, mặc định HO_AVBL = bit 1).
-Ra:  cmd_vel_topic (mặc định /cmd_vel; khi bật mux của agv_control dùng /cmd_vel_fork — nguồn ưu tiên hơn Nav2).
+Ra:  cmd_vel_topic (mặc định "auto": /cmd_vel_fork nếu mode_manager đang chạy — nguồn ưu tiên hơn Nav2 — không thì /cmd_vel).
 
 AN TOÀN: docking đi chậm (≤ 0.1 m/s) và VẪN qua safety_monitor (/cmd_vel -> /cmd_vel_safe). 4.24.1: trong lúc docking
 node gửi /safety_bypass (làm mới 0.6 s, hết hạn tự tắt) cho ĐÚNG dải sát mặt băng tải (dock_core.bypass_rect), kèm giới hạn
@@ -48,21 +48,28 @@ class ConveyorDockNode(Node):
     def __init__(self) -> None:
         super().__init__("conveyor_dock")
         dp = self.declare_parameter
-        for name, default in (("scan_topic", "/scan"), ("odom_topic", "/odom"), ("cmd_vel_topic", "/cmd_vel"),
+        for name, default in (("scan_topic", "/scan"), ("odom_topic", "/odom"), ("cmd_vel_topic", "auto"),
                               ("io_state_topic", "/agv/plc/io_state"), ("ready_bit", 1), ("rate_hz", 20.0),
                               ("base_frame", "base_footprint"), ("laser_x", 0.0), ("laser_y", 0.0), ("laser_yaw", 0.0),
                               ("profile_json", ""), ("sim_mode", False), ("half_length_m", 0.95),
-                              ("half_width_m", 0.40), ("bypass_topic", "/safety_bypass"), ("bypass_enabled", True)):
+                              ("half_width_m", 0.40), ("bypass_topic", "/safety_bypass"), ("bypass_enabled", True),
+                              ("map_frame", "map"), ("max_start_offset_m", 0.30)):
             dp(name, default)
         gp = lambda n: self.get_parameter(n).value  # noqa: E731
         self.base_profile = DockProfile.from_dict(json.loads(gp("profile_json") or "{}"))
         self.sim_mode = bool(gp("sim_mode"))
         self.ready_bit = int(gp("ready_bit"))
         self.base_frame = str(gp("base_frame"))
+        self.map_frame, self.max_start_offset = str(gp("map_frame")), float(gp("max_start_offset_m"))
         self.laser_pose = (float(gp("laser_x")), float(gp("laser_y")), float(gp("laser_yaw")))
         self.half_len, self.half_w = float(gp("half_length_m")), float(gp("half_width_m"))
 
-        self.cmd_pub = self.create_publisher(Twist, str(gp("cmd_vel_topic")), 10)
+        # 4.32: xe thật chạy bộ phân xử lệnh (mode_manager phát /cmd_vel 30 Hz, không có nguồn thì phát 0). Docking phát thẳng vào
+        # /cmd_vel là hai nơi tranh nhau: xe giật. "auto": có ai nghe /cmd_vel_fork thì đi đường đó.
+        topic = str(gp("cmd_vel_topic"))
+        self._auto_topic = topic == "auto"
+        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel" if self._auto_topic else topic, 10)
+        self._mux_pub = self.create_publisher(Twist, "/cmd_vel_fork", 10) if self._auto_topic else None
         self.status_pub = self.create_publisher(String, "/agv/dock/status", 10)
         self.bypass_pub = self.create_publisher(String, str(gp("bypass_topic")), 10)       # 4.24.1
         self.bypass_enabled = bool(gp("bypass_enabled"))
@@ -147,8 +154,32 @@ class ConveyorDockNode(Node):
             return
         self._ctl, self._det, self._job = dc.DockController(prof), det, {"id": jid, "cmd": cmd}
         now = time.monotonic()
-        (self._ctl.start_dock if cmd == "dock" else self._ctl.start_undock)(now, self._odom)
-        self._status(jid, cmd, "RUNNING", "", "bắt đầu")
+        extra = self._start_offset(d.get("wait_pose"), prof) if cmd == "dock" else 0.0
+        if cmd == "dock":
+            self._ctl.start_dock(now, self._odom, extra)
+        else:
+            self._ctl.start_undock(now, self._odom)
+        self._status(jid, cmd, "RUNNING", "", f"bắt đầu (bù điểm chờ {extra * 100:+.1f} cm)" if extra else "bắt đầu")
+
+    def _start_offset(self, wait_pose, prof) -> float:
+        """4.32: Nav2 dừng cách điểm chờ vài cm. Biết điểm chờ (executive gửi kèm) và vị trí xe trên map -> bù phần lệch dọc,
+        nếu không docking lùi đủ quãng từ chỗ đang đứng và mang nguyên sai số đó vào băng tải."""
+        if not wait_pose or self._tf_buf is None:
+            return 0.0
+        try:
+            from rclpy.time import Time as RosTime
+            t = self._tf_buf.lookup_transform(self.map_frame, self.base_frame, RosTime()).transform.translation
+            x, y, yaw = (float(v) for v in wait_pose[:3])
+        except Exception as exc:
+            self.get_logger().warning(f"Không bù được lệch điểm chờ: {exc}")
+            return 0.0
+        ahead = (t.x - x) * math.cos(yaw) + (t.y - y) * math.sin(yaw)      # + = xe đứng quá điểm chờ về phía đầu xe
+        extra = -prof.dir_sign * ahead
+        # âm nhiều = xe đã vào được một đoạn (làm lại sau khi docking lỗi giữa chừng): chỉ đi nốt phần còn lại
+        if extra > self.max_start_offset or extra < -(prof.approach_dist_m + 0.10):
+            self.get_logger().warning(f"Xe lệch điểm chờ {extra:.2f} m (> {self.max_start_offset:.2f}): không bù, kiểm tra điểm chờ")
+            return 0.0
+        return extra
 
     # ------------------------------------------------------------------ vòng
     def _fresh(self) -> bool:
@@ -167,7 +198,7 @@ class ConveyorDockNode(Node):
         out = self._ctl.step(now, self._odom, meas, ready=self._ready, obstacle=obstacle)
         tw = Twist()
         tw.linear.x, tw.angular.z = float(out.v), float(out.w)
-        self.cmd_pub.publish(tw)
+        self._send_cmd(tw)
         if out.state in (dc.DONE, dc.FAILED):
             self._send_bypass(False)
             st = "DONE" if out.state == dc.DONE else "FAILED"
@@ -177,8 +208,12 @@ class ConveyorDockNode(Node):
         elif now - self._last_pub > 0.5:
             self._status(self._job["id"], self._job["cmd"], "RUNNING", "", out.detail, phase=out.state, meas=meas)
 
+    def _send_cmd(self, tw) -> None:
+        mux = self._mux_pub is not None and self._mux_pub.get_subscription_count() > 0
+        (self._mux_pub if mux else self.cmd_pub).publish(tw)
+
     def _stop(self) -> None:
-        self.cmd_pub.publish(Twist())
+        self._send_cmd(Twist())
         self._send_bypass(False)
 
     def _send_bypass(self, on: bool) -> None:

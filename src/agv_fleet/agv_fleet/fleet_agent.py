@@ -24,6 +24,11 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Int32, String
 
+try:
+    from sensor_msgs.msg import BatteryState
+except ImportError:                       # thiếu sensor_msgs thì chỉ mất phần mức pin
+    BatteryState = None
+
 from .map_share import FLEET_MAP_ROOT, LIBRARY_DIR, MapSyncClient, make_request
 from .protocol import (
     TOPIC_MAP_CATALOG,
@@ -168,6 +173,10 @@ class FleetAgent(Node):
             10,
         )
         self.create_subscription(Int32, self._topic("battery_status"), self._battery_cb, 10)
+        # 4.30: nguồn thật của mức pin và E-stop trên robot (hai topic cũ không node nào phát)
+        if BatteryState is not None:
+            self.create_subscription(BatteryState, self._topic("agv/battery"), self._battery_state_cb, 10)
+        self.create_subscription(Bool, self._topic("agv/estop_hw"), self._estop_cb, 10)
         self.create_subscription(String, self._topic("connection_status"), self._connection_cb, 10)
         self.create_subscription(String, self._topic("robot_status"), self._robot_status_cb, 10)
         self.create_subscription(Bool, self._topic("agv_status"), self._moving_cb, 10)
@@ -379,6 +388,11 @@ class FleetAgent(Node):
     def _battery_cb(self, msg: Int32) -> None:
         self.state.battery_percent = max(0, min(100, int(msg.data)))
 
+    def _battery_state_cb(self, msg) -> None:
+        pct = float(msg.percentage)
+        self._battery_t = time.monotonic()
+        self.state.battery_percent = -1 if math.isnan(pct) or pct < 0 else min(100, round(pct * 100))
+
     def _connection_cb(self, msg: String) -> None:
         value = str(msg.data or "").strip().lower()
         self.state.connection = value if value in {"online", "idle", "offline"} else "offline"
@@ -541,6 +555,9 @@ class FleetAgent(Node):
 
     def _publish_state(self) -> None:
         self._evaluate_plc_health()
+        t = getattr(self, "_battery_t", None)
+        if t is not None and time.monotonic() - t > 10.0:       # 4.30: mất dữ liệu pin thì không giữ số cũ
+            self.state.battery_percent = -1
         self._sequence += 1
         self.state.sequence = self._sequence
         self.state.stamp = time.time()

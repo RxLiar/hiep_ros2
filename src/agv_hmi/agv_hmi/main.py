@@ -3,10 +3,12 @@ main.py — AMR Pacific Autonomous Robot HMI v4.3.3
 
 Adds Fleet Monitor wiring while keeping ROS alive across user switching.
 """
+import os
 import signal
 import sys
 
 from PyQt6.QtCore import QTimer
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 from agv_hmi.ros.map_saver import MapSaver
@@ -56,6 +58,8 @@ class Session:
 
         window = MainWindow(role=role, theme_mgr=self.theme_mgr)
         window.nav_client = self.nav_client
+        window.nav_runtime_fn = self.ros.nav_runtime_args            # 4.32
+        window._mapping.time_args_fn = self.ros.time_args
         window.map_saver = self.map_saver
         window.set_conveyor_cmd_callback(self.ros.publish_conveyor_cmd)
         window.set_fleet_map_context_callback(self.ros.publish_fleet_map_context)
@@ -74,7 +78,8 @@ class Session:
         _safe_connect(ros, "map_signal", window.on_map_update)
         _safe_connect(ros, "scan_signal", window.on_scan_update)
         _safe_connect(ros, "robot_status_signal", window.on_robot_status_update)
-        _safe_connect(ros, "battery_signal", window.on_battery_update)
+        _safe_connect(ros, "battery_state_signal", window.on_battery_state)      # 4.30
+        _safe_connect(ros, "bms_state_signal", window.on_bms_state)              # 4.30
         _safe_connect(ros, "connection_signal", window.on_connection_update)
         _safe_connect(ros, "agv_moving_signal", window.on_agv_status_update)
         _safe_connect(ros, "conveyor_cargo_signal", window.on_conveyor_cargo_update)
@@ -108,6 +113,12 @@ class Session:
         _safe_connect(ros, "dock_status_signal", window.on_dock_status)         # 4.23
         _safe_connect(ros, "loc_quality_signal", window.on_loc_quality)         # 4.25
         _safe_connect(ros, "acs_graph_signal", window.on_acs_graph)             # 4.19
+
+        _safe_connect(ros, "plc_state_signal", window.on_plc_state)              # 4.29
+        _safe_connect(ros, "plc_cmd_result_signal", window.on_plc_cmd_result)    # 4.29
+        if hasattr(ros, "publish_plc_stop_all"):
+            window.plc_stop_all_signal.connect(ros.publish_plc_stop_all)
+            window.plc_test_signal.connect(ros.publish_conveyor_cmd)
 
         window.velocity_signal.connect(ros.publish_velocity)
         window.motor_enable_signal.connect(ros.set_motor_enable)
@@ -185,6 +196,8 @@ class Session:
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("AGV Busan Autonomous Robot")
+    app.setDesktopFileName("agv-hmi")                    # 4.34: khớp agv-hmi.desktop để thanh tác vụ hiện đúng icon
+    app.setWindowIcon(QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "agv-hmi-256.png")))
     app.setQuitOnLastWindowClosed(False)
 
     signal.signal(signal.SIGINT, lambda *_: app.quit())

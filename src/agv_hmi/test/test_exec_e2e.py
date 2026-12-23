@@ -241,3 +241,16 @@ if __name__ == "__main__":
             except Exception as e:                       # noqa: BLE001
                 import traceback; fails += 1; print("FAIL", name, repr(e)); traceback.print_exc(limit=6)
     sys.exit(1 if fails else 0)
+
+
+import pytest as _pt427
+
+
+@_pt427.fixture(autouse=True)
+def _junction_pass_option_427_3():
+    """4.27.3: cua sớm qua giao lộ là TUỲ CHỌN (mặc định tắt). Các test 4.23 ở đây kiểm kiểu cua sớm -> bật."""
+    from agv_hmi.core import prefs
+    old = prefs.get("route_junction_pass")
+    prefs.set("route_junction_pass", True)
+    yield
+    prefs.set("route_junction_pass", old or False)

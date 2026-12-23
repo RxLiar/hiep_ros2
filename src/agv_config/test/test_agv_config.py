@@ -1,6 +1,7 @@
 """Tests of agv_config (no ROS needed):  python3 test/test_agv_config.py   or   pytest test/"""
 import copy
 import json
+import math
 import os
 import shutil
 import sys
@@ -332,7 +333,7 @@ def test_watchdogs_follow_the_sensors_and_the_mux():
 def test_nav2_publishes_to_the_mux_only_when_the_mux_is_on():
     _, _, out = _gen_mux()
     nav = yaml.safe_load(open(os.path.join(out, "nav2_params.yaml")))
-    assert nav["collision_monitor"]["ros__parameters"]["cmd_vel_out_topic"] == "/cmd_vel_nav"
+    assert nav["collision_monitor"]["ros__parameters"]["cmd_vel_out_topic"] == "/cmd_vel_auto"
     _, _, out2 = _gen(REAL_CONFIG)
     nav2 = yaml.safe_load(open(os.path.join(out2, "nav2_params.yaml")))
     assert "collision_monitor" not in nav2, "mux off: nothing about the collision monitor is touched"
@@ -342,11 +343,56 @@ def test_mode_manager_parameters_come_from_motion_and_topics():
     r, _, out = _gen_mux()
     p = yaml.safe_load(open(os.path.join(out, "mode_manager.yaml")))["mode_manager"]["ros__parameters"]
     assert p["max_linear_mps"] == 1.0 and p["max_reverse_mps"] == 0.5 and p["max_angular_rps"] == 0.8
-    assert (p["nav_topic"], p["teleop_topic"], p["out_topic"]) == ("/cmd_vel_nav", "/cmd_vel_teleop", "/cmd_vel")
+    assert (p["nav_topic"], p["teleop_topic"], p["out_topic"]) == ("/cmd_vel_auto", "/cmd_vel_teleop", "/cmd_vel")
     bm = yaml.safe_load(open(os.path.join(out, "battery_monitor.yaml")))["battery_monitor"]["ros__parameters"]
     assert bm["low_pct"] == 20 and bm["critical_pct"] == 10 and bm["nominal_voltage_v"] == 25.6
     em = yaml.safe_load(open(os.path.join(out, "error_manager.yaml")))["error_manager"]["ros__parameters"]
     assert em["watchdogs_file"] == os.path.join(out, "watchdogs.yaml") and em["log_path"] == "~/.agv/errors.db"
+
+
+def test_mux_topic_must_not_be_a_nav2_internal_topic():
+    """4.32: collision_monitor phát ra /cmd_vel_nav là phát ngược vào đầu vào của velocity_smoother -> xe không dừng ở đích."""
+    for bad in ("/cmd_vel_nav", "/cmd_vel_smoothed"):
+        root = tmp_root()
+        open(os.path.join(root, "robots", "BUSAN_AMR_01.yaml"), "a").write(
+            f"control:\n  use_cmd_vel_mux: true\ntopics:\n  cmd_vel_nav: {bad}\n")
+        try:
+            loader.resolve("BUSAN_AMR_01", root); raise AssertionError(bad)
+        except loader.ConfigError as exc:
+            assert "Nav2" in "\n".join(exc.errors)
+
+
+def test_gear_ratio_reaches_the_keya_node_and_limits_speed():
+    """4.33: tỉ số truyền khai báo một chỗ; tốc độ chạy vượt khả năng motor + hộp số thì từ chối."""
+    def res(extra):
+        root = tmp_root()
+        open(os.path.join(root, "robots", "BUSAN_AMR_01.yaml"), "a").write(extra)
+        return loader.resolve("BUSAN_AMR_01", root)
+    from agv_config.generators import drivers
+    r = res("drive: {gear_ratio: 10, right_reversed: true}\nmotion: {cruise_velocity_mps: 0.8}\n")
+    p = yaml.safe_load(drivers.build(r))["keya_driver_bridge"]["ros__parameters"]
+    assert p["gear_ratio"] == 10 and p["motor2_command_sign"] == p["motor2_encoder_sign"] == -1.0 and p["motor1_command_sign"] == 1.0
+    assert "gear_ratio" not in yaml.safe_load(drivers.build(res("")))["keya_driver_bridge"]["ros__parameters"]
+    try:
+        res("drive: {gear_ratio: 25}\nmotion: {cruise_velocity_mps: 0.8}\n"); raise AssertionError("1:25 không chạy nổi 0,8 m/s")
+    except loader.ConfigError as exc:
+        assert "hộp số" in "\n".join(exc.errors)
+
+
+def test_lidar_pose_matches_the_robot_model():
+    """4.33: vị trí lidar trong cấu hình phải khớp URDF đang dùng (trước trái, sau phải)."""
+    import re
+    urdf = os.path.join(os.path.dirname(PKG), "mec_mobile_description", "urdf", "robots", "robot_3d_agv.urdf.xacro")
+    if not os.path.exists(urdf):
+        urdf = os.path.join(os.path.dirname(os.path.dirname(PKG)), "src", "mec_mobile_description", "urdf", "robots", "robot_3d_agv.urdf.xacro")
+    if not os.path.exists(urdf):
+        return
+    text, sen = open(urdf, encoding="utf-8").read(), loader.resolve("TBD_AMR_01_RSA", REAL_CONFIG).data["sensors"]
+    for name in ("front_lidar", "rear_lidar"):
+        blk = text[text.index(f'lidar_name="{name}"'):][:300]
+        g = lambda k: float(re.search(rf'\b{k}="([-0-9.]+)"', blk).group(1))
+        assert abs(g("x") - sen[name]["x_m"]) < 0.005 and abs(g("y") - sen[name]["y_m"]) < 0.005
+        assert abs(math.remainder(g("yaw") - math.radians(sen[name]["yaw_deg"]), 2 * math.pi)) < 0.02
 
 
 def test_mux_topics_must_not_loop():

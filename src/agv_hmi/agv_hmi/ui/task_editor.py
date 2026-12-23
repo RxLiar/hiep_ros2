@@ -195,6 +195,12 @@ class TaskEditor(QWidget):
             self._conv_checks.append(cb)
         bt_row.addStretch()
         cfl.addLayout(bt_row)
+        # 4.27.1: task cũ dùng băng tải mà model hiện tại không có -> báo rõ (trước đây ô bị ẩn, lưu lại thành BT1)
+        self._conv_warn = QLabel("")
+        self._conv_warn.setWordWrap(True)
+        self._conv_warn.setStyleSheet("color:#F85149;font-size:12px;font-weight:600;")
+        self._conv_warn.setVisible(False)
+        cfl.addWidget(self._conv_warn)
 
         # Thao tác + phía chuyển hàng thực tế
         mode_row = QHBoxLayout()
@@ -422,7 +428,8 @@ class TaskEditor(QWidget):
             ids = task.get("conveyor_ids", [1])
             self._apply_model()
             for i, cb in enumerate(self._conv_checks):
-                cb.setChecked((i + 1) in ids)
+                cb.setChecked((i + 1) in ids and not cb.isHidden())
+            self._show_missing_conveyors(ids)
             mode = task.get("operation") or task.get("conveyor_mode", "receive")
             self._conv_mode.setCurrentIndex(0 if mode == "receive" else 1)
             self._refresh_sides()
@@ -464,8 +471,11 @@ class TaskEditor(QWidget):
 
         if t_type == "conveyor":
             ids = [i + 1 for i, cb in enumerate(self._conv_checks) if cb.isChecked()]
-            if not ids:
-                ids = [1]
+            if not ids:                     # 4.27.1: không tự đổi thành BT1 nữa — bắt chọn
+                self._conv_warn.setText(T("⚠ Chưa chọn băng tải nào — chọn ít nhất 1 băng tải rồi bấm “Cập nhật task”."))
+                self._conv_warn.setVisible(True)
+                return
+            self._conv_warn.setVisible(False)
             mode = "receive" if self._conv_mode.currentIndex() == 0 else "send"
             task.update({
                 "conveyor_ids":   ids,
@@ -520,6 +530,17 @@ class TaskEditor(QWidget):
             return RP.active_profile(RP.load_store())
         except Exception:
             return {}
+
+    def _show_missing_conveyors(self, ids):
+        devs = {d["id"]: d for d in RM.devices(self._profile())}
+        missing = [int(x) for x in ids if int(x) not in devs]
+        if missing:
+            self._conv_warn.setText(T("⚠ Task này dùng băng tải {} nhưng model “{}” chỉ có: {}. Chọn lại băng tải "
+                                      "rồi bấm “Cập nhật task”, hoặc thêm băng tải vào model (Cài đặt → Robot & An toàn "
+                                      "→ Thiết bị chuyển hàng).", ", ".join(map(str, missing)),
+                                      self._profile().get("name", "—"),
+                                      ", ".join(d["name"] for d in devs.values()) or "—"))
+        self._conv_warn.setVisible(bool(missing))
 
     def _apply_model(self):
         prof = self._profile()

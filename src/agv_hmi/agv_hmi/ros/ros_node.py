@@ -35,7 +35,7 @@ from rclpy.time import Time
 from rclpy.duration import Duration
 
 from nav_msgs.msg import Odometry, OccupancyGrid, Path
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import BatteryState, LaserScan
 from geometry_msgs.msg import Twist, PoseWithCovarianceStamped
 from std_msgs.msg import String, Int32, Bool
 from sensor_msgs.msg import Joy
@@ -44,6 +44,8 @@ from std_srvs.srv import SetBool
 from action_msgs.msg import GoalStatusArray
 
 from tf2_ros import Buffer, TransformListener
+from agv_hmi.core import nav_runtime                          # 4.32
+from agv_hmi.core.hw_topics import estop_topic
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 # 4.13: giao tiếp với agv_executive. agv_interfaces có thể vắng trên máy dev -> HMI tự dùng bộ chạy cũ.
@@ -56,6 +58,16 @@ try:
     from agv_interfaces.msg import PlcIoState as _PlcIoState
 except ImportError:
     _PlcIoState = None
+# 4.29: trạng thái đầy đủ + kết quả lệnh PLC (trang PLC I/O)
+try:
+    from agv_interfaces.msg import PlcState as _PlcState, PlcCmdResult as _PlcCmdResult
+except ImportError:
+    _PlcState = _PlcCmdResult = None
+try:                                                     # 4.30: số liệu chi tiết của pin
+    from agv_interfaces.msg import BmsState as _BmsState
+except ImportError:
+    _BmsState = None
+from agv_hmi.core import battery_view as _battery_view, plc_view as _plc_view
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -123,7 +135,8 @@ class RosInterface(QObject):
     map_signal            = pyqtSignal(object)
     scan_signal           = pyqtSignal(list)
     robot_status_signal   = pyqtSignal(str)
-    battery_signal        = pyqtSignal(int)
+    battery_state_signal  = pyqtSignal(dict)    # 4.30: /agv/battery
+    bms_state_signal      = pyqtSignal(dict)    # 4.30: /agv/bms/state
     connection_signal     = pyqtSignal(str)
     agv_moving_signal     = pyqtSignal(bool)
     conveyor_cargo_signal = pyqtSignal(int, bool)
@@ -133,7 +146,7 @@ class RosInterface(QObject):
 
     # Hardware layer (hiep_robot2)
     plc_connection_signal  = pyqtSignal(str)    # "online" | "offline" (/plc_connection_status)
-    emergency_stop_signal  = pyqtSignal(bool)   # /emergency_stop from the Mega2560 PLC
+    emergency_stop_signal  = pyqtSignal(bool)   # E-stop phần cứng (topics.estop_hw của agv_config)
     driver_status_signal   = pyqtSignal(str)    # JSON from /keya_driver_status
     # (requested_enable, success, message) for the /motor_enable call
     motor_enable_result_signal = pyqtSignal(bool, bool, str)
@@ -163,6 +176,8 @@ class RosInterface(QObject):
     acs_link_signal        = pyqtSignal(str)        # JSON /agv/acs/link {"state":"online|lost", ...}
     charge_status_signal = pyqtSignal(str)          # 4.17: JSON /agv/charge/status (tự về sạc)
     plc_io_signal = pyqtSignal(bool, int, int)      # 4.17: PLC online, sensor_mask, pio_in_mask (chỉ phát khi đổi)
+    plc_state_signal = pyqtSignal(dict)             # 4.29: /agv/plc/state
+    plc_cmd_result_signal = pyqtSignal(dict)        # 4.29: /agv/plc/cmd_result
     standalone_status_signal = pyqtSignal(str)      # JSON /agv/standalone/status (failover, chương trình tự chủ)
     acs_route_ack_signal = pyqtSignal(str)          # 4.19: JSON /agv/acs/route_ack (kết quả đề xuất route)
     dock_status_signal = pyqtSignal(str)            # 4.23: JSON /agv/dock/status (docking băng tải)
@@ -234,8 +249,10 @@ class RosInterface(QObject):
             self._scan_cb, sensor_qos)
         self.node.create_subscription(
             String,  "/robot_status",      self._robot_status_cb, best_effort)
-        self.node.create_subscription(
-            Int32,   "/battery_status",    self._battery_cb,      best_effort)
+        # 4.30: trước đây nghe /battery_status, không node nào phát nên HMI không bao giờ hiện mức pin
+        self.node.create_subscription(BatteryState, "/agv/battery", self._battery_cb, best_effort)
+        if _BmsState is not None:
+            self.node.create_subscription(_BmsState, "/agv/bms/state", self._bms_cb, best_effort)
         self.node.create_subscription(
             String,  "/connection_status", self._connection_cb,   best_effort)
         self.node.create_subscription(
@@ -255,7 +272,7 @@ class RosInterface(QObject):
         self.node.create_subscription(
             String, "/plc_connection_status", self._plc_connection_cb, reliable_10)
         self.node.create_subscription(
-            Bool,   "/emergency_stop",        self._estop_cb,          reliable_10)
+            Bool,   estop_topic(),            self._estop_cb,          reliable_10)   # 4.28.3: theo model xe
         self.node.create_subscription(
             String, "/keya_driver_status",    self._driver_status_cb,  reliable_10)
         self._motor_enable_cli = self.node.create_client(SetBool, "/motor_enable")
@@ -307,6 +324,8 @@ class RosInterface(QObject):
         # ── Publishers ────────────────────────────────────────────
         self._cmd_pub = self.node.create_publisher(
             Twist, "/cmd_vel", 10)
+        # 4.32: có mode_manager thì nó phát /cmd_vel 30 Hz (không ai lái thì phát 0) -> lái tay phải đi đường riêng của nó
+        self._teleop_pub = self.node.create_publisher(Twist, "/cmd_vel_teleop", 10)
         self._init_pose_pub = self.node.create_publisher(
             PoseWithCovarianceStamped, "/initialpose", 10)
         self._conveyor_pub = self.node.create_publisher(
@@ -346,6 +365,10 @@ class RosInterface(QObject):
         self._plc_io_last = None
         if _PlcIoState is not None:
             self.node.create_subscription(_PlcIoState, "/agv/plc/io_state", self._plc_io_cb, best_effort)
+        self._plc_stop_pub = self.node.create_publisher(Bool, "/plc/stop_all", 10)             # 4.29
+        if _PlcState is not None:
+            self.node.create_subscription(_PlcState, "/agv/plc/state", self._plc_state_cb, 10)
+            self.node.create_subscription(_PlcCmdResult, "/agv/plc/cmd_result", self._plc_result_cb, 20)
         if _ModeState is not None and _MissionState is not None:
             self.node.create_subscription(_ModeState, "/agv/mode", self._exec_mode_cb, latched_qos)
             self.node.create_subscription(_MissionState, "/agv/mission/state", self._exec_mission_cb, 10)
@@ -687,8 +710,11 @@ class RosInterface(QObject):
     def _robot_status_cb(self, msg: String):
         self.robot_status_signal.emit(msg.data)
 
-    def _battery_cb(self, msg: Int32):
-        self.battery_signal.emit(max(0, min(100, int(msg.data))))
+    def _battery_cb(self, msg: BatteryState):
+        self.battery_state_signal.emit(_battery_view.battery_from_msg(msg))
+
+    def _bms_cb(self, msg):
+        self.bms_state_signal.emit(_battery_view.bms_from_msg(msg))
 
     def _connection_cb(self, msg: String):
         state = msg.data.lower().strip()
@@ -719,7 +745,12 @@ class RosInterface(QObject):
         self.plc_connection_signal.emit("online" if state == "online" else "offline")
 
     def _estop_cb(self, msg: Bool):
-        self.emergency_stop_signal.emit(bool(msg.data))
+        # 4.28.3: PLC phát 20 lần/s — đổi trạng thái báo ngay, còn lại nhắc 1 lần/s để giao diện không vẽ lại liên tục
+        active, now = bool(msg.data), time.monotonic()
+        last, t = getattr(self, "_estop_last", (None, 0.0))
+        if active != last or now - t >= 1.0:
+            self._estop_last = (active, now)
+            self.emergency_stop_signal.emit(active)
 
     def _driver_status_cb(self, msg: String):
         self.driver_status_signal.emit(msg.data)
@@ -763,7 +794,26 @@ class RosInterface(QObject):
         t = Twist()
         t.linear.x = float(linear)
         t.angular.z = float(angular)
-        self._safe_publish(self._cmd_pub, t)
+        self._safe_publish(self._teleop_pub if self._listeners("/cmd_vel_teleop") > 0 else self._cmd_pub, t)
+
+    # ── 4.32: đang chạy với gì (Gazebo / xe thật, có bộ phân xử lệnh hay không) ──
+    def _listeners(self, topic: str) -> int:
+        try:
+            return int(self.node.count_subscribers(topic))
+        except Exception:
+            return 0
+
+    def _clock_publishers(self) -> int:
+        try:
+            return int(self.node.count_publishers("/clock"))
+        except Exception:
+            return 0
+
+    def time_args(self) -> list:
+        return nav_runtime.time_args(self._clock_publishers())
+
+    def nav_runtime_args(self) -> list:
+        return nav_runtime.nav_args(self._clock_publishers(), self._listeners(nav_runtime.MUX_TOPIC))
 
     def set_motor_enable(self, enable: bool):
         """Call std_srvs/SetBool /motor_enable on the KEYA bridge (non-blocking)."""
@@ -901,6 +951,17 @@ class RosInterface(QObject):
         if cur != self._plc_io_last:
             self._plc_io_last = cur
             self.plc_io_signal.emit(*cur)
+
+    def _plc_state_cb(self, m):
+        self.plc_state_signal.emit(_plc_view.from_msg(m))
+
+    def _plc_result_cb(self, m):
+        self.plc_cmd_result_signal.emit({"command": m.command, "description": m.description, "ok": bool(m.ok),
+                                         "reason": m.reason, "latency_ms": float(m.latency_ms)})
+
+    def publish_plc_stop_all(self):
+        if self._ros_context_alive():
+            self._safe_publish(self._plc_stop_pub, Bool(data=True))
 
     def publish_acs_route_proposal(self, payload: str):
         """4.19: đề xuất route (JSON) -> cầu MQTT -> ACS."""

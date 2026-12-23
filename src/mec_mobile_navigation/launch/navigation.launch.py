@@ -14,7 +14,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
@@ -136,6 +136,27 @@ def generate_launch_description():
         ]
     )
 
+    # 4.32: xe thật không có Gazebo nên trước đây không ai phát TF base_footprint -> lidar: laser_merger không ra /scan.
+    robot_tf_arg = DeclareLaunchArgument(
+        'robot_tf', default_value='auto',
+        description='robot_state_publisher: auto = chạy khi use_sim_time:=false (mô phỏng đã có sẵn) | true | false'
+    )
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[{
+            'robot_description': ParameterValue(Command(['xacro ', os.path.join(
+                get_package_share_directory('mec_mobile_description'), 'urdf', 'robots', 'robot_3d_agv.urdf.xacro')]),
+                value_type=str),
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
+        }],
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration('robot_tf'), "'.lower() == 'true' or ('", LaunchConfiguration('robot_tf'),
+            "'.lower() == 'auto' and '", LaunchConfiguration('use_sim_time'), "'.lower() == 'false')"]))
+    )
+
     laser_merger = Node(
         package='mec_mobile_navigation',
         executable='laser_merger_node.py',
@@ -200,6 +221,8 @@ def generate_launch_description():
     ld.add_action(safety_arg)
     ld.add_action(require_plc_arg)
     ld.add_action(nav_params_file_arg)
+    ld.add_action(robot_tf_arg)
+    ld.add_action(robot_state_publisher)
     ld.add_action(laser_merger)
     ld.add_action(ekf_node)
     ld.add_action(rviz_node)

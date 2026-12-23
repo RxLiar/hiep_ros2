@@ -68,6 +68,13 @@ SCHEMA: dict = {
     "hardware": {
         "driver": F("str", default="keya", choices=("keya", "esp32", "sim"), doc="which motor driver is fitted"),
     },
+    "drive": {      # 4.33: motor + hộp số. Trước đây phải sửa tay trong keya_hardware.yaml của từng xe
+        "gear_ratio": F("float", 0.0, 200.0, default=0.0, doc="motor turns per wheel turn; 0 = not known yet, motors stay locked"),
+        "rated_motor_rpm": F("float", 100.0, 6000.0, default=1500.0, unit="rpm", doc="driver parameter 0002 / 0032 (100 % command)"),
+        "encoder_counts_per_rev": F("float", 4.0, 1000000.0, default=10000.0, doc="counts per motor turn after x4"),
+        "left_reversed": F("bool", default=False, doc="positive command turns the left wheel backwards"),
+        "right_reversed": F("bool", default=False, doc="positive command turns the right wheel backwards"),
+    },
     "motion": {
         "max_linear_velocity_mps": F("float", 0.05, 3.0, unit="m/s"),
         "cruise_velocity_mps": F("float", 0.05, 3.0, default=None, unit="m/s", doc="Nav2 desired speed, default = max"),
@@ -90,6 +97,7 @@ SCHEMA: dict = {
     },
     "battery": {
         "nominal_voltage_v": F("float", 6.0, 120.0, unit="V"),
+        "chemistry": F("str", default="lifepo4", choices=("lifepo4", "ncm"), doc="cell type, for the voltage fallback"),
         "low_threshold_pct": F("float", 1.0, 100.0, unit="%"),
         "critical_threshold_pct": F("float", 1.0, 100.0, unit="%"),
     },
@@ -123,7 +131,8 @@ SCHEMA: dict = {
         },
     },
     "topics": {
-        "cmd_vel_nav": F("str", default="/cmd_vel_nav", pattern=TOPIC_RE, doc="Nav2 output when control.use_cmd_vel_mux"),
+        "cmd_vel_nav": F("str", default="/cmd_vel_auto", pattern=TOPIC_RE,
+                         doc="Nav2 output when control.use_cmd_vel_mux (NOT /cmd_vel_nav: Nav2 Jazzy dùng tên đó cho lệnh thô)"),
         "cmd_vel_fork": F("str", default="/cmd_vel_fork", pattern=TOPIC_RE, doc="forklift/docking output into mode_manager"),
         "cmd_vel_teleop": F("str", default="/cmd_vel_teleop", pattern=TOPIC_RE, doc="teleop client (gateway/HMI) output"),
         "cmd_vel_out": F("str", default="/cmd_vel", pattern=TOPIC_RE, doc="output of the mux = input of safety_monitor"),
@@ -274,6 +283,19 @@ def _cross_checks(c: dict, errors: list[str], warnings: list[str]) -> None:
         errors.append("safety.lidar_mode=dual cần cả front_lidar và rear_lidar enabled=true")
     if s["require_scan"] and not lidars_on:
         errors.append("safety.require_scan=true nhưng không có lidar nào enabled")
+    dr = c["drive"]
+    if c["hardware"]["driver"] == "keya":
+        if dr["gear_ratio"] <= 0.0:
+            warnings.append("drive.gear_ratio chưa khai báo: node KEYA sẽ không cho bật motor")
+        else:
+            top = dr["rated_motor_rpm"] / dr["gear_ratio"] / 60.0 * 3.14159265 * r["wheel_diameter_m"]
+            cruise = m["cruise_velocity_mps"] or m["max_linear_velocity_mps"]
+            if cruise > 0.98 * top:
+                errors.append(f"motion.cruise_velocity_mps = {cruise:g} m/s nhưng motor {dr['rated_motor_rpm']:g} rpm qua hộp số "
+                              f"1:{dr['gear_ratio']:g} chỉ đạt {top:.2f} m/s")
+            elif m["max_linear_velocity_mps"] > 0.98 * top:
+                warnings.append(f"motion.max_linear_velocity_mps = {m['max_linear_velocity_mps']:g} m/s vượt khả năng của motor + hộp số "
+                                f"({top:.2f} m/s): node KEYA sẽ tự giới hạn")
     if r["wheel_separation_m"] > r["width_m"]:
         warnings.append("robot.wheel_separation_m lớn hơn width_m: bánh chủ động nằm ngoài thân xe, kiểm tra lại số đo")
     if s["side_slow_m"] < s["side_stop_m"]:
@@ -288,6 +310,10 @@ def _cross_checks(c: dict, errors: list[str], warnings: list[str]) -> None:
     if ctl["use_cmd_vel_mux"]:
         if t["cmd_vel_nav"] == t["cmd_vel_out"] or t["cmd_vel_teleop"] == t["cmd_vel_out"]:
             errors.append("topics: cmd_vel_nav/cmd_vel_teleop không được trùng cmd_vel_out (mux sẽ tự nghe chính nó)")
+        if t["cmd_vel_nav"].strip("/") in ("cmd_vel_nav", "cmd_vel_smoothed"):
+            errors.append("topics.cmd_vel_nav không được là /cmd_vel_nav hoặc /cmd_vel_smoothed: Nav2 Jazzy dùng hai tên này bên trong "
+                          "(controller -> smoother -> collision_monitor). Lệnh ra quay lại đầu vào, xe tự chạy tiếp sau khi tới đích. "
+                          "Dùng /cmd_vel_auto")
         if t["cmd_vel_nav"] == t["cmd_vel_teleop"]:
             errors.append("topics: cmd_vel_nav và cmd_vel_teleop phải khác nhau")
     if c["comm"]["gateway"]["enabled"] and not ctl["use_cmd_vel_mux"]:

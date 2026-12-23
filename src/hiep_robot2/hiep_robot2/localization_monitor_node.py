@@ -78,7 +78,7 @@ class LocalizationMonitor(Node):
     def _evaluate(self, now: float):
         if self.index is None:
             return None, None, 0, "chưa có map"
-        if self.cov is None or now - self.cov_t > self.pose_timeout:
+        if self.cov is None:             # 4.32: xe đứng yên AMCL không phát tin mới -> dùng độ bất định cuối, vẫn chấm theo scan
             return None, None, 0, "chưa có /amcl_pose (chưa đặt vị trí ban đầu?)"
         if self.scan is None or now - self.scan_t > self.scan_timeout:
             return None, self.cov, 0, "không có scan"
@@ -99,8 +99,11 @@ class LocalizationMonitor(Node):
         inst = LQ.instant_state(match, cov, self.cfg)
         state = self.hyst.update(now, inst)
         if state != self.last.get("state"):
-            log = self.get_logger().warning if state in ("degraded", "lost") else self.get_logger().info
-            log(f"Định vị: {self.last.get('state')} -> {state} (match={match}, cov={cov}) {reason}")
+            text = f"Định vị: {self.last.get('state')} -> {state} (match={match}, cov={cov}) {reason}"
+            if state in ("degraded", "lost"):              # 4.32: hai dòng gọi riêng — rclpy ném ValueError (node chết) nếu cùng
+                self.get_logger().warning(text)            # một dòng lệnh đổi mức log giữa các lần gọi
+            else:
+                self.get_logger().info(text)
         self.last = {"state": state, "inst": inst, "match": None if match is None else round(match, 3),
                      "cov_m": None if cov is None else round(cov, 3), "points": n, "reason": reason}
         self.pub.publish(String(data=json.dumps(self.last, ensure_ascii=False)))

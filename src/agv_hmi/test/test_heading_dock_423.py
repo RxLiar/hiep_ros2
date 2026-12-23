@@ -96,3 +96,16 @@ def test_navigation_page_heading_ui_and_dock_teach():
         p.map_widget.resize(900, 600)
         img = p.map_widget.grab()                           # vẽ thử (không lỗi)
         assert not img.isNull()
+
+
+import pytest as _pt427
+
+
+@_pt427.fixture(autouse=True)
+def _junction_pass_option_427_3():
+    """4.27.3: cua sớm qua giao lộ là TUỲ CHỌN (mặc định tắt). Các test 4.23 ở đây kiểm kiểu cua sớm -> bật."""
+    from agv_hmi.core import prefs
+    old = prefs.get("route_junction_pass")
+    prefs.set("route_junction_pass", True)
+    yield
+    prefs.set("route_junction_pass", old or False)

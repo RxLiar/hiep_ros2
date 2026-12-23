@@ -66,7 +66,7 @@ class DashboardWidget(QWidget):
         self._speed = linear
         self._omega = angular
 
-    def set_battery(self, pct): self._batt = pct
+    def set_battery(self, pct): self._batt = None if pct is None or pct < 0 else pct      # 4.30: < 0 = không biết
     def set_safety(self, state): self._safety = state
     def set_alarm_count(self, n: int): self._alarms = n
 

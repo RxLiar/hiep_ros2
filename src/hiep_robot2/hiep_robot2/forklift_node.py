@@ -38,7 +38,7 @@ class ForkliftNode(Node):
             ("command_topic", "/forklift/command"), ("status_topic", "/forklift/status"),
             ("hw_cmd_topic", "/fork_hw_cmd"), ("hw_state_topic", "/fork_hw_state"),
             ("odom_topic", "/odom"), ("cmd_vel_topic", "/cmd_vel"), ("bypass_topic", "/safety_bypass"),
-            ("estop_topic", "/emergency_stop"), ("config_topic", "/safety_config"),
+            ("estop_topic", "/agv/estop_hw"), ("config_topic", "/safety_config"),
             ("sim_speed_mm_s", 60.0), ("sim_start_height_mm", 300.0), ("odom_timeout_s", 1.0)):
             self.declare_parameter(name, default)
         gp = lambda n: self.get_parameter(n).value

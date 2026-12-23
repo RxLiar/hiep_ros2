@@ -1,8 +1,8 @@
 keya_driver_bridge:
   ros__parameters:
     # Real robot: ROS -> USB-RS485 adapter -> KEYA driver (no Mega in the traction path).
-    # The byte protocol implemented here comes from the KYDAS4850-1E RS232 manual;
-    # CONFIRM in your exact driver manual that the RS485 port uses the same frames/baud.
+    # 4.33: khung lệnh theo tài liệu KYDAS-S2A V2.3 (KYDAS4402A). RS485: chân 21 = A, 22 = B, 28 = S-GND; RS232: 23 = TX, 24 = RX, 28 = S-GND.
+    # Driver phải đặt đúng kiểu điều khiển bằng phần mềm KEYA: tham số 0019 = 7 (RS485) hoặc 3 (RS232).
     # Recommended Linux setup: create udev alias /dev/keya_driver for the adapter.
     serial_port: /dev/keya_driver
     baudrate: 115200
@@ -10,7 +10,9 @@ keya_driver_bridge:
     reconnect_period: 2.0
     telemetry_timeout: 0.7
     transport: rs485              # rs232 | rs485
-    # Set true only if your USB-RS485 adapter echoes TX bytes back on RX.
+    rs485_id: 1                   # tham số 0018 của driver
+    reply_timeout: 0.012          # s, chờ câu trả lời trước khi gửi khung kế tiếp (RS485 nửa song công)
+    # Bộ chuyển USB-RS485 dội lại lệnh thì node tự nhận ra; đặt true để ép lọc.
     rs485_echo_filter: false
 
     # Manual specifies continuous command interval >20 ms and <500 ms.
@@ -36,10 +38,11 @@ keya_driver_bridge:
     max_angular_speed: 1.0
     max_wheel_speed: 2.2
 
-    # MUST BE MEASURED / confirmed from the actual robot and KEYA motor+gearbox.
+    # 4.33: khai báo trong agv_config (config/models/tbd_amra.yaml, mục drive và robot) rồi chạy generate; file sinh ra ghi đè các số dưới đây.
+    # gear_ratio = 0: chưa khai báo, node không cho bật motor.
     wheel_radius: 0.10
     wheel_separation: 0.50
-    gear_ratio: 1.0                 # motor revolutions / wheel revolution
+    gear_ratio: 0.0                 # motor revolutions / wheel revolution
     rated_speed_rpm: 1500.0         # must match value configured in KEYA software
 
     # V1.8 manual example: 2500 PPR encoder x4 = 10000 counts/rev.
@@ -52,10 +55,10 @@ keya_driver_bridge:
     motor1_encoder_sign: 1.0
     motor2_encoder_sign: 1.0
 
-    encoder_poll_rate: 20.0
-    diagnostic_poll_rate: 1.0
+    current_scale_a_per_unit: 1.0   # tài liệu V2.3: "00 01" = 1 A
 
     cmd_vel_topic: /cmd_vel_safe
     wheel_odom_topic: /wheel/odom
+    odom_alias_topic: /odom        # 4.32: bản sao cho EKF / safety / docking ("" = tắt)
     odom_frame: odom
     base_frame: base_footprint

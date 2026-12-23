@@ -98,6 +98,8 @@ def build(resolved, out_dir: str) -> dict[str, str]:
             "hysteresis_pct": d["battery_hysteresis_pct"],
             "comm_timeout_s": d["battery_comm_timeout_s"],
             "nominal_voltage_v": b["nominal_voltage_v"],
+            "chemistry": b["chemistry"],
+            "expect_bms": bool(c["comm"]["bms"]["enabled"] or c["comm"]["can"]["enabled"]),
         }}}),
         "mode_manager.yaml": head + dump_yaml({"mode_manager": {"ros__parameters": {
             "nav_topic": t["cmd_vel_nav"],

@@ -55,6 +55,11 @@ _add("al_plc_offline", "PLC Mega2560 mất kết nối", "Mega2560 PLC offline",
 _add("al_estop", "Dừng khẩn cấp đang nhấn", "Emergency stop pressed", "비상정지 작동", "非常停止 作動", "急停已按下")
 _add("al_driver_offline", "Driver KEYA không phản hồi", "KEYA driver not responding", "KEYA 드라이버 무응답", "KEYAドライバー応答なし", "KEYA 驱动器无响应")
 _add("al_driver_fault", "Driver KEYA báo lỗi {}", "KEYA driver fault {}", "KEYA 오류 {}", "KEYA異常 {}", "KEYA 故障 {}")
+_add("al_driver_trip", "Đã tắt cả hai motor vì lỗi KEYA hoặc mất truyền thông. Xử lý xong thì bấm Bật motor lại",
+     "Both motors were switched off (KEYA fault or link lost). Fix it, then enable the motors again",
+     "KEYA 오류 또는 통신 끊김으로 양쪽 모터를 껐습니다. 조치 후 모터를 다시 켜세요")
+_add("al_driver_gear", "Chưa khai báo tỉ số truyền motor (drive.gear_ratio): chưa bật được motor",
+     "Motor gear ratio (drive.gear_ratio) is not set: motors stay locked", "모터 감속비(drive.gear_ratio)가 설정되지 않아 모터를 켤 수 없습니다")
 _add("al_lidar", "Mất dữ liệu lidar (/scan)", "No lidar data (/scan)", "라이다 데이터 없음", "LiDARデータなし", "无激光雷达数据")
 _add("al_loc", "Định vị kém (σ={:.2f} m) — có thể lạc, hãy đặt lại pose", "Poor localization (σ={:.2f} m) — set pose again",
      "위치 추정 불량 (σ={:.2f} m)", "自己位置が不安定 (σ={:.2f} m)", "定位较差 (σ={:.2f} m)")

@@ -34,7 +34,7 @@ def _setup(context, *args, **kwargs):
     ]
 
     if use_keya and not sim_mode:
-        actions.append(include("keya_hardware.launch.py", cmd_vel_topic="/cmd_vel_safe" if use_safety else "/cmd_vel"))
+        actions.append(include("keya_hardware.launch.py", robot=robot, cmd_vel_topic="/cmd_vel_safe" if use_safety else "/cmd_vel"))
 
     if use_safety:
         actions.append(include("safety_monitor.launch.py", robot=robot, require_plc_online="false" if sim_mode else "true"))

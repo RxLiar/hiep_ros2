@@ -2,6 +2,16 @@
 
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+<xacro:macro name="caster" params="x y">
+    <collision>
+      <!-- mặt đất ở z = -0.10; nhấc 1 mm để bánh chủ động luôn bám -->
+      <origin xyz="${x} ${y} -0.049"/>
+      <geometry>
+        <sphere radius="0.05"/>
+      </geometry>
+    </collision>
+</xacro:macro>
+
 <xacro:macro name="base_link"
               params="">
 
@@ -28,6 +38,12 @@
       </geometry>
 
     </collision>
+
+    <!-- 4.32: 4 bánh đỡ ở góc. Trước đây hộp thân xe chạm sát đất và làm bánh đỡ luôn, có ma sát: xoay bị trượt khoảng 5 % -->
+    <xacro:caster x="0.75" y="0.27"/>
+    <xacro:caster x="0.75" y="-0.27"/>
+    <xacro:caster x="-0.75" y="0.27"/>
+    <xacro:caster x="-0.75" y="-0.27"/>
 
     <!-- INERTIAL -->
     <inertial>

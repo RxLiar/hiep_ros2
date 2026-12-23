@@ -396,3 +396,12 @@ def test_status_published_latched_with_expected_fields():
     for k in ("state", "level", "pct", "charging", "contact", "blocked", "saved", "stations", "cfg", "warnings", "robot_id"):
         assert k in s
     assert s["robot_id"] == "R1" and s["stations"] == 2
+
+
+def test_430_regenerative_current_is_not_charging():
+    n, _ = setup()
+    m = M.BatteryState(percentage=0.5, current=25.0); m.power_supply_status = 2      # đang hãm, node pin báo KHÔNG sạc
+    n.subs["/agv/battery"](m); assert n._batt[1] == 0.0
+    m = M.BatteryState(percentage=0.5, current=25.0); m.power_supply_status = 1
+    n.subs["/agv/battery"](m); assert n._batt[1] == 25.0
+    batt(n, 50, 25.0); assert n._batt[1] == 25.0                                    # node pin cũ không báo trạng thái

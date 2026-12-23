@@ -98,10 +98,10 @@ def generate_launch_description():
         arguments=[
             '-name', 'my_robot',
             '-topic', 'robot_description',
-            '-x', '0.0',
-            '-y', '3.0',
+            '-x', LaunchConfiguration('x'),          # 4.32: đặt xe theo từng world
+            '-y', LaunchConfiguration('y'),
             '-z', '0.05',
-            '-Y', '0.0'
+            '-Y', LaunchConfiguration('yaw')
         ],
         output='screen'
     )
@@ -139,6 +139,9 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument('x', default_value='0.0'),
+        DeclareLaunchArgument('y', default_value='3.0'),
+        DeclareLaunchArgument('yaw', default_value='0.0'),
         rviz_arg,
         world_arg,
         safety_arg,

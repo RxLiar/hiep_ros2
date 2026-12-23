@@ -1,13 +1,21 @@
 agv_bms_can:
   ros__parameters:
-    can_interface: can0
+    protocol_profile: tabos       # tabos (4.30, mặc định) | daly_can | jbd_can | generic_can (node cũ)
+    # --- pin Tabos LH, model có "COM" ---
+    transport: serial             # 4.30.1: serial (RS232 / RS485) | can
+    can_interface: can0           # chỉ dùng khi transport: can; phải chạy 500 kbps
+    serial_port: /dev/agv_bms     # tên cố định, tạo bằng dat_ten_cong_pin.py; 19200 8N1
+    address: 0                    # số công tắc xoay trên BMU
+    link_name: bms_can0           # tên mà agv_diagnostics chờ; giữ nguyên cả khi dùng serial
+    charge_on_a: 0.5              # dòng dương liên tục charge_hold_s giây = đang sạc
+    charge_hold_s: 3.0
+    rx_timeout_s: 3.0
+    battery_topic: /battery_state
+    sim_mode: false
+    # --- chỉ cho node cũ (daly_can / jbd_can / generic_can) ---
     bitrate: 250000
-    protocol_profile: daly_can    # daly_can | jbd_can | generic_can
     current_sign: 1.0
     generic_status_id: 256        # 0x100
     generic_temp_id: 257          # 0x101
     poll_rate_hz: 2.0
     publish_rate_hz: 2.0
-    rx_timeout_s: 3.0
-    battery_topic: /battery_state
-    sim_mode: false

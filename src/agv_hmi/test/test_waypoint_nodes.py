@@ -91,8 +91,10 @@ def test_order_builder_carries_type_node_and_junction_flags():
     navs = [s for s in o["steps"] if s["action"] == "NAVIGATE"]
     assert len(navs) == 4
     assert navs[1]["meta"]["node"] == navs[3]["meta"]["node"] and navs[1]["meta"]["type"] == "junction"
-    assert navs[1]["params"] == {"pass_through": True, "straight": True}
-    assert navs[0]["params"] == {"pass_through": True}, "4.23: điểm làm việc không task cũng đi qua không dừng"
+    strip = lambda p: {k: v for k, v in p.items()
+                       if not k.startswith("lane") and k != "corner_speed_mps"}   # 4.28 / 4.28.1: khoá làn
+    assert strip(navs[1]["params"]) == {"pass_through": True, "straight": True}
+    assert strip(navs[0]["params"]) == {"pass_through": True}, "4.23: điểm làm việc không task cũng đi qua không dừng"
     assert (navs[3]["pose"]["x"], navs[3]["pose"]["y"]) == (5.0, 0.0)
     assert [s["meta"]["wp"] for s in navs] == [0, 1, 2, 3]  # chỉ số theo lượt ghé: ExecMirror không đổi
     if os.path.isdir(EXEC):
@@ -108,7 +110,9 @@ def test_legacy_order_has_no_new_keys():
     o = OB.route_to_order(legacy)
     assert all("type" not in s["meta"] and "node" not in s["meta"] for s in o["steps"])
     # 4.23: điểm 1 (không task, không phải điểm cuối) đi qua; điểm cuối dừng
-    assert o["steps"][0]["params"] == {"pass_through": True} and "params" not in o["steps"][1]
+    p0, p1 = o["steps"][0]["params"], o["steps"][1]["params"]
+    assert p0["pass_through"] is True and "pass_through" not in p1
+    assert p1["lane"] is True, "4.28: đi theo làn mặc định bật"
 
 
 def test_navigation_page_ui_flow():
@@ -191,3 +195,16 @@ if __name__ == "__main__":
             except Exception:
                 bad += 1; print("FAIL", k); traceback.print_exc()
     sys.exit(1 if bad else 0)
+
+
+import pytest as _pt427
+
+
+@_pt427.fixture(autouse=True)
+def _junction_pass_option_427_3():
+    """4.27.3: cua sớm qua giao lộ là TUỲ CHỌN (mặc định tắt). Các test 4.23 ở đây kiểm kiểu cua sớm -> bật."""
+    from agv_hmi.core import prefs
+    old = prefs.get("route_junction_pass")
+    prefs.set("route_junction_pass", True)
+    yield
+    prefs.set("route_junction_pass", old or False)

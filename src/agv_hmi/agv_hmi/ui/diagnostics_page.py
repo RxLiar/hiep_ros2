@@ -18,13 +18,18 @@ from PyQt6.QtWidgets import (
 )
 
 from agv_hmi.core.health_model import HealthModel
-from agv_hmi.ui.i18n import tr
+from agv_hmi.core.hw_topics import estop_topic
+from agv_hmi.core.battery_view import BatteryView
+from agv_hmi.core.plc_view import PlcView
+from agv_hmi.ui.i18n import T, tr
+from agv_hmi.ui.battery_panel import BatteryPanel
+from agv_hmi.ui.plc_io_tab import PlcIoTab
 from agv_hmi.ui.process_manager import ManagedLaunch
 
 _LEVEL_NAMES = {10: "DEBUG", 20: "INFO", 30: "WARN", 40: "ERROR", 50: "FATAL"}
 BAG_DIR = os.path.expanduser("~/agv_bags")
 BAG_TOPICS = ["/scan", "/odom", "/wheel/odom", "/amcl_pose", "/cmd_vel", "/tf", "/tf_static",
-              "/plan", "/keya_driver_status", "/emergency_stop", "/plc_connection_status",
+              "/plan", "/keya_driver_status", estop_topic(), "/plc_connection_status",
               "/rosout", "/robot_status"]
 
 
@@ -121,6 +126,12 @@ class DiagnosticsPage(QWidget):
         self._build_logs()
         self._build_bag()
         self._build_hw()
+        self.plc_view = PlcView()                              # 4.29
+        self.plc_tab = PlcIoTab(self.plc_view)
+        self._tabs.addTab(self.plc_tab, "PLC I/O")
+        self.battery_view = BatteryView()                      # 4.30
+        self.battery_tab = BatteryPanel(self.battery_view)
+        self._tabs.addTab(self.battery_tab, "")
         self.retranslate()
 
         self._tick = QTimer(self)
@@ -380,6 +391,9 @@ class DiagnosticsPage(QWidget):
         v.addStretch()
         self._tabs.addTab(w, "")
 
+    def open_plc_tab(self):
+        self._tabs.setCurrentWidget(self.plc_tab)
+
     def hw_running(self) -> bool:
         return self._hw is not None and self._hw.is_running()
 
@@ -435,4 +449,6 @@ class DiagnosticsPage(QWidget):
         self._hw_profile_lbl.setText(tr("hw_profile")); self._hw_plc_lbl.setText(tr("hw_plc"))
         self._hw_safety_lbl.setText(tr("hw_safety") + " (safety:=)"); self._hw_fork_lbl.setText(tr("hw_forklift") + " (forklift:=)")
         self._hw_hint.setText(tr("hw_hint")); self._update_hw_ui()
+        self.plc_tab.retranslate()
+        self._tabs.setTabText(self._tabs.indexOf(self.battery_tab), T("Pin")); self.battery_tab.retranslate()
         self._refresh_topics()
