@@ -94,6 +94,7 @@ class Session:
         _safe_connect(ros, "cmd_vel_signal", window.on_cmd_vel)
         _safe_connect(ros, "joy_signal", window.on_joy)
         _safe_connect(ros, "safety_state_signal", window.on_safety_state)
+        _safe_connect(ros, "gamepad_signal", window.on_gamepad)                  # 5.2
         _safe_connect(ros, "safety_points_signal", window.on_safety_points)
         _safe_connect(ros, "scan_raw_signal", window.on_scan_raw)
         _safe_connect(ros, "forklift_status_signal", window.on_forklift_status)
@@ -106,6 +107,7 @@ class Session:
         _safe_connect(ros, "fleet_snapshot_signal", window.on_fleet_snapshot_update)
         # 4.13: agv_executive (bộ điều phối mission trên robot)
         _safe_connect(ros, "exec_mode_signal", window.on_exec_mode)
+        _safe_connect(ros, "mode_result_signal", window.on_mode_result)          # 5.1.2
         _safe_connect(ros, "exec_mission_signal", window.on_exec_mission)
         _safe_connect(ros, "exec_ack_signal", window.on_exec_ack)
         _safe_connect(ros, "acs_link_signal", window.on_acs_link)
@@ -124,6 +126,11 @@ class Session:
             window.plc_test_signal.connect(ros.publish_conveyor_cmd)
 
         window.velocity_signal.connect(ros.publish_velocity)
+        if hasattr(ros, "request_mode"):
+            window.mode_request_signal.connect(ros.request_mode)
+        if hasattr(ros, "publish_gamepad_config"):                                # 5.2
+            window.gamepad_config_signal.connect(ros.publish_gamepad_config)
+            window.gamepad_hold_signal.connect(ros.publish_gamepad_hold)
         window.motor_enable_signal.connect(ros.set_motor_enable)
         window.soft_estop_signal.connect(ros.soft_estop)
         window.safety_config_signal.connect(ros.publish_safety_config)
@@ -150,6 +157,7 @@ class Session:
         window.light_mask_signal.connect(ros.publish_light_mask)
         window.pose_estimate_signal.connect(ros.publish_initial_pose)
         window.switch_user_signal.connect(self._on_switch_user)
+        window.gamepad_prog.enable()                                              # 5.2.1: chưa ai mở chương trình tay cầm thì HMI mở
         return window
 
     def _on_switch_user(self):
@@ -198,7 +206,8 @@ class Session:
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("AGV Busan Autonomous Robot")
+    app.setApplicationName("agv-hmi")                    # 5.1.2: thành WM_CLASS trên X11, phải trùng StartupWMClass trong agv-hmi.desktop
+    app.setApplicationDisplayName("AGV HMI")
     app.setDesktopFileName("agv-hmi")                    # 4.34: khớp agv-hmi.desktop để thanh tác vụ hiện đúng icon
     app.setWindowIcon(QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "agv-hmi-256.png")))
     app.setQuitOnLastWindowClosed(False)

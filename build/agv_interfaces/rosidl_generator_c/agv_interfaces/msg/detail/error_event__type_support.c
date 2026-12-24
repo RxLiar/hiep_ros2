@@ -4,10 +4,10 @@
 
 #include <string.h>
 
-#include "agv_interfaces/msg/detail/error_event__struct.h"
 #include "agv_interfaces/msg/detail/error_event__type_support.h"
-#include "rosidl_typesupport_interface/macros.h"
 #include "agv_interfaces/msg/detail/error_event__functions.h"
+#include "rosidl_typesupport_interface/macros.h"
+#include "agv_interfaces/msg/detail/error_event__struct.h"
 
 #ifdef __cplusplus
 extern "C"

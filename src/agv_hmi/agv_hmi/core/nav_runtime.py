@@ -11,6 +11,15 @@ import os
 MUX_TOPIC = "/cmd_vel_auto"          # đầu vào của mode_manager (agv_control) dành cho Nav2
 
 
+def has_mode_manager(node) -> bool:
+    """mode_manager có chạy không: hỏi ai phát /agv/mode. 5.2.1: không đếm người nghe /cmd_vel_teleop như trước, vì behavior_server
+    của Nav2 (AssistedTeleop) cũng nghe topic đó, nên lệnh lái mất hút khi xe không có mode_manager."""
+    try:
+        return int(node.count_publishers("/agv/mode")) > 0
+    except Exception:
+        return False
+
+
 def time_args(clock_publishers: int) -> list[str]:
     """Có ai phát /clock (Gazebo) -> giờ mô phỏng; không thì giờ thật."""
     return ["use_sim_time:=" + ("true" if clock_publishers > 0 else "false")]

@@ -437,3 +437,13 @@ def test_hien_ten_tram_khi_lenh_sac_do_hmi_gui():
     drive(n, 1, pct=60)
     s = cstat(n)
     assert (s["state"], s["target"]) == ("GOING", "Sạc tay")
+
+
+def test_lai_tay_giua_chung_thi_tam_dung_va_chi_chay_tiep_khi_ve_auto():
+    """5.1.2: chuyển MANUAL giữa chuyến -> PAUSED; RESUME khi còn MANUAL bị từ chối kèm lý do."""
+    n, _ = make_node(); n.sim_mode = False; mode(n, 1)
+    n._loc_state = "ok"; n.subs["/agv/hmi/order_raw"](M.String(data=order("O1", [nav(1)])))
+    n._state = MS.STATE_EXECUTING
+    mode(n, 1, mode_=1); assert n._state == MS.STATE_PAUSED and "manual" in n._detail
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_PAUSED
+    mode(n, 1, mode_=0); hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING

@@ -60,6 +60,7 @@ def banner_state(*, exec_alive: bool, authority: Optional[str], mode: Optional[s
         btn["isolate"] = True
         return {"visible": True, "level": "info", "key": "bn_restoring", "buttons": btn}
     if authority == ACS:
+        btn["set_auto"] = mode == "MANUAL"                            # 5.1.2: vừa lái tay xong, trả xe về cho ACS
         if acs == "online":
             btn["take_local"] = True
             btn["isolate"] = True

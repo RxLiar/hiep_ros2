@@ -177,9 +177,10 @@ class TitleBar(QWidget):
         lay.addWidget(self._mark); lay.addSpacing(6)
         self._say = _Say(); lay.addWidget(self._say, 1)
         self._bell = _Chip("bell"); self._bell.hide()
+        self._pad = _Chip("gamepad-2"); self._pad.hide(); self._pad.clicked.connect(self._open_pad); self._pad_lost = False      # 5.2
         self._bat = _Chip("battery-medium", "—%"); self._net = _Chip("wifi", "ACS")
         self._lang = _Chip("flag:" + get_lang(), SHORT[get_lang()]); self._user = _Chip("user" if level == "operator" else "wrench")
-        for w in (self._bell, self._bat, self._net, self._lang, self._user):
+        for w in (self._bell, self._pad, self._bat, self._net, self._lang, self._user):
             lay.addWidget(w)
         self._stop = _StopButton(); lay.addWidget(self._stop)
         # 5.1: góc trên phải: ẩn xuống, phóng to / thu lại, đóng. Cách nút DỪNG một khoảng để không bấm nhầm
@@ -204,7 +205,7 @@ class TitleBar(QWidget):
         return QColor("#0C2C4D") if self._tone == "warn" else QColor("#FFFFFF")
 
     def _paint_tone(self):
-        for w in (self._bell, self._bat, self._net, self._lang, self._user, self._w_min, self._w_max, self._w_close):
+        for w in (self._bell, self._pad, self._bat, self._net, self._lang, self._user, self._w_min, self._w_max, self._w_close):
             w.set_fg(self._fg())
         self._say.set(self._view["icon"], self._view["text"], self._fg()); self.update()
 
@@ -230,6 +231,17 @@ class TitleBar(QWidget):
     def set_battery(self, pct: int, charging: bool = False):
         ic = "battery-charging" if charging else "battery-warning" if pct < 0 else "battery-low" if pct < 20 else "battery-medium" if pct < 60 else "battery-full"
         self._bat.set(ic, "—%" if pct < 0 else f"{int(pct)}%", "#D23A2A" if 0 <= pct < 15 and not charging else None)
+
+    def set_gamepad(self, on: bool, pct, lost: bool):
+        self._pad_lost = lost; self._pad.setVisible(on); self._pad.setToolTip(T("Tay cầm"))
+        self._pad.set(text=f"{pct}%" if pct is not None else "", dot="#D23A2A" if lost or (pct is not None and pct < 15) else None)
+
+    def _open_pad(self):
+        m = QMenu(self); m.setMinimumWidth(330)
+        rows = [(T("Giữ L1"), T("Lái, tốc độ thường")), (T("Giữ L1 và R1"), T("Chạy nhanh")), ("R2", T("Phanh")), (T("Cần trái, cần phải"), T("Tiến lùi, quay"))]
+        for n, t in rows:
+            a = QWidgetAction(m); a.setDefaultWidget(_StateRow(n, t, "bad" if self._pad_lost else "ok")); m.addAction(a)
+        self._drop(m, self._pad)
 
     def set_safety_chip(self, state):
         lv = {None: "off", "ok": "ok", "slow": "warn", "override": "warn"}.get(state, "bad")

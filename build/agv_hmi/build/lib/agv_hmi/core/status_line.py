@@ -37,6 +37,8 @@ def view(s: dict) -> dict:
         return _v("fault", HALT, "triangle-alert", str(g("fault")), T("Gọi kỹ thuật"), T("Không tự sửa khi chưa có người của kỹ thuật."))
     if g("driver_lost"):
         return _v("driver", HALT, "plug-zap", T("Không có tín hiệu từ driver motor"), T("Gọi kỹ thuật"), T("Không tự sửa khi chưa có người của kỹ thuật."))
+    if g("pad") == "brake":
+        return _v("padbrake", WARN, "octagon-x", T("Đang phanh bằng tay cầm"), T("Thả R2 để nhả phanh"))
     if g("charge_fault"):
         return _v("chgfault", HALT, "battery-warning", T("Không vào sạc được"), T("Kiểm tra trạm sạc và đầu tiếp xúc"), T("Xong thì bấm Thử lại ở dải báo phía trên."))
     run = bool(g("mission"))
@@ -50,6 +52,8 @@ def view(s: dict) -> dict:
         d = g("near")
         return _v("block", WARN, "triangle-alert", T("Có vật chắn đường"), T("Dời vật cản ra khỏi đường xe"),
                   T("Xe tự chạy tiếp khi đường trống.") if run or g("exec_run") else (T("Vật gần nhất cách {:.1f} m.", d) if d is not None else ""))
+    if g("pad") == "drive":
+        return _v("manual", RUN, "gamepad-2", T("Đang lái bằng tay cầm"), T("Thả L1 là xe dừng"))
     if g("confirm"):
         return _v("confirm", WARN, "hand", T("Chờ bạn xác nhận"), str(g("confirm")) if g("confirm") is not True else T("Xong việc thì bấm Xác nhận"))
     if g("paused"):

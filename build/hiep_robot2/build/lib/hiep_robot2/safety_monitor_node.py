@@ -38,9 +38,10 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Bool, String
 
 from hiep_robot2.safety_logic import (
-    BypassManager, Debouncer, OverrideManager, Profile, cap_speed, classify, gate, load_active_profile,
+    BypassManager, Debouncer, OverrideManager, Profile, cap_speed, classify, escape_gate, gate, load_active_profile,
     relevant_points, scan_to_base_points, state_name)
 from hiep_robot2 import speed_guard as SG
+from hiep_robot2.brake import BrakeRequest, brake_step                                     # 5.2.0
 from hiep_robot2.motion_shaper import MotionShaper, load_active as load_motion_profile   # 4.27.0
 
 COSTMAP_NODES = ("/local_costmap/local_costmap", "/global_costmap/global_costmap")
@@ -57,6 +58,10 @@ class SafetyMonitorNode(Node):
         self.declare_parameter("bypass_topic", "/safety_bypass")
         self.declare_parameter("override_topic", "/safety_override")
         self.declare_parameter("points_topic", "/safety_points")
+        self.declare_parameter("brake_topic", "/safety_brake")        # 5.2.0: R2 trên tay cầm
+        self.declare_parameter("brake_decel_mps2", 1.2)
+        self.declare_parameter("escape_topic", "/safety_escape")      # 5.1.2: HMI gửi khi người lái đang giữ joystick
+        self.declare_parameter("mode_topic", "/agv/mode")
         self.declare_parameter("rate_hz", 30.0)
         self.declare_parameter("scan_timeout_s", 0.5)
         self.declare_parameter("cmd_timeout_s", 0.5)
@@ -119,6 +124,9 @@ class SafetyMonitorNode(Node):
         self._last_scan = None
         self._bypass_seen = False
         self.override = OverrideManager()
+        self.escape = OverrideManager()                               # 5.1.2: cùng cơ chế hết hạn, KHÔNG tắt vùng an toàn
+        self._manual = None                                           # None = không có mode_manager
+        self._escaping = False
         self._scans = {}
         self._lidar_meta = {}
         self._scan_subs = {}
@@ -161,6 +169,15 @@ class SafetyMonitorNode(Node):
         self.create_subscription(String, str(gp("config_topic")), self._config_cb, latched)
         self.create_subscription(String, str(gp("bypass_topic")), self._bypass_cb, 10)
         self.create_subscription(String, str(gp("override_topic")), self._override_cb, 10)
+        self.create_subscription(String, str(gp("escape_topic")), self._escape_cb, 10)
+        self.brake = BrakeRequest()
+        self.brake_decel = max(0.3, float(gp("brake_decel_mps2")))
+        self.create_subscription(String, str(gp("brake_topic")), self._brake_cb, 10)
+        try:
+            from agv_interfaces.msg import ModeState
+            self.create_subscription(ModeState, str(gp("mode_topic")), self._mode_cb, latched)
+        except ImportError:
+            pass
         if str(gp("motion_profile_topic")).strip():                            # 4.27.0
             self.create_subscription(String, str(gp("motion_profile_topic")).strip(), self._motion_cb, latched)
 
@@ -270,6 +287,25 @@ class SafetyMonitorNode(Node):
         if now_on != was:
             self.get_logger().warning("Safety zones OVERRIDDEN by the HMI (teleop)" if now_on
                                       else "Safety zones active again (override ended)")
+
+    def _escape_cb(self, msg: String) -> None:
+        try:
+            self.escape.update(time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            self.get_logger().warning("Ignoring invalid /safety_escape JSON")
+
+    def _brake_cb(self, msg: String) -> None:
+        try:
+            self.brake.update(time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            self.get_logger().warning("Ignoring invalid /safety_brake JSON")
+
+    def _mode_cb(self, m) -> None:
+        self._manual = int(m.mode) in (1, 2)                          # MANUAL, MAINTENANCE
+
+    def _escape_on(self, now: float) -> bool:
+        """Người đang giữ joystick và xe ở chế độ lái tay. Nav2 không bao giờ được hưởng ngoại lệ này."""
+        return self._manual is not False and self.escape.is_active(now)
 
     # -- PLC interlock inputs -------------------------------------------------
     def _bumper_cb(self, msg: String) -> None:
@@ -479,7 +515,12 @@ class SafetyMonitorNode(Node):
         # lệnh quá hạn -> bỏ hệ số.
         dt = 0.0 if self._tick_t is None else now - self._tick_t
         self._tick_t = now
-        if self.shaper.active:
+        braking = self.brake.is_on(now)
+        if braking:                                           # 5.2.0: phanh thắng mọi nguồn lệnh, kể cả Nav2 đang chạy
+            self._cmd_in = (0.0, 0.0)
+            lin, ang = brake_step(*self._cmd_out, dt, max(self.brake_decel, self.shaper.p["decel_mps2"]))
+            self.shaper.reset(lin, ang)
+        elif self.shaper.active:
             # mất nguồn lệnh (Nav2 / HMI treo) -> hãm thẳng ở mức max, không trôi theo hệ số
             lin, ang = self.shaper.step(lin, ang, dt, precise=stale or self.bypass.speed_caps(now) is not None)
 
@@ -492,8 +533,13 @@ class SafetyMonitorNode(Node):
                 self.get_logger().info("Hardware safety interlock cleared")
 
         mode = self._mode()
+        self._escaping = False
         if interlock is not None or mode in ("estop", "stop_button", "bumper", "plc_offline", "no_scan"):
             lin, ang = 0.0, 0.0
+        elif mode == "stop" and self._escape_on(now) and self._scan_age() <= self.scan_timeout:
+            pts = relevant_points(self._last_scan, self.profile, ignore_rects=self.bypass.rects(now))
+            lin, ang = escape_gate(*self._cmd_in, pts, self.profile)
+            self._escaping = True
         elif mode not in ("disabled", "override"):
             flags = self._flags if self._scan_age_min() <= self.scan_timeout else {}
             lin, ang = gate(lin, ang, flags, self.profile, self.block_rot)
@@ -551,6 +597,8 @@ class SafetyMonitorNode(Node):
             "out_subscribers": self._out_subs,
             "direct_consumers": self._direct_consumers,
             "override": self.override.active(now),
+            "brake": self.brake.is_on(now),                                  # 5.2.0
+            "escape": self._escaping,                                        # 5.1.2
             "motion": self.shaper.info(),                                    # 4.27.0
             "lidar_mode": self.profile.lidar_mode,
             "lidars": self._lidar_report(),

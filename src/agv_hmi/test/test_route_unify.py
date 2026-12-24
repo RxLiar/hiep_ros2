@@ -160,13 +160,13 @@ def test_fleet_page_hides_lane_graph_controls_without_data():
     fp = FleetPage()
     fp.show()
     assert not fp._map_widget.has_graph()
-    assert all(not c.isVisible() for c in fp._graph_ctrls) and fp._quick_btns == []
+    assert all(not c.isVisible() for c in fp._graph_ctrls) and all(not c.isVisible() for c in fp._fixed_ctrls)
     assert "Chưa có đồ thị" in fp._route_info_lbl.text()
     fp._map_widget.set_factory_graph({"nodes": [{"node_id": "A", "x": 0, "y": 0}, {"node_id": "B", "x": 3, "y": 0}],
                                       "edges": [{"src": "A", "dst": "B"}],
                                       "fixed_routes": [{"id": "R1", "name": "n", "from": "A", "via": [], "to": "B"}]}, source="t")
     fp._refresh_graph_ui(); fp._populate_route_combos()
-    assert all(c.isVisible() for c in fp._graph_ctrls) and len(fp._quick_btns) == 1
+    assert all(c.isVisible() for c in fp._graph_ctrls) and fp._rt_fixed.isVisible() and fp._rt_fixed.count() == 2
 
 
 def test_fleet_progress_text_shows_waypoint_name():

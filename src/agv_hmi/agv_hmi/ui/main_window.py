@@ -119,6 +119,8 @@ from agv_hmi.ui.routes_page import (
 )
 from agv_hmi.ui.conveyor_panel import ConveyorPage
 from agv_hmi.ui.map_library_page import MapLibraryPage
+from agv_hmi.core.gamepad_proc import GamepadProgram
+from agv_hmi.core.gamepad_view import GamepadView
 from agv_hmi.ui.settings_page import SettingsPage
 from agv_hmi.ui.fleet_page import FleetPage
 import agv_hmi.ui.route_manager as RM
@@ -150,6 +152,7 @@ def _wp_disp(wp: dict, default: str = "?") -> str:
 
 class MainWindow(QMainWindow):
     velocity_signal      = pyqtSignal(float, float)
+    mode_request_signal  = pyqtSignal(str)            # 5.1.2: AUTO | MANUAL -> mode_manager
     pose_estimate_signal = pyqtSignal(float, float, float)
     motor_enable_signal  = pyqtSignal(bool)   # -> RosInterface.set_motor_enable
     soft_estop_signal    = pyqtSignal()       # -> RosInterface.soft_estop
@@ -160,6 +163,7 @@ class MainWindow(QMainWindow):
     robot_model_signal = pyqtSignal(str)      # 4.26 -> RosInterface.publish_robot_model (factsheet cho ACS)
     motion_profile_signal = pyqtSignal(str)   # 4.27 -> RosInterface.publish_motion_profile (/motion_profile, latched)
     incident_signal = pyqtSignal(str)         # 4.26 -> RosInterface.publish_incident
+    gamepad_config_signal = pyqtSignal(dict); gamepad_hold_signal = pyqtSignal(str)      # 5.2
     safety_override_signal = pyqtSignal(bool)  # -> RosInterface.publish_safety_override (Engineer teleop, 5 Hz)
     fleet_robot_id_signal = pyqtSignal(str)    # -> RosInterface.set_fleet_robot_id (Fleet control panel)
     forklift_cmd_signal  = pyqtSignal(str)    # -> RosInterface.publish_forklift_command
@@ -222,6 +226,7 @@ class MainWindow(QMainWindow):
         self._bumpers: dict[str, bool] = {}
         self._ros_state = "offline"
         self._joy_active = False
+        self._pad_seen, self._pad_fix = False, ""; self.gamepad_prog = GamepadProgram(); self.gamepad = GamepadView(); self._pad_was = (False, False, "")         # 5.2: nối, đang lái, lý do
         self._last_tower_mask = None
         self._skip_preflight_once = False
         self._queue_run_active = False
@@ -284,6 +289,9 @@ class MainWindow(QMainWindow):
         self._charge_stations_sent = None
         self._exec_ms: dict = {}
         self._exec_mode: str | None = None
+        self._tele = {"on": False, "t0": 0.0, "ask": 0.0, "say": {}}     # 5.1.2: lái tay
+        self._auto_wait = None                                         # (việc làm khi đã về AUTO, hạn chót, việc làm khi hỏng)
+        self._mode_why = ""
         self._exec_authority: str | None = None
         self._acs_state: str | None = None
         self._acs_seen = 0.0
@@ -530,6 +538,7 @@ class MainWindow(QMainWindow):
         self._stations.changed.connect(lambda: self._publish_charge_stations(force=True))
         self._settings.charge_now.connect(self._stations._goto_charge)
         self._schedule.run_queue_requested.connect(lambda: self._try_run_queue(manual=True))
+        self._settings.gamepad_changed.connect(self.gamepad_config_signal)       # 5.2
         self._settings.touch_mode_changed.connect(self.apply_touch_mode)
         self._settings.fullscreen_changed.connect(self.set_fullscreen)
         self._settings.toast.connect(lambda t, k: self._toasts.show_toast(t, k))
@@ -554,13 +563,13 @@ class MainWindow(QMainWindow):
         # [NEW] Nút đổi người vận hành trên Home
         self._home.switch_user_requested.connect(self._on_switch_user_clicked)
 
-        self._mapping.velocity_signal.connect(self.velocity_signal)
+        self._mapping.velocity_signal.connect(self._teleop)
         self._mapping.save_map_requested.connect(self._do_save_map)
         self._mapping.nav_running_fn = self._nav_launcher.is_running              # 4.26.1
         self._mapping.mapping_started.connect(self._on_slam_started)
         self._mapping.mapping_stopped.connect(self._on_slam_stopped)
 
-        self._nav.velocity_signal.connect(self.velocity_signal)
+        self._nav.velocity_signal.connect(self._teleop)
         self._nav.pose_estimate_signal.connect(self.pose_estimate_signal)
         self._nav.run_mission_signal.connect(self._run_navigation_mission)
         self._nav.stop_signal.connect(self._stop_mission)
@@ -577,7 +586,7 @@ class MainWindow(QMainWindow):
         self._routes.stop_signal.connect(self._stop_mission)
 
         # [+] Joystick và Pose Estimate từ RoutesPage v2.3
-        self._routes.velocity_signal.connect(self.velocity_signal)
+        self._routes.velocity_signal.connect(self._teleop)
         self._routes.pose_estimate_signal.connect(self.pose_estimate_signal)
 
         if hasattr(self._routes, "confirm_signal"):
@@ -823,6 +832,11 @@ class MainWindow(QMainWindow):
         if self._shutdown_done:
             return
         self._shutdown_done = True
+
+        try:
+            self.gamepad_prog.stop()                                     # 5.2.1
+        except Exception as e:
+            print(f"[Shutdown] Gamepad stop failed: {e}")
 
         try:
             self._stop_mission()
@@ -1175,7 +1189,7 @@ class MainWindow(QMainWindow):
         ex_run = st in (1, 3)
         if run or ex_run:
             self._run_seen_t = _time.monotonic()
-        return {"estop": self._estop_active, "bumper": next((k for k, v in self._bumpers.items() if v), None), "soft_stop": self._soft_stop,
+        return {"pad": "brake" if self.gamepad.braking() else "drive" if self.gamepad.driving() else "", "estop": self._estop_active, "bumper": next((k for k, v in self._bumpers.items() if v), None), "soft_stop": self._soft_stop,
                 "ros": self._link_alive(), "driver_lost": self.health.driver_ever and not self.health.driver_fresh(), "override": OVERRIDE.is_on(), "fault": fault, "mission": run, "stuck": self._mission_stuck, "target": target,
                 "loc": self.health.loc_quality_state(), "safety": saf, "blocked": "lane blocked" in str(ms.get("detail") or "") and st == 1, "near": (self._safety._node_state or {}).get("nearest_m"),
                 "confirm": confirm, "paused": self._mission_paused or st == 2, "paused_by": T("ACS đã tạm dừng xe") if "by acs" in str(ms.get("detail") or "").lower() else "", "exec_run": ex_run, "transfer": st == 3,
@@ -1219,6 +1233,7 @@ class MainWindow(QMainWindow):
         return out
 
     def _refresh_status(self):
+        self._pad_tick()
         s = self._status_state(); v = SL.view(s)
         self._sview = v
         self._titlebar.set_status(v)
@@ -1264,7 +1279,7 @@ class MainWindow(QMainWindow):
 
     def on_joy(self, axes: list, buttons: list):
         """Gamepad teleop with a dead-man button (release = stop)."""
-        if not prefs.get("joy_enabled"):
+        if not prefs.get("joy_enabled") or self.gamepad.connected():        # 5.2: tay cầm PS5 đã có đường riêng, không gửi trùng
             return
         db = int(prefs.get("joy_deadman_button"))
         if 0 <= db < len(buttons) and buttons[db]:
@@ -1272,10 +1287,141 @@ class MainWindow(QMainWindow):
             lin = axes[la] * float(prefs.get("joy_max_lin")) if 0 <= la < len(axes) else 0.0
             ang = axes[aa] * float(prefs.get("joy_max_ang")) if 0 <= aa < len(axes) else 0.0
             self._joy_active = True
-            self.velocity_signal.emit(lin, ang)
+            self._teleop(lin, ang)
         elif self._joy_active:
             self._joy_active = False
-            self.velocity_signal.emit(0.0, 0.0)
+            self._teleop(0.0, 0.0)
+
+    # ── 5.1.2: lái tay ───────────────────────────────────────────────
+    # mode_manager chỉ nghe joystick ở MANUAL. Trước đây HMI không hề xin MANUAL nên xe đang AUTO thì joystick vô tác dụng.
+
+    def _tele_say(self, key: str, text: str, lv: str = "warn", gap: float = 4.0):
+        now = _time.monotonic()
+        if now - self._tele["say"].get(key, -99.0) >= gap:
+            self._tele["say"][key] = now; self._toasts.show_toast(text, lv, 5000)
+
+    def _teleop(self, lin: float, ang: float):
+        """Mọi joystick và tay cầm đi qua đây. Chạm vào là người giành lái: tạm dừng chuyến, chuyển sang MANUAL rồi mới gửi lệnh."""
+        t = self._tele
+        if abs(lin) < 1e-3 and abs(ang) < 1e-3:
+            t["on"] = False; self.velocity_signal.emit(0.0, 0.0); return
+        if not self._teleop_take():
+            t["on"] = False; self.velocity_signal.emit(0.0, 0.0); return
+        if not t["on"]:
+            t["on"], t["t0"] = True, _time.monotonic()
+        self.velocity_signal.emit(lin, ang)
+
+    def _teleop_take(self) -> bool:
+        t, now, alive = self._tele, _time.monotonic(), self._exec_alive()
+        st = int((self._exec_ms or {}).get("state", 0) or 0) if alive else 0
+        if self._auto_wait is not None:
+            self._auto_wait = None                                      # người lại cầm lái: bỏ yêu cầu về tự động
+        if st == 4:
+            self._tele_say("chg", T("Xe đang sạc. Huỷ sạc trước khi lái tay.")); return False
+        if st in (3, 8) or (self._mission_running and not self._mission_paused and not self._mission_stuck and self._mission_phase != "moving"):
+            self._tele_say("task", T("Xe đang chuyển hàng. Đợi xong hoặc huỷ chuyến rồi mới lái tay.")); return False
+        if self._mission_running and not self._mission_paused and not self._mission_stuck:
+            self._pause_mission(); audit_log.audit("teleop_take", "pause mission")
+            self._tele_say("pause", T("Đã tạm dừng chuyến để lái tay. Lái xong bấm Tiếp tục."), "info")
+        elif st == 1 and not self._mission_running and now - t["ask"] > 0.5:
+            self._exec_send("PAUSE"); audit_log.audit("teleop_take", "pause order")
+            self._tele_say("pause", T("Đã tạm dừng chuyến để lái tay. Lái xong bấm Tiếp tục."), "info")
+        if self._exec_mode in ("AUTO", "FAULT") and now - t["ask"] > 0.5:
+            t["ask"] = now; self.mode_request_signal.emit("MANUAL")
+        return True
+
+    # ── 5.2: tay cầm PS5. agv_control/gamepad_teleop_node tự gửi lệnh lái; HMI chỉ gác chuyến, hiện trạng thái và nhắc.
+    def on_gamepad(self, raw: str):
+        if not self.gamepad.feed(raw):
+            return
+        g = self.gamepad; on, drv, why = g.connected(), g.driving(), g.why_not()
+        on0, drv0, why0 = self._pad_was; self._pad_was = (on, drv, why)
+        if on != on0:
+            if on:
+                self._toasts.show_toast(T("Đã nối tay cầm. Giữ L1 để lái, L1 + R1 chạy nhanh, R2 phanh."), "ok", 6000)
+            else:
+                self._toasts.show_toast(T("Tay cầm đã ngắt, xe đã dừng") if drv0 else T("Tay cầm đã ngắt"), "warn", 5000)
+            audit_log.audit("gamepad", "connected" if on else "disconnected")
+        fix = g.fix_hint()
+        if fix and fix != self._pad_fix:
+            self._toasts.show_toast(fix, "warn", 12000)
+        self._pad_fix = fix
+        if g.braking() and not drv and self._mission_running and not self._mission_paused and not self._mission_stuck and self._mission_phase == "moving":
+            self._teleop_take()                                          # 5.2.1: không có mode_manager thì HMI phải tự dừng chuyến, thả R2 xe không chạy tiếp
+        if drv:
+            if self._teleop_take() and not drv0:
+                self._tele["on"], self._tele["t0"] = True, _time.monotonic()
+        elif drv0:
+            self._tele["on"] = False
+        if g.d.get("why") == "mode":
+            self._mode_why = str(g.d.get("detail") or "").replace("mode_manager", T("Chưa thấy bộ quản lý chế độ trên xe"))
+        if why and why != why0:
+            self._tele_say("pad:" + why, why, "warn", 2.0)
+        self._titlebar.set_gamepad(on, g.battery(), g.d.get("why") == "lost")
+        self._settings.set_gamepad(g)
+
+    def _pad_tick(self):
+        g = self.gamepad
+        self.gamepad_prog.tick(g.alive())
+        if g.program != self.gamepad_prog.problem or (self._pad_seen and not g.alive()):
+            g.program, self._pad_seen = self.gamepad_prog.problem, g.alive(); self._settings.set_gamepad(g)
+        self._pad_seen = g.alive()
+        if self._pad_was[1] and g.age() > 1.6:
+            self._tele["on"] = False
+        if self._pad_was[0] and not g.alive():
+            self._pad_was = (False, False, ""); self._tele["on"] = False; self._titlebar.set_gamepad(False, None, False)
+        if g.connected() and self._mission_running and not self._mission_paused and not self._mission_stuck and self._mission_phase != "moving":
+            self.gamepad_hold_signal.emit("transfer")
+
+    def _teleop_hint(self, d: dict):
+        """Đang giữ joystick mà xe không đi: nói rõ vì sao."""
+        t = self._tele
+        if self.gamepad.braking():                                      # 5.2: đứng vì đang bóp phanh, không phải lỗi
+            t["t0"] = _time.monotonic(); return
+        if not t["on"] or _time.monotonic() - t["t0"] < 0.8:
+            return
+        try:
+            ci, co = [max(abs(float(v)) for v in d.get(k) or (0, 0)) for k in ("cmd_in", "cmd_out")]
+        except (TypeError, ValueError):
+            return
+        st = str(d.get("state", ""))
+        if co > 0.005:
+            if d.get("escape"):
+                self._tele_say("esc", {"bumper": T("Cạnh xe đang chạm vật: xe chạy rất chậm. Lái ra xa vật."), "no_scan": T("Mất dữ liệu lidar: xe chạy rất chậm. Nhìn quanh xe khi lái.")}.get(
+                    d.get("contact"), T("Sát vật cản: xe chạy rất chậm. Nhìn quanh xe khi lái.")), "warn", 12.0)
+            return
+        why = {"estop": T("Nút dừng khẩn đang nhấn"), "stop_button": T("Nút STOP trên xe đang nhấn"), "bumper": T("Cạnh xe đang chạm vật. Kéo vật ra trước."),
+               "plc_offline": T("Mất kết nối PLC"), "no_scan": T("Mất dữ liệu lidar")}.get(st)
+        if why is None and ci < 0.005:
+            why = self._mode_why or (T("Xe chưa vào chế độ lái tay") if self._exec_mode not in (None, "MANUAL", "MAINTENANCE") else T("Lệnh lái chưa tới bộ an toàn"))
+        if why is None and st == "stop":
+            why = T("Hướng này sát vật cản. Thử lùi hoặc tiến thẳng ra chỗ trống.")
+        if why:
+            self._tele_say("why:" + why, T("Không lái được: {}", why))
+
+    def on_mode_result(self, mode: str, ok: bool, why: str):
+        self._mode_why = "" if ok else (T("Chưa thấy bộ quản lý chế độ trên xe") if why == "mode_manager" else why)
+
+    def _to_auto(self, then=None, fail=None):
+        """Về AUTO rồi mới làm `then`. mode_manager chỉ nhận khi xe đã đứng yên nên hỏi lại tới khi được, tối đa 5 s."""
+        if self._exec_mode not in ("MANUAL", "MAINTENANCE", "FAULT"):
+            if then:
+                then()
+            return
+        self.velocity_signal.emit(0.0, 0.0); self._mode_why = ""
+        me = self._auto_wait = (then, _time.monotonic() + 5.0, fail)
+
+        def ask():
+            if self._auto_wait is not me:
+                return
+            if _time.monotonic() > me[1]:
+                self._auto_wait = None
+                self._toasts.show_toast(T("Chưa về được chế độ tự động: {}", self._mode_why or T("không có trả lời")), "error", 7000)
+                if fail:
+                    fail()
+                return
+            self.mode_request_signal.emit("AUTO"); QTimer.singleShot(500, ask)
+        ask()
 
     def _on_soft_estop(self):
         """Soft stop: zero velocity, motors off, running mission cancelled."""
@@ -1416,7 +1562,7 @@ class MainWindow(QMainWindow):
         if not OVERRIDE.is_on():
             self._override_timer.stop()
             return
-        if self._mission_running:
+        if self._mission_running and not self._mission_paused and not self._mission_stuck:      # 5.1.2: kẹt / tạm dừng thì vẫn được lái ra
             OVERRIDE.set(False)
             return
         self.safety_override_signal.emit(True)
@@ -1432,7 +1578,7 @@ class MainWindow(QMainWindow):
         except ValueError:
             return
         state = str(d.get("state", ""))
-        self.health.set_safety(state)
+        self.health.set_safety(state); self._teleop_hint(d)
         self._safety.feed_state(payload)
         self._dashboard.set_safety(state)
         self._titlebar.set_safety_chip(state)
@@ -2656,7 +2802,7 @@ class MainWindow(QMainWindow):
         if self._exec_run:
             self._exec_send("PAUSE")
         self._mission_paused = True
-        self._mission_phase = "paused_moving"
+        self._phase_paused = "moving"; self._mission_phase = "paused_moving"
         self._cancel_reason = "pause"
         self._cancel_mission_timers()
         self._clear_route_confirm()
@@ -2679,7 +2825,8 @@ class MainWindow(QMainWindow):
             if self._exec_run:
                 self._exec_send("RESUME")      # executive tự gửi lại goal; HMI không gửi Nav2 trực tiếp
                 return
-            self._run_next(token=self._mission_token)
+            tok = self._mission_token
+            self._to_auto(lambda: self._mission_running and self._mission_token == tok and self._run_next(token=tok))
 
     def _stop_mission(self, log_status: str = "cancelled"):
         source = self._mission_source
@@ -2755,6 +2902,8 @@ class MainWindow(QMainWindow):
         return self._acs_state
 
     def _exec_send(self, action: str, **params):
+        if action in ("RESUME", "RETRY_STEP", "SKIP_STEP") and self._exec_mode in ("MANUAL", "MAINTENANCE"):
+            self._to_auto(lambda: self._exec_send(action, **params)); return          # 5.1.2: vừa lái tay xong
         self.exec_action_signal.emit(action, json.dumps(params))
 
     def _exec_end(self):
@@ -2765,6 +2914,13 @@ class MainWindow(QMainWindow):
         self._exec_pending = None
 
     def _exec_start_if_enabled(self, token) -> bool:
+        if self._exec_mode in ("MANUAL", "MAINTENANCE") and self._exec_alive() and AP.use_executive(
+                setting=str(prefs.get("exec_mode") or "auto"), exec_alive=True, authority=self._exec_authority, mode="AUTO"):
+            mine = self._mission_token                                # 5.1.2: bấm Chạy khi xe còn ở lái tay -> tự về AUTO rồi chạy
+            ok = lambda: self._mission_running and self._mission_token == mine
+            self._mission_phase = "moving"
+            self._to_auto(lambda: ok() and (self._exec_start_if_enabled(token) or self._run_next(token=mine)), lambda: ok() and self._stop_mission("failed"))
+            return True
         if not AP.use_executive(setting=str(prefs.get("exec_mode") or "auto"), exec_alive=self._exec_alive(),
                                 authority=self._exec_authority, mode=self._exec_mode):
             return False
@@ -2810,6 +2966,10 @@ class MainWindow(QMainWindow):
 
     def on_exec_mode(self, mode: str, authority: str):
         self._exec_mode, self._exec_authority = mode, authority
+        if mode == "AUTO" and self._auto_wait is not None:
+            then = self._auto_wait[0]; self._auto_wait = None
+            if then:
+                QTimer.singleShot(200, then)                          # executive cũng phải nhận tin AUTO trước
         self._refresh_banner()
 
     def on_acs_link(self, payload: str):
@@ -2990,6 +3150,7 @@ class MainWindow(QMainWindow):
             elif kind == "paused":
                 if not self._mission_paused:
                     self._mission_paused = True
+                    self._phase_paused = self._mission_phase
                     self._mission_phase = "paused_moving"
                     self._nav.set_mission_paused(True)
                     self._set_pause_controls(can_pause=False, paused=True)
@@ -2997,6 +3158,8 @@ class MainWindow(QMainWindow):
                     if routes:
                         self._routes.set_status(T("⏸ Đã tạm dừng."))
             elif kind == "resumed":
+                if self._mission_phase == "paused_moving":              # 5.2: trước đây kẹt ở đây, lần sau không giành lái được nữa
+                    self._mission_phase = "task" if getattr(self, "_phase_paused", "") == "task" else "moving"
                 if self._mission_paused:
                     self._mission_paused = False
                     self._nav.set_mission_paused(False)
@@ -3175,7 +3338,7 @@ class MainWindow(QMainWindow):
         self.standalone_ctl_signal.emit(json.dumps({"cmd": "handback"}))
 
     def _banner_set_auto(self):
-        self._exec_send("SET_MODE", mode="AUTO")
+        self._to_auto()
 
     # ── Window controls ───────────────────────────────────────────────
 

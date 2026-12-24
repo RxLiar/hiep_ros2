@@ -410,6 +410,14 @@ class ExecutiveNode(Node):
                 self._cancel_active_subactions()
                 self._state = MissionState.STATE_PAUSED
                 self._detail = "paused due to FAULT/ESTOP"
+        # 5.1.2: người chuyển sang lái tay giữa chừng -> mode_manager bỏ lệnh Nav2, để chạy tiếp thì bước đang làm sẽ báo hỏng
+        elif self._mode in (ModeState.MODE_MANUAL, ModeState.MODE_MAINTENANCE) and not self.sim_mode \
+                and self._state == MissionState.STATE_EXECUTING:
+            self._cancel_active_subactions()
+            self._step_started = False
+            self._paused_by = "hmi:manual"
+            self._state = MissionState.STATE_PAUSED
+            self._detail = "paused: manual driving"
         # ACS giành lại quyền khi chương trình tự chủ đang chạy -> dừng chương trình, nhường ACS
         if self._authority != ModeState.AUTHORITY_LOCAL_HMI and self._order_source == "STANDALONE" \
                 and self._order is not None:
@@ -633,6 +641,11 @@ class ExecutiveNode(Node):
                 and not self._hmi_at_robot_ok(atype):
             self.get_logger().warning(f"Từ chối {atype} từ HMI vì quyền đang là ACS_AUTO")
             self._ack(self._last_order_id, False, f"authority=ACS_AUTO ({atype})", source)
+            return
+
+        if atype in ("RESUME", "RETRY_STEP", "SKIP_STEP") and self._mode != ModeState.MODE_AUTO and not self.sim_mode:
+            self.get_logger().warning(f"Từ chối {atype}: xe chưa ở chế độ tự động")
+            self._ack(self._last_order_id, False, "mode_not_auto", source)
             return
 
         busy = (MissionState.STATE_EXECUTING, MissionState.STATE_WAITING_TRANSFER, ST_CONFIRM)

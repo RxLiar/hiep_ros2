@@ -157,6 +157,7 @@ class RosInterface(QObject):
     rosout_signal          = pyqtSignal(int, str, str, float)  # level, node, text, stamp
     cmd_vel_signal         = pyqtSignal(float, float)          # observed /cmd_vel
     joy_signal             = pyqtSignal(list, list)            # axes, buttons
+    gamepad_signal         = pyqtSignal(str)                   # 5.2: JSON từ /agv/gamepad/state
     safety_state_signal    = pyqtSignal(str)                   # JSON from /safety_state
     safety_points_signal   = pyqtSignal(str)                   # JSON from /safety_points (points the safety node classifies)
     scan_raw_signal        = pyqtSignal(float, float, float, float, list)  # angle_min, inc, rmin, rmax, ranges
@@ -170,6 +171,7 @@ class RosInterface(QObject):
     fleet_snapshot_signal = pyqtSignal(str)
 
     # 4.13 — agv_executive (bộ chạy mission duy nhất trên robot)
+    mode_result_signal     = pyqtSignal(str, bool, str)   # 5.1.2
     exec_mode_signal       = pyqtSignal(str, str)   # (mode, authority) vd ("AUTO", "LOCAL_HMI") từ /agv/mode
     exec_mission_signal    = pyqtSignal(dict)       # MissionState -> dict
     exec_ack_signal        = pyqtSignal(str)        # JSON /agv/mission/ack (order được nhận / bị từ chối)
@@ -326,6 +328,7 @@ class RosInterface(QObject):
             Twist, "/cmd_vel", 10)
         # 4.32: có mode_manager thì nó phát /cmd_vel 30 Hz (không ai lái thì phát 0) -> lái tay phải đi đường riêng của nó
         self._teleop_pub = self.node.create_publisher(Twist, "/cmd_vel_teleop", 10)
+        self._escape_pub = self.node.create_publisher(String, "/safety_escape", 10)
         self._init_pose_pub = self.node.create_publisher(
             PoseWithCovarianceStamped, "/initialpose", 10)
         self._conveyor_pub = self.node.create_publisher(
@@ -400,6 +403,9 @@ class RosInterface(QObject):
         self._forklift_cmd_pub = self.node.create_publisher(String, "/forklift/command", 10)
         self.node.create_subscription(String, "/forklift/status", self._forklift_status_cb, 10)
         self.node.create_subscription(String, "/safety_state", self._safety_state_cb, 10)
+        self.node.create_subscription(String, "/agv/gamepad/state", lambda m: self.gamepad_signal.emit(m.data), 10)      # 5.2
+        self._pad_cfg_pub = self.node.create_publisher(String, "/agv/gamepad/config", 10)
+        self._pad_hold_pub = self.node.create_publisher(String, "/agv/gamepad/hold", 10)
         self.node.create_subscription(String, "/safety_points", self._safety_points_cb, 1)
         # Engineer teleop override: must be re-published (the node lets it expire after <= 2 s)
         self._safety_override_pub = self.node.create_publisher(String, "/safety_override", 10)
@@ -795,6 +801,33 @@ class RosInterface(QObject):
         t.linear.x = float(linear)
         t.angular.z = float(angular)
         self._safe_publish(self._teleop_pub if self._listeners("/cmd_vel_teleop") > 0 else self._cmd_pub, t)
+        if linear or angular:                                # 5.1.2: người đang giữ joystick -> safety_monitor cho thoát kẹt chậm
+            self._safe_publish(self._escape_pub, String(data='{"id": "hmi_teleop", "active": true, "ttl": 0.4}'))
+
+    def publish_gamepad_config(self, cfg: dict):
+        self._safe_publish(self._pad_cfg_pub, String(data=json.dumps(cfg)))
+
+    def publish_gamepad_hold(self, why: str):
+        self._safe_publish(self._pad_hold_pub, String(data=json.dumps({"why": why})))
+
+    def request_mode(self, mode: str):
+        """5.1.2: đổi AUTO / MANUAL thẳng với mode_manager; trả lời về mode_result_signal(mode, được?, lý do)."""
+        try:
+            from agv_interfaces.srv import SetMode
+            if getattr(self, "_mode_cli", None) is None:
+                self._mode_cli = self.node.create_client(SetMode, "/agv/mode/set")
+            if not self._mode_cli.service_is_ready():
+                self.mode_result_signal.emit(mode, False, "mode_manager"); return
+            req = SetMode.Request(); req.mode = int(getattr(_ModeState, "MODE_" + mode)); req.requested_by = "hmi:teleop"
+
+            def done(f):
+                try:
+                    r = f.result(); self.mode_result_signal.emit(mode, bool(r.accepted), str(r.reason))
+                except Exception as exc:
+                    self.mode_result_signal.emit(mode, False, str(exc))
+            self._mode_cli.call_async(req).add_done_callback(done)
+        except Exception as exc:
+            self.mode_result_signal.emit(mode, False, str(exc))
 
     # ── 4.32: đang chạy với gì (Gazebo / xe thật, có bộ phân xử lệnh hay không) ──
     def _listeners(self, topic: str) -> int:

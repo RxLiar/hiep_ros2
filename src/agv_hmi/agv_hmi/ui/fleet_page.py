@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QTableWidget,
@@ -29,6 +30,7 @@ from agv_hmi.ui.collapsible import CollapsiblePanel
 from agv_hmi.ui.fleet_control import FleetControlPanel
 from agv_hmi.ui.fleet_map_widget import FleetMapWidget
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5.widgets import Btn
 from agv_hmi.ui.map_share_dialog import MapShareDialog
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
@@ -70,7 +72,7 @@ class FleetPage(QWidget):
         self._refresh_map_combo()
         self._populate_route_combos()
         from agv_hmi.ui.v5.fit import fit
-        fit(self); self._share_btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)            # 5.0
+        fit(self); self._refresh_graph_ui(); self._share_btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)            # 5.0
         self._detail_panel.set_collapsed(True, animate=False, persist=False)     # mở khi chọn một xe
 
     def _build(self) -> None:
@@ -162,60 +164,37 @@ class FleetPage(QWidget):
         layout = QVBoxLayout(box)
         layout.setSpacing(8)
 
-        # Thanh xem lộ trình cố định (Điểm A -> Điểm B) & bật/tắt lưới làn ảo
-        route_bar = QHBoxLayout()
-        route_bar.setSpacing(6)
-
-        self._chk_graph = QCheckBox(T("Làn ảo & Trạm"))
-        self._chk_graph.setChecked(True)
+        # 5.1.2: hàng 1 bật/tắt lớp vẽ; hàng 2 và 3 (xem thử đường đi) chỉ hiện khi có làn
+        bar = QHBoxLayout(); bar.setSpacing(12)
+        self._chk_graph = QCheckBox(T("Làn đường ACS")); self._chk_graph.setChecked(True)
         self._chk_graph.toggled.connect(lambda on: self._map_widget.set_show_graph_overlay(on))
-        route_bar.addWidget(self._chk_graph)
-
-        # 4.16: bật/tắt lộ trình đang chạy của các robot (vẽ cùng ký hiệu với Navigation / Routes)
-        self._chk_robot_routes = QCheckBox(T("Lộ trình robot"))
-        self._chk_robot_routes.setChecked(True)
+        self._chk_robot_routes = QCheckBox(T("Đường xe đang chạy")); self._chk_robot_routes.setChecked(True)
         self._chk_robot_routes.toggled.connect(lambda on: self._map_widget.set_show_robot_routes(on))
-        route_bar.addWidget(self._chk_robot_routes)
+        bar.addWidget(self._chk_graph); bar.addWidget(self._chk_robot_routes); bar.addStretch()
+        btn_help = Btn(T("Làn là gì?"), "info", "flat", 42, 14); btn_help.clicked.connect(self._on_lane_help); bar.addWidget(btn_help)
+        self._btn_drop = Btn(T("Bỏ tệp làn"), "x", "plain", 42, 14); self._btn_drop.clicked.connect(self._on_drop_graph); bar.addWidget(self._btn_drop)
+        btn_load = Btn(T("Nạp tệp làn"), "folder", "plain", 42, 14); btn_load.setToolTip(T("Nạp file factory_map.json từ ACS"))
+        btn_load.clicked.connect(self._on_load_graph_json); bar.addWidget(btn_load)
+        layout.addLayout(bar)
 
-        lbl_from, lbl_to = QLabel(T("Từ:")), QLabel(T("Đến:"))
-        route_bar.addWidget(lbl_from)
-        self._rt_from = QComboBox()
-        self._rt_from.setMinimumWidth(110)
-        route_bar.addWidget(self._rt_from)
-
-        route_bar.addWidget(lbl_to)
-        self._rt_to = QComboBox()
-        self._rt_to.setMinimumWidth(110)
-        route_bar.addWidget(self._rt_to)
-
-        btn_draw = QPushButton(T("Vẽ lộ trình"))
-        btn_draw.setObjectName("BtnPrimary")
-        btn_draw.clicked.connect(self._on_draw_route)
-        route_bar.addWidget(btn_draw)
-
-        btn_clear = QPushButton(T("Xóa"))
-        btn_clear.clicked.connect(self._on_clear_route)
-        route_bar.addWidget(btn_clear)
-        # chỉ hiện khi có đồ thị làn thật (factory_map.json); không còn đồ thị mẫu
+        lbl_from, lbl_to, lbl_fix = QLabel(T("Xem thử đường từ")), QLabel(T("đến")), QLabel(T("Tuyến có sẵn"))
+        self._rt_from, self._rt_to, self._rt_fixed = QComboBox(), QComboBox(), QComboBox()
+        btn_draw = Btn(T("Vẽ"), "", "primary", 42, 14); btn_draw.clicked.connect(self._on_draw_route)
+        btn_clear = Btn(T("Xóa"), "", "plain", 42, 14); btn_clear.clicked.connect(self._on_clear_route)
+        r2 = QHBoxLayout(); r2.setSpacing(8)
+        for w, k in ((lbl_from, 0), (self._rt_from, 1), (lbl_to, 0), (self._rt_to, 1), (btn_draw, 0), (btn_clear, 0)):
+            r2.addWidget(w, k)
+        layout.addLayout(r2)
+        r3 = QHBoxLayout(); r3.setSpacing(8); r3.addWidget(lbl_fix); r3.addWidget(self._rt_fixed, 1); layout.addLayout(r3)
+        for c in (self._rt_from, self._rt_to, self._rt_fixed):
+            c.setMinimumWidth(90)
+        self._rt_fixed.activated.connect(lambda i: self._on_select_fixed_route(self._rt_fixed.itemData(i)) if self._rt_fixed.itemData(i) else None)
         self._graph_ctrls = [self._chk_graph, lbl_from, self._rt_from, lbl_to, self._rt_to, btn_draw, btn_clear]
-
-        btn_load = QPushButton(T("Nạp JSON"))
-        btn_load.setToolTip(T("Nạp file factory_map.json từ ACS"))
-        btn_load.clicked.connect(self._on_load_graph_json)
-        route_bar.addWidget(btn_load)
-        route_bar.addStretch()
-        layout.addLayout(route_bar)
-
-        # Hàng nút tuyến cố định nhanh (R1 / R2 / R3) + tóm tắt lộ trình
-        quick_bar = QHBoxLayout()
-        quick_bar.setSpacing(6)
-        self._quick_route_host = quick_bar
-        self._quick_host = quick_bar
-        self._quick_btns: list = []
-        self._route_info_lbl = QLabel("")
-        self._route_info_lbl.setStyleSheet("font-size:11px;color:#58A6FF;")
-        quick_bar.addWidget(self._route_info_lbl, 1)
-        layout.addLayout(quick_bar)
+        self._fixed_ctrls = [lbl_fix, self._rt_fixed]
+        self._route_info_lbl = QLabel(""); self._route_info_lbl.setWordWrap(True); layout.addWidget(self._route_info_lbl)
+        self._graph_warn = QLabel(""); self._graph_warn.setWordWrap(True); self._graph_warn.hide()
+        self._graph_warn.setStyleSheet("padding:7px 10px;border:1px solid #9E6A03;border-radius:6px;background:#2E2000;color:#E3B341;font-size:13px;")
+        layout.addWidget(self._graph_warn)
 
         self._map_widget = FleetMapWidget()
         self._map_widget.robot_selected.connect(self._select_robot)
@@ -228,32 +207,49 @@ class FleetPage(QWidget):
         return box
 
     def _refresh_graph_ui(self) -> None:
-        """Hiện/ẩn điều khiển đồ thị làn theo dữ liệu thật; dựng lại nút tuyến cố định từ factory_map.json."""
-        has = self._map_widget.has_graph()
+        """Hiện/ẩn phần xem thử theo dữ liệu làn thật; danh sách tuyến có sẵn lấy từ tệp; báo khi làn không khớp bản đồ."""
+        has = self._map_widget.has_graph(); fixed = self._map_widget.get_fixed_routes() if has else []
         for w in self._graph_ctrls:
             w.setVisible(has)
-        for b in self._quick_btns:
-            self._quick_host.removeWidget(b)
-            b.deleteLater()
-        self._quick_btns = []
-        if has:
-            for fr in self._map_widget.get_fixed_routes():
-                b = QPushButton(f"{fr['id']}: {fr['from'].replace('ST_', '')}→{fr['to'].replace('ST_', '')}")
-                b.clicked.connect(lambda _=False, r=fr: self._on_select_fixed_route(r))
-                self._quick_host.insertWidget(self._quick_host.count() - 1, b)
-                self._quick_btns.append(b)
-            self._route_info_lbl.setText(T("Chọn tuyến cố định hoặc Điểm A → Điểm B để hiển thị trên bản đồ."))
-        else:
-            self._route_info_lbl.setText(
-                T("Chưa có đồ thị làn (factory_map.json) — bấm «Nạp JSON» nếu có. "
-                "Lộ trình robot đang chạy sẽ hiện trên bản đồ khi robot gửi lên."))
+        for w in self._fixed_ctrls:
+            w.setVisible(bool(fixed))
+        self._btn_drop.setVisible(self._map_widget.user_graph())
+        self._rt_fixed.clear(); self._rt_fixed.addItem(T("Chọn một tuyến"), None)
+        for fr in fixed:
+            self._rt_fixed.addItem(str(fr.get("name") or fr.get("id")), fr)
+        self._route_info_lbl.setText(T("Chọn điểm đi và điểm đến rồi bấm Vẽ. Đây chỉ là xem thử, xe không chạy.") if has else
+                                     T("Chưa có đồ thị làn cho bản đồ này. Làn tự hiện sau khi ACS phát hành. Không có làn thì xe vẫn chạy lộ trình bình thường."))
+        self._refresh_graph_warning()
+
+    def _refresh_graph_warning(self) -> None:
+        m = self._map_widget.graph_mismatch(); t = ""
+        if m:
+            t = T("Làn này không khớp bản đồ đang xem") + ": "
+            why = ([T("tệp thuộc bản đồ {}", m["other"])] if m["other"] else []) + ([T("{} làn đi xuyên tường", m["walls"])] if m["walls"] else []) \
+                + ([T("{} điểm nằm ngoài vùng trống", m["out"])] if m["out"] else [])
+            t += ", ".join(why) + ". " + (T("Bấm Bỏ tệp làn để gỡ.") if self._map_widget.user_graph() else T("Sửa lại làn trên ACS rồi phát hành lại."))
+        self._graph_warn.setText(t); self._graph_warn.setVisible(bool(t))
+
+    def _on_drop_graph(self) -> None:
+        self._map_widget.drop_user_graph(); self._populate_route_combos(); self._refresh_graph_ui()
+
+    def _on_lane_help(self) -> None:
+        QMessageBox.information(self, T("Làn đường ACS là gì?"), "\n\n".join((
+            T("Làn là các đường vẽ sẵn trên bản đồ, giống vạch kẻ đường. ACS chỉ cho xe đi trên làn và khoá từng đoạn để hai xe không đâm nhau."),
+            T("Làn được vẽ và phát hành trên ACS. Phát hành xong thì làn tự hiện ở đây, không cần nạp tệp."),
+            T("Trang này chỉ để xem. Chọn hai điểm rồi bấm Vẽ để biết đường ngắn nhất và quãng đường. Muốn cho xe chạy thì vào Lộ trình hoặc giao việc trên ACS."),
+            T("Chỉ có một xe và không dùng ACS thì không cần làn."))))
+
+    def _names(self, ids: list) -> str:
+        lb = {n["id"]: n["label"] for n in self._map_widget.get_graph_nodes()}
+        return " → ".join(lb.get(i, i) for i in ids)
 
     def _populate_route_combos(self) -> None:
         nodes = self._map_widget.get_graph_nodes()
         self._rt_from.clear()
         self._rt_to.clear()
         for n in nodes:
-            text = f"{n['label']} ({n['id']})"
+            text = n["label"]
             self._rt_from.addItem(text, n["id"])
             self._rt_to.addItem(text, n["id"])
         i_from = self._rt_from.findData("ST_HOME_01")
@@ -272,7 +268,7 @@ class FleetPage(QWidget):
             return
         dist = self._map_widget.path_distance_m(path)
         self._map_widget.set_highlight_route(path)
-        self._route_info_lbl.setText(T("Lộ trình ({:.1f} m): ", dist) + " → ".join(path))
+        self._route_info_lbl.setText(T("Lộ trình ({:.1f} m): ", dist) + self._names(path))
 
     def _on_select_fixed_route(self, fr: dict) -> None:
         stops = [fr.get("from", ""), *(fr.get("via") or []), fr.get("to", "")]
@@ -286,11 +282,10 @@ class FleetPage(QWidget):
             full = full + seg[1:] if full else seg
         dist = self._map_widget.path_distance_m(full)
         self._map_widget.set_highlight_route(full)
-        self._route_info_lbl.setText(f"{fr.get('name', fr.get('id'))} · {dist:.1f} m: " + " → ".join(full))
+        self._route_info_lbl.setText(f"{fr.get('name', fr.get('id'))}, {dist:.1f} m: " + self._names(full))
 
     def _on_clear_route(self) -> None:
-        self._map_widget.set_highlight_route([])
-        self._route_info_lbl.setText(T("Đã xóa đường mẫu lộ trình."))
+        self._map_widget.set_highlight_route([]); self._refresh_graph_ui()
 
     def _on_load_graph_json(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -314,7 +309,7 @@ class FleetPage(QWidget):
             msg += " · " + T("map {} chưa có trên máy này nên chỉ vẽ đồ thị (không có ảnh map).", mid)
         elif not self._current_map_filter:
             msg += " · " + T("File không ghi map_id: chọn map ở ô «Map» để vẽ đồ thị lên ảnh map.")
-        self._route_info_lbl.setText(msg)
+        self._route_info_lbl.setText(msg); self._refresh_graph_warning()
 
     def _on_node_clicked(self, node_id: str) -> None:
         idx = self._rt_to.findData(node_id)
@@ -486,7 +481,10 @@ class FleetPage(QWidget):
             used = {str(r.get("map_id", "")).strip() for r in robots} - {""}
             if len(used) == 1:
                 shown = used.pop()
-        self._map_widget.set_map_id(shown)
+        self._map_widget.set_map_id(shown); self._map_widget.refresh_acs_graph()
+        key = self._map_widget.graph_key()                   # 5.1.2: đồ thị ACS vừa tới hoặc đổi bản đồ thì cập nhật cả cụm nút
+        if key != getattr(self, "_graph_key", None):
+            self._graph_key = key; self._populate_route_combos(); self._refresh_graph_ui()
         self._map_widget.set_robots(robots)
         selected = next((r for r in robots if r.get("robot_id") == self._selected_robot_id), None)
         if selected is None and robots:

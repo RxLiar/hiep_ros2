@@ -646,6 +646,7 @@ set(CMAKE_MAKEFILE_PRODUCTS
   "ament_cmake_environment_hooks/library_path.dsv"
   "ament_cmake_environment_hooks/pythonpath.dsv"
   "ament_cmake_python/agv_interfaces/setup.py"
+  "ament_cmake_index/share/ament_index/resource_index/rust_packages/agv_interfaces"
   "ament_cmake_index/share/ament_index/resource_index/package_run_dependencies/agv_interfaces"
   "ament_cmake_index/share/ament_index/resource_index/parent_prefix_path/agv_interfaces"
   "ament_cmake_environment_hooks/ament_prefix_path.dsv"

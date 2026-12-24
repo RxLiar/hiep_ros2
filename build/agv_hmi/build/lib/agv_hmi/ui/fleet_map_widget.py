@@ -75,6 +75,7 @@ class FleetMapWidget(QWidget):
         self._resolution = 0.05
         self._map_w = 0
         self._map_h = 0
+        self._gray = None                      # 5.1.2: ảnh map (0 tường … 255 trống) để kiểm làn có khớp map không
 
         self._runtime_origin_x: float | None = None
         self._runtime_origin_y: float | None = None
@@ -165,6 +166,50 @@ class FleetMapWidget(QWidget):
         except Exception:
             g = {"nodes": [], "edges": []}
         return self.set_factory_graph({**g, "map_id": map_id}, source=f"acs:{map_id}" if g.get("nodes") else "")
+
+    def graph_mismatch(self) -> dict:
+        """5.1.2: đồ thị đang vẽ có thuộc map đang xem không. {} = khớp hoặc chưa đủ dữ liệu để biết.
+        other: mã map ghi trong tệp khác map đang xem; walls: số làn đi xuyên tường; out: số nút nằm ngoài vùng trống."""
+        if not self._graph_nodes or self._pixmap is None or self._pixmap.isNull() or self._gray is None:
+            return {}
+        other = self.graph_map_id if self.graph_map_id and self._map_id and self.graph_map_id != self._map_id else ""
+        ox, oy, res, w, h, _ = self._coordinate_map_info()
+
+        def cell(x, y):
+            c, r = int((x - ox) / res), int(h - (y - oy) / res)
+            return int(self._gray[r, c]) if 0 <= r < h and 0 <= c < w else -1
+        n_map = {n["id"]: n for n in self._graph_nodes}
+        out = sum(1 for n in self._graph_nodes if cell(n["x"], n["y"]) < 230)
+        walls = 0
+        for e in self._graph_edges:
+            a, b = n_map.get(e["u"]), n_map.get(e["v"])
+            if a is None or b is None or e["forbidden"]:
+                continue
+            k = max(2, int(math.hypot(b["x"] - a["x"], b["y"] - a["y"]) / res))
+            walls += any(0 <= cell(a["x"] + (b["x"] - a["x"]) * i / k, a["y"] + (b["y"] - a["y"]) * i / k) < 90 for i in range(k + 1))
+        return {"other": other, "walls": walls, "out": out} if other or walls or out else {}
+
+    def refresh_acs_graph(self) -> None:
+        """5.1.2: ACS phát hành bản làn mới cho map đang xem thì vẽ lại, không phải chọn lại map."""
+        if not self._map_id or self.user_graph():
+            return
+        try:
+            from agv_hmi.core import acs_graph as AG
+            t = (Path(AG.GRAPH_DIR) / "maps" / f"{self._map_id}.json").stat().st_mtime
+        except OSError:
+            t = 0.0
+        if (self._map_id, t) != getattr(self, "_acs_seen", None):
+            self._acs_seen = (self._map_id, t); self.use_acs_graph_for(self._map_id)
+
+    def graph_key(self) -> tuple:
+        return (self._graph_source, len(self._graph_nodes), self._map_id, getattr(self, "_acs_seen", None), self._gray is not None)
+
+    def user_graph(self) -> bool:
+        """Đồ thị do người dùng nạp từ tệp (không phải bản ACS gửi xuống)."""
+        return bool(self._graph_nodes) and not self._graph_source.startswith("acs:")
+
+    def drop_user_graph(self) -> None:
+        self._graph_source = ""; self._highlight_route = []; self.use_acs_graph_for(self._map_id)
 
     def set_show_graph_overlay(self, visible: bool) -> None:
         self._show_graph_overlay = bool(visible)
@@ -351,7 +396,7 @@ class FleetMapWidget(QWidget):
                 arr = 255 - arr
             rgb = np.ascontiguousarray(np.stack([arr, arr, arr], axis=2))
             qimg = QImage(rgb.data, self._map_w, self._map_h, self._map_w * 3, QImage.Format.Format_RGB888).copy()
-            self._pixmap = QPixmap.fromImage(qimg)
+            self._pixmap = QPixmap.fromImage(qimg); self._gray = arr
             self._outside_warned.clear()
             self.update()
             return True
@@ -518,7 +563,7 @@ class FleetMapWidget(QWidget):
             if p1 is None or p2 is None:
                 continue
             painter.save()
-            pen = QPen(qc("#7D1A1A") if e["forbidden"] else qc("#30363D"), 3.0)
+            pen = QPen(qc("#F85149") if e["forbidden"] else QColor(120, 150, 185), 3.0)
             if e["forbidden"]:
                 pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
@@ -579,19 +624,36 @@ class FleetMapWidget(QWidget):
                 painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))
                 painter.drawText(QRectF(badge_pt.x() - 10, badge_pt.y() - 8, 20, 16), Qt.AlignmentFlag.AlignCenter, str(idx))
 
-            painter.setPen(qc("#8B949E"))
-            painter.setFont(QFont("Sans", 8))
-            painter.drawText(QPointF(pos.x() - 26, pos.y() + 20), n["label"])
             painter.restore()
+        self._draw_node_labels(painter, pts)
+
+    def _draw_node_labels(self, painter: QPainter, pts: dict) -> None:
+        """5.1.2: tên có nền để đọc được trên map; chỗ chật thì bớt tên, ưu tiên điểm trên đường đang xem rồi tới trạm."""
+        from agv_hmi.ui.v5 import theme as TH
+        from agv_hmi.ui.v5.widgets import font
+        painter.save(); painter.setFont(font(12)); fm = painter.fontMetrics()
+        used = [QRectF(q.x() - 9, q.y() - 9, 18, 18) for q in pts.values()]
+        used += [QRectF(pts[i].x() - 10, pts[i].y() - 25, 20, 20) for i in self._highlight_route if i in pts]
+        rank = {"station": 1, "conveyor": 1, "charger": 1}
+        bg = QColor(TH.c("card")); bg.setAlpha(225)
+        for n in sorted(self._graph_nodes, key=lambda n: (n["id"] not in self._highlight_route, rank.get(n["kind"], 2))):
+            q, w, h = pts[n["id"]], fm.horizontalAdvance(n["label"]) + 10, fm.height() + 2
+            for x, y in ((q.x() - w / 2, q.y() + 11), (q.x() + 13, q.y() - h / 2), (q.x() - 13 - w, q.y() - h / 2), (q.x() - w / 2, q.y() - 13 - h)):
+                r = QRectF(x, y, w, h)
+                if r.left() < 2 or r.right() > self.width() - 2 or any(r.intersects(u) for u in used):
+                    continue
+                painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(bg); painter.drawRoundedRect(r, 4, 4)
+                painter.setPen(TH.c("ink")); painter.drawText(r, Qt.AlignmentFlag.AlignCenter, n["label"]); used.append(r)
+                break
+        painter.restore()
 
     def _draw_header_and_legend(self, painter: QPainter) -> None:
         painter.save()
         painter.setPen(qc("#8B949E"))
         painter.setFont(QFont("Sans", 9))
         caption = T("Thái Bình Dương AMRA") + (f" · {self._map_id}" if self._map_id else "")
-        if self._pixmap is not None and not self._pixmap.isNull():
-            self._coordinate_map_info()
-            caption += f"  |  coord: {self._last_coordinate_source}"
+        painter.save(); painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(qn(13, 17, 23, 225))      # 5.1.2: nền để không lẫn vào map
+        painter.drawRoundedRect(QRectF(6, 5, painter.fontMetrics().horizontalAdvance(caption) + 14, 22), 6, 6); painter.restore()
         painter.drawText(12, 20, caption)
         hint = ""                                                        # 4.26.1: nói rõ vì sao không có ảnh map
         if self.map_image_missing():
@@ -608,8 +670,8 @@ class FleetMapWidget(QWidget):
         if self.robot_routes():
             entries += [("sym:" + k, tr(key)) for k, key in RS.legend_items()]
         if self._graph_nodes:
-            entries += [("#388BFD", T("Waypoint / Nút giao")), ("#3FB950", T("Trạm giao / Băng tải")),
-                        ("#D29922", T("Trạm sạc")), ("#A371F7", T("Điểm tránh / Cửa")), ("#58A6FF", T("Lộ trình A→B"))]
+            entries += [("#388BFD", T("Điểm / Nút giao")), ("#3FB950", T("Trạm giao / Băng tải")),
+                        ("#D29922", T("Trạm sạc")), ("#A371F7", T("Điểm tránh / Cửa")), ("#58A6FF", T("Đường xem thử"))]
         if entries:
             painter.setFont(QFont("Sans", 8))
             fm = painter.fontMetrics()

@@ -4,10 +4,10 @@
 
 #include <string.h>
 
-#include "agv_interfaces/srv/detail/soft_estop__functions.h"
+#include "agv_interfaces/srv/detail/soft_estop__struct.h"
 #include "agv_interfaces/srv/detail/soft_estop__type_support.h"
 #include "rosidl_typesupport_interface/macros.h"
-#include "agv_interfaces/srv/detail/soft_estop__struct.h"
+#include "agv_interfaces/srv/detail/soft_estop__functions.h"
 
 #ifdef __cplusplus
 extern "C"

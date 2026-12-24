@@ -36,6 +36,7 @@ def build_node_class():
                 ("maintenance_prefix", "engineer:"),
                 ("require_stationary", True),
                 ("initial_authority", "LOCAL_HMI"),
+                ("manual_ok_codes", "E001,E002,E021"),        # 5.2.2: mất lidar, chạm bumper: chỉ khoá AUTO, lái tay vẫn đi (chậm)
             )
             for name, value in defaults:
                 self.declare_parameter(name, value)
@@ -55,6 +56,7 @@ def build_node_class():
                 bool(gp("teleop_heartbeat_required")),
                 float(gp("fork_timeout_s")),
             )
+            self.manual_ok = {c.strip() for c in str(gp("manual_ok_codes")).split(",") if c.strip()}
             self.throttle = ReportThrottle(5.0)
             self._last_mode_pub: tuple | None = None
             self._last_mode_time = 0.0
@@ -93,9 +95,9 @@ def build_node_class():
             self.modes.set_mission_active(active)
 
         def _on_errors(self, m: ActiveErrors) -> None:
-            auto = [e.code for e in m.errors if e.blocks & ErrorEvent.BLOCKS_AUTO]
-            manual = [e.code for e in m.errors if e.blocks & ErrorEvent.BLOCKS_MANUAL]
-            safety = [e.code for e in m.errors if e.error_class == ErrorEvent.CLASS_SAFETY]
+            auto = [e.code for e in m.errors if e.blocks & ErrorEvent.BLOCKS_AUTO or e.code in self.manual_ok]
+            manual = [e.code for e in m.errors if e.blocks & ErrorEvent.BLOCKS_MANUAL and e.code not in self.manual_ok]
+            safety = [e.code for e in m.errors if e.error_class == ErrorEvent.CLASS_SAFETY and e.code not in self.manual_ok]
             self.modes.set_errors(auto, manual, safety)
 
         def _on_set_mode(self, req, res):

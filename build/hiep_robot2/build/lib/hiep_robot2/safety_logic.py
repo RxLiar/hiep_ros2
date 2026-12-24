@@ -311,6 +311,49 @@ def gate(lin: float, ang: float, flags: Dict[str, bool], prof: Profile,
     return out_lin, out_ang
 
 
+ESCAPE_LIN, ESCAPE_ANG = 0.15, 0.30          # m/s, rad/s khi lái tay thoát kẹt
+ESCAPE_KEEP_M = 0.20                          # trong khoảng này không được tới gần vật thêm nữa
+
+
+def escape_gate(lin: float, ang: float, points: Optional[np.ndarray], prof: Profile, horizon_s: float = 1.0) -> Tuple[float, float]:
+    """5.1.2: người lái tay đưa xe ra khỏi chỗ kẹt khi đã có vật trong vùng dừng.
+
+    Không tắt vùng an toàn: đi chậm, và chỉ cho hướng mà trong `horizon_s` giây tới xe không tới gần thêm vật nào
+    trong khoảng ESCAPE_KEEP_M (đi thẳng: chỉ tính vật nằm trên lối đi của thân xe). Lệnh vừa đi vừa quay mà không được thì thử riêng đi thẳng, rồi riêng quay.
+    `points` = điểm lidar trong hệ thân xe, đã bỏ các tia trúng chính xe (relevant_points)."""
+    lin = max(-min(ESCAPE_LIN, prof.slow_linear_mps), min(min(ESCAPE_LIN, prof.slow_linear_mps), lin))
+    ang = max(-min(ESCAPE_ANG, prof.slow_angular_rps), min(min(ESCAPE_ANG, prof.slow_angular_rps), ang))
+    if points is None:
+        return 0.0, 0.0
+    x0, x1, y0, y1 = prof.footprint_rect()
+
+    def dist(px, py):
+        return np.hypot(np.maximum(np.maximum(x0 - px, px - x1), 0.0), np.maximum(np.maximum(y0 - py, py - y1), 0.0))
+
+    def ok(v, w):
+        if abs(v) <= EPS and abs(w) <= EPS:
+            return False
+        if len(points) == 0:
+            return True
+        px, py = points[:, 0], points[:, 1]
+        now = dist(px, py)
+        # đi thẳng: vật nằm ngoài lối thân xe quét qua (chừa 4 cm) thì chỉ lướt qua bên hông, vd men theo tường
+        hit = ((py > y0 - 0.04) & (py < y1 + 0.04)) if abs(w) <= EPS else np.ones(len(px), bool)
+        for k in range(1, 6):
+            t = horizon_s * k / 5.0
+            th = w * t
+            cx, cy = (v * t, 0.0) if abs(w) <= EPS else (v / w * math.sin(th), v / w * (1.0 - math.cos(th)))
+            c, s = math.cos(th), math.sin(th)
+            d = dist(c * (px - cx) + s * (py - cy), -s * (px - cx) + c * (py - cy))
+            if bool(np.any(hit & (d < ESCAPE_KEEP_M) & (d < now - 0.005))):
+                return False
+        return True
+    for v, w in ((lin, ang), (lin, 0.0), (0.0, ang)):
+        if ok(v, w):
+            return v, w
+    return 0.0, 0.0
+
+
 def state_name(flags: Dict[str, bool]) -> str:
     if flags.get("stop_front") or flags.get("stop_rear") or flags.get("stop_side"):
         return "stop"

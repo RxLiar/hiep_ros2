@@ -5,6 +5,7 @@ Remember: Nav2 and the teleop client must publish to /cmd_vel_auto and /cmd_vel_
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 
@@ -17,4 +18,8 @@ def generate_launch_description():
         Node(package="agv_control", executable="mode_manager_node", name="mode_manager", output="screen",
              parameters=[PathJoinSubstitution([gen, "mode_manager.yaml"]),
                          {"use_sim_time": LaunchConfiguration("use_sim_time")}]),
+        # 5.2.0: lái bằng tay cầm PS5. Chưa cắm tay cầm thì node chỉ ngồi chờ, không gửi lệnh nào.
+        DeclareLaunchArgument("gamepad", default_value="true"),
+        Node(package="agv_control", executable="gamepad_teleop_node", name="gamepad_teleop", output="screen",
+             condition=IfCondition(LaunchConfiguration("gamepad"))),
     ])

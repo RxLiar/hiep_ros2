@@ -6,8 +6,8 @@
 
 #include "agv_interfaces/msg/detail/mode_state__functions.h"
 #include "agv_interfaces/msg/detail/mode_state__type_support.h"
-#include "rosidl_typesupport_interface/macros.h"
 #include "agv_interfaces/msg/detail/mode_state__struct.h"
+#include "rosidl_typesupport_interface/macros.h"
 
 #ifdef __cplusplus
 extern "C"

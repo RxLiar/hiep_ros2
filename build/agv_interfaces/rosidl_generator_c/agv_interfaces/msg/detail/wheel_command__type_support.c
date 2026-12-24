@@ -4,10 +4,10 @@
 
 #include <string.h>
 
+#include "agv_interfaces/msg/detail/wheel_command__functions.h"
 #include "agv_interfaces/msg/detail/wheel_command__struct.h"
 #include "rosidl_typesupport_interface/macros.h"
 #include "agv_interfaces/msg/detail/wheel_command__type_support.h"
-#include "agv_interfaces/msg/detail/wheel_command__functions.h"
 
 #ifdef __cplusplus
 extern "C"

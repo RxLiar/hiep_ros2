@@ -439,6 +439,10 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/ament_index/resource_index/rust_packages" TYPE FILE FILES "/home/hiep0247/hiep_ros2/build/agv_interfaces/ament_cmake_index/share/ament_index/resource_index/rust_packages/agv_interfaces")
+endif()
+
+if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/agv_interfaces" TYPE DIRECTORY FILES "/home/hiep0247/hiep_ros2/build/agv_interfaces/rosidl_generator_rs/agv_interfaces/rust")
 endif()
 

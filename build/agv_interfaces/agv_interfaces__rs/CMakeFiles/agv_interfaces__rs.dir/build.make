@@ -69,14 +69,15 @@ include /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFi
 /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
 /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/build.rs
 /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/Cargo.toml
+/home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/msg.rs
+/home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/msg/rmw.rs
+/home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/srv.rs
+/home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/srv/rmw.rs
 
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/lib/rosidl_generator_rs/rosidl_generator_rs
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/lib/python3.12/site-packages/rosidl_generator_rs/__init__.py
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/action.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/action/rmw.rs.em
-rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/build.rs.em
-rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/Cargo.toml.em
-rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/lib.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/msg.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/msg/rmw.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/srv.rs.em
@@ -85,6 +86,26 @@ rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/templates/msg_rmw.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/templates/srv_idiomatic.rs.em
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: /opt/ros/jazzy/share/rosidl_generator_rs/resource/templates/srv_rmw.rs.em
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ConfigInfo.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ErrorEvent.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ActiveErrors.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/CommLink.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/CommHealth.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/WheelCommand.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/WheelState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ModeState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/Heartbeat.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/MissionState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/PioState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/PlcIoState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/PlcState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/PlcCmdResult.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/BmsState.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/srv/SetMode.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/srv/SetAuthority.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/srv/AcknowledgeError.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/srv/SoftEstop.idl
+rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/srv/TransferCommand.idl
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ConfigInfo.idl
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ErrorEvent.idl
 rosidl_generator_rs/agv_interfaces/rust/src/lib.rs: rosidl_adapter/agv_interfaces/msg/ActiveErrors.idl
@@ -147,10 +168,26 @@ rosidl_generator_rs/agv_interfaces/rust/build.rs: rosidl_generator_rs/agv_interf
 rosidl_generator_rs/agv_interfaces/rust/Cargo.toml: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
 	@$(CMAKE_COMMAND) -E touch_nocreate rosidl_generator_rs/agv_interfaces/rust/Cargo.toml
 
+rosidl_generator_rs/agv_interfaces/rust/src/msg.rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
+	@$(CMAKE_COMMAND) -E touch_nocreate rosidl_generator_rs/agv_interfaces/rust/src/msg.rs
+
+rosidl_generator_rs/agv_interfaces/rust/src/msg/rmw.rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
+	@$(CMAKE_COMMAND) -E touch_nocreate rosidl_generator_rs/agv_interfaces/rust/src/msg/rmw.rs
+
+rosidl_generator_rs/agv_interfaces/rust/src/srv.rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
+	@$(CMAKE_COMMAND) -E touch_nocreate rosidl_generator_rs/agv_interfaces/rust/src/srv.rs
+
+rosidl_generator_rs/agv_interfaces/rust/src/srv/rmw.rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
+	@$(CMAKE_COMMAND) -E touch_nocreate rosidl_generator_rs/agv_interfaces/rust/src/srv/rmw.rs
+
 agv_interfaces__rs: /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs
 agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/Cargo.toml
 agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/build.rs
 agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/lib.rs
+agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/msg.rs
+agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/msg/rmw.rs
+agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/srv.rs
+agv_interfaces__rs: rosidl_generator_rs/agv_interfaces/rust/src/srv/rmw.rs
 agv_interfaces__rs: /home/hiep0247/hiep_ros2/build/agv_interfaces/agv_interfaces__rs/CMakeFiles/agv_interfaces__rs.dir/build.make
 .PHONY : agv_interfaces__rs
 

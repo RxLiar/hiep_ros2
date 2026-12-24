@@ -147,9 +147,14 @@ def test_gate_blocks_local_start_only_while_acs_really_dispatches():
 
 
 def test_manual_mode_or_no_executive_uses_legacy_runner():
-    r = Rig(mode=1); w = r.w                                                   # robot MANUAL: executive sẽ từ chối -> dùng bộ cũ
+    # 5.1.2: robot MANUAL thì mode_manager bỏ mọi lệnh Nav2, gửi thẳng Nav2 xe cũng không chạy -> HMI xin về AUTO rồi giao executive
+    r = Rig(mode=1); w = r.w; asked = []; w.mode_request_signal.connect(asked.append)
     w._start_mission([dict(x) for x in WPS])
-    assert w._mission_running and not w._exec_run and r.nav.goals == [(1.0, 1.0)]
+    assert w._mission_running and asked[:1] == ["AUTO"] and r.nav.goals == [] and not w._exec_run
+    r.set_mode(0, 1); end = time.time() + 2
+    while time.time() < end and not w._exec_run:                                # HMI đợi 0,2 s cho executive cũng nhận tin AUTO
+        app.processEvents()
+    assert w._exec_run and r.nav.goals == []
     w._stop_mission()
     w2 = MainWindow(role="engineer"); w2.nav_client = FakeNav()               # chưa có executive nào
     w2._start_mission([dict(x) for x in WPS])

@@ -34,7 +34,7 @@ from agv_hmi.ui.v5 import theme as TH
 from agv_hmi.ui.v5.flags import flag_icon
 from agv_hmi.ui.v5.icons import Icon, paint_icon
 from agv_hmi.ui.v5.vehicle import VehicleView
-from agv_hmi.ui.v5.widgets import Btn, Card, Expander, Field, Label, Row, Seg, Select, Stepper, Switch, Tag, font
+from agv_hmi.ui.v5.widgets import set_enabled_tree, Btn, Card, Expander, Field, Label, Row, Seg, Select, Stepper, Switch, Tag, font
 from agv_hmi.version import APP_VERSION
 
 SECTIONS = ("sys", "net", "ctl", "task", "safe", "bat", "acc", "about", "adv")
@@ -171,6 +171,7 @@ class SettingsPage(QWidget):
     language_changed = pyqtSignal(str); touch_mode_changed = pyqtSignal(bool); fullscreen_changed = pyqtSignal(bool)
     open_page = pyqtSignal(int); mes_changed = pyqtSignal(dict); toast = pyqtSignal(str, str); charge_now = pyqtSignal()
     _link_done = pyqtSignal(bool, str)
+    gamepad_changed = pyqtSignal(dict)                        # 5.2
 
     def __init__(self, role: str = "operator", theme_mgr=None, level: str | None = None, embeds: dict | None = None):
         super().__init__()
@@ -432,6 +433,7 @@ class SettingsPage(QWidget):
             self._track_exp(p)
             r = Row("crosshair", T("Cập trạm"), T("Quãng vào theo từng phía"), go=True); r.clicked.connect(lambda: self.open("ctl.dock")); p.add(Card(r))
             self._lost_exp(p)
+            self._pad_exp(p)
             self._joy_exp(p)
             if "forklift" in self._emb:
                 r = Row("forklift", T("Càng nâng"), T("Chạy thử, độ cao, quãng vào pallet"), go=True); r.clicked.connect(lambda: self.open("ctl.fork")); p.add(Card(r))
@@ -518,8 +520,49 @@ class SettingsPage(QWidget):
         s = Select([(T("Tự trả khi xe rảnh"), "auto_idle"), (T("Chờ người bấm"), "operator")], NP.get(X, "handback_mode")); s.activated.connect(lambda _i: self._param_set(X, "handback_mode", s.value()))
         r = Row("", T("Trả quyền cho ACS"), "", s, sub=True); r.param = (X, "handback_mode", 1.0); e.add(r)
 
+    def _pad_exp(self, p):
+        """5.2: tay cầm PS5. Giá trị do chương trình tay cầm trên xe giữ (~/.agv/gamepad.json), ở đây chỉ hiện và gửi thay đổi."""
+        from agv_hmi.core.gamepad_view import GamepadView
+        e = self._e_pad = p.add(Expander("gamepad-2", T("Tay cầm lái xe"), T("Giữ L1 để lái, thêm R1 để chạy nhanh, R2 phanh"))); self._pad_w = {}
+        w = self._pad_w["enabled"] = Switch(True); w.toggled.connect(lambda on: self._pad_send("enabled", bool(on))); e.add(Row("", T("Cho phép tay cầm"), control=w, sub=True))
+        for k, t, lo, hi, u in (("v_normal", T("Tốc độ thường (L1)"), .05, 1.0, "m/s"), ("v_fast", T("Tốc độ nhanh (L1 + R1)"), .05, 1.5, "m/s"), ("w_normal", T("Quay thường (L1)"), .1, 1.0, "rad/s"), ("w_fast", T("Quay nhanh (L1 + R1)"), .1, 1.5, "rad/s")):
+            w = self._pad_w[k] = Stepper(lo, lo, hi, .05, 2, u); w.changed.connect(lambda v, kk=k: self._pad_send(kk, round(v, 2))); e.add(Row("", t, control=w, sub=True))
+        w = self._pad_w["steer"] = Select([(T("Cần phải"), "right"), (T("Cần trái"), "left")]); w.activated.connect(lambda _i: self._pad_send("steer", self._pad_w["steer"].value())); e.add(Row("", T("Quay bằng"), control=w, sub=True))
+        for k, t, d in (("wired", T("Tay cầm có dây"), T("Tắt nếu dùng bộ thu không dây: giữ cần yên quá 3 giây thì xe tạm dừng, phòng khi mất sóng")),
+                        ("swap", T("Đổi L1 R1 với L2 R2"), T("Bật khi nút trên tay cầm USB không khớp tên"))):
+            w = self._pad_w[k] = Switch(False); w.toggled.connect(lambda on, kk=k: self._pad_send(kk, bool(on))); e.add(Row("", t, d, control=w, sub=True))
+        self._pad_new, self._pad_hold_t = {}, 0.0
+        self._pad_t = QTimer(self); self._pad_t.setSingleShot(True); self._pad_t.setInterval(400); self._pad_t.timeout.connect(self._pad_flush)
+        self.set_gamepad(GamepadView())
+
+    def _pad_send(self, k, v): self._pad_new[k] = v; self._pad_t.start()
+
+    def _pad_flush(self):
+        import time
+        self.gamepad_changed.emit(self._pad_new); self._pad_new, self._pad_hold_t = {}, time.monotonic() + 1.0
+
+    def set_gamepad(self, g):
+        if not getattr(self, "_pad_w", None):
+            return
+        import time
+        text, tone = g.status(); self._e_pad.head.set_tag(text, tone)
+        on = g.alive()
+        for r in self._e_pad.rows:
+            if r.isEnabled() != on:
+                set_enabled_tree(r, on)
+        if not on or self._pad_new or time.monotonic() < self._pad_hold_t:
+            return                                             # người đang chỉnh: không ghi đè lên số vừa bấm
+        for k, v in g.cfg().items():
+            w = self._pad_w[k]
+            if isinstance(v, bool):
+                if w.isChecked() != v: w.blockSignals(True); w.setChecked(v); w.blockSignals(False); w._step(1.0 if v else 0.0)
+            elif k == "steer":
+                if w.value() != v: w.set_value(v)
+            elif abs(w.value() - v) > 1e-6:
+                w.box.blockSignals(True); w.setValue(v); w.box.blockSignals(False)
+
     def _joy_exp(self, p):
-        e = p.add(Expander("gamepad-2", T("Tay cầm lái"), T("Giữ nút an toàn mới chạy, thả ra là dừng"))); e.add(Row("", T("Cho phép tay cầm"), control=self._pref_switch("joy_enabled"), sub=True))
+        e = p.add(Expander("gamepad-2", T("Tay cầm khác"), T("Loại đi qua joy_node của ROS (/joy)"))); e.add(Row("", T("Cho phép tay cầm"), control=self._pref_switch("joy_enabled"), sub=True))
         for k, t, lo, hi, st, dec, u in (("joy_max_lin", T("Tốc độ thẳng"), .05, 1.5, .05, 2, "m/s"), ("joy_max_ang", T("Tốc độ quay"), .1, 2, .1, 1, "rad/s"), ("joy_deadman_button", T("Nút an toàn số"), 0, 20, 1, 0, ""),
                                          ("joy_lin_axis", T("Cần tiến lùi số"), 0, 10, 1, 0, ""), ("joy_ang_axis", T("Cần quay số"), 0, 10, 1, 0, "")):
             w = Stepper(float(prefs.get(k)), lo, hi, st, dec, u); w.changed.connect(lambda v, kk=k, d=dec: prefs.set(kk, int(v) if d == 0 else round(v, 2))); e.add(Row("", t, control=w, sub=True))

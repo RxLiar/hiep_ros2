@@ -1,5 +1,7 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v5.2.0: lái bằng tay cầm PS5 (agv_control/gamepad_teleop_node): giữ L1 để lái, L1 + R1 chạy nhanh, R2 phanh; HMI hiện tay cầm, pin, lý do xe không chạy; chỉnh tốc độ tay cầm trong Cài đặt.
+v5.1.2: chạm joystick là giành lái (tạm dừng chuyến, chuyển lái tay), thoát kẹt chậm trong vùng dừng, báo rõ vì sao không lái được; icon đúng trên thanh dock; Đội xe: sắp lại cụm làn đường ACS, báo khi tệp làn không khớp bản đồ.
 v5.1.1: cờ các nước ở chỗ chọn ngôn ngữ; logo nhúng sẵn trong mã; thanh trên khi chưa kết nối đổi từ xám sang xanh đậm.
 v5.1.0: nút ẩn xuống / phóng to / đóng ở góc trên phải (đóng thì hỏi lại); ảnh nhỏ đường đi trên từng thẻ lộ trình; trang Pin & sạc cho biết xe đã tự
         về sạc được chưa và thiếu gì, có nút Về sạc ngay; HMI theo đúng chuyến khi xe tự đi sạc rồi chạy tiếp; trạm gắn với bản đồ; đi tới trạm không
@@ -46,7 +48,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "5.1.1"
+APP_VERSION = "5.2.0"
 ROS_DISTRO = "ROS2 Jazzy"
 
 
