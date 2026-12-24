@@ -25,7 +25,7 @@ _add("acsg_no_map", "Map này chưa có mã Fleet/ACS — đăng ký hoặc chia
 _add("acsg_none", "ACS chưa có đồ thị cho map {} (chưa phát hành).", "ACS has no graph for map {} yet.")
 _add("acsg_info", "Map {} · đồ thị v{} · {} nút, {} làn", "Map {} · graph v{} · {} nodes, {} lanes")
 _add("acsg_show", "Hiện nút và làn ACS trên map", "Show ACS nodes and lanes")
-_add("acsg_snap", "Bắt điểm mới vào nút ACS (≤ 0,40 m)", "Snap new points to ACS nodes (≤ 0.40 m)")
+_add("acsg_snap", "Bắt vào nút ACS (≤ 0,40 m)", "Snap to ACS nodes (≤ 0.40 m)")
 _add("acsg_propose", "Đề xuất lộ trình lên ACS", "Propose route to ACS")
 _add("acsg_sent", "Đã gửi đề xuất, chờ ACS…", "Proposal sent, waiting for ACS…")
 _add("acsg_pending", "{} đề xuất đang chờ gửi (mất ACS)", "{} proposal(s) waiting (ACS offline)")

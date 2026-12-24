@@ -1,0 +1,62 @@
+[2.170s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_bms_can': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_bms_can/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_bms_can build --build-base /home/hiep0247/hiep_ros2/build/agv_bms_can/build install --record /home/hiep0247/hiep_ros2/build/agv_bms_can/install.log --install-scripts $base/lib/agv_bms_can --single-version-externally-managed install_data
+[2.494s] running egg_info
+[2.495s] creating ../../build/agv_bms_can/agv_bms_can.egg-info
+[2.512s] writing ../../build/agv_bms_can/agv_bms_can.egg-info/PKG-INFO
+[2.512s] writing dependency_links to ../../build/agv_bms_can/agv_bms_can.egg-info/dependency_links.txt
+[2.513s] writing entry points to ../../build/agv_bms_can/agv_bms_can.egg-info/entry_points.txt
+[2.513s] writing requirements to ../../build/agv_bms_can/agv_bms_can.egg-info/requires.txt
+[2.513s] writing top-level names to ../../build/agv_bms_can/agv_bms_can.egg-info/top_level.txt
+[2.513s] writing manifest file '../../build/agv_bms_can/agv_bms_can.egg-info/SOURCES.txt'
+[2.545s] reading manifest file '../../build/agv_bms_can/agv_bms_can.egg-info/SOURCES.txt'
+[2.546s] writing manifest file '../../build/agv_bms_can/agv_bms_can.egg-info/SOURCES.txt'
+[2.546s] running build
+[2.546s] running build_py
+[2.546s] creating /home/hiep0247/hiep_ros2/build/agv_bms_can/build
+[2.546s] creating /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib
+[2.547s] creating /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/dat_ten_cong_pin.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/tabos_link.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/tabos_check.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/bms_can_protocol.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/bms_can_node.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/tabos_bms_node.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.547s] copying agv_bms_can/tabos_protocol.py -> /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can
+[2.548s] running install
+[2.553s] running install_lib
+[2.572s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.572s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.572s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/dat_ten_cong_pin.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.572s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/tabos_link.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.572s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/tabos_check.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.572s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/bms_can_protocol.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.573s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/bms_can_node.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.573s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/tabos_bms_node.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.573s] copying /home/hiep0247/hiep_ros2/build/agv_bms_can/build/lib/agv_bms_can/tabos_protocol.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can
+[2.573s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/__init__.py to __init__.cpython-312.pyc
+[2.573s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/dat_ten_cong_pin.py to dat_ten_cong_pin.cpython-312.pyc
+[2.574s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/tabos_link.py to tabos_link.cpython-312.pyc
+[2.576s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/tabos_check.py to tabos_check.cpython-312.pyc
+[2.578s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/bms_can_protocol.py to bms_can_protocol.cpython-312.pyc
+[2.579s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/bms_can_node.py to bms_can_node.cpython-312.pyc
+[2.580s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/tabos_bms_node.py to tabos_bms_node.cpython-312.pyc
+[2.581s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can/tabos_protocol.py to tabos_protocol.cpython-312.pyc
+[2.584s] running install_data
+[2.584s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/share/ament_index
+[2.584s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/share/ament_index/resource_index
+[2.584s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/share/ament_index/resource_index/packages
+[2.584s] copying resource/agv_bms_can -> /home/hiep0247/hiep_ros2/install/agv_bms_can/share/ament_index/resource_index/packages
+[2.585s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_bms_can/share/agv_bms_can
+[2.585s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/share/agv_bms_can/config
+[2.585s] copying config/bms_can.yaml -> /home/hiep0247/hiep_ros2/install/agv_bms_can/share/agv_bms_can/config
+[2.585s] creating /home/hiep0247/hiep_ros2/install/agv_bms_can/share/agv_bms_can/launch
+[2.585s] copying launch/bms_can.launch.py -> /home/hiep0247/hiep_ros2/install/agv_bms_can/share/agv_bms_can/launch
+[2.585s] running install_egg_info
+[2.607s] Copying ../../build/agv_bms_can/agv_bms_can.egg-info to /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages/agv_bms_can-0.1.0-py3.12.egg-info
+[2.610s] running install_scripts
+[2.734s] Installing bms_can_node script to /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/agv_bms_can
+[2.734s] Installing dat_ten_cong_pin script to /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/agv_bms_can
+[2.734s] Installing tabos_bms_node script to /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/agv_bms_can
+[2.734s] Installing tabos_check script to /home/hiep0247/hiep_ros2/install/agv_bms_can/lib/agv_bms_can
+[2.734s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_bms_can/install.log'
+[2.810s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_bms_can' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_bms_can/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_bms_can/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_bms_can build --build-base /home/hiep0247/hiep_ros2/build/agv_bms_can/build install --record /home/hiep0247/hiep_ros2/build/agv_bms_can/install.log --install-scripts $base/lib/agv_bms_can --single-version-externally-managed install_data

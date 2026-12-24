@@ -405,3 +405,35 @@ def test_430_regenerative_current_is_not_charging():
     m = M.BatteryState(percentage=0.5, current=25.0); m.power_supply_status = 1
     n.subs["/agv/battery"](m); assert n._batt[1] == 25.0
     batt(n, 50, 25.0); assert n._batt[1] == 25.0                                    # node pin cũ không báo trạng thái
+
+
+# ── 5.1: ACS giữ quyền thì ACS gọi xe đi sạc ─────────────────
+def test_low_battery_under_acs_waits_for_acs_but_emergency_still_goes():
+    n, d = make_node()
+    from agv_interfaces.msg import ModeState
+    mode(n, 1); stations(n); n._authority = ModeState.AUTHORITY_ACS_AUTO
+    drive(n, 5, pct=20.0)
+    assert cur_order(n) is None and cstat(n)["state"] == "NORMAL" and cstat(n)["blocked"] == "acs", "ACS theo khoá đường, xe không tự đi"
+    n._authority = ModeState.AUTHORITY_LOCAL_HMI; drive(n, 3, pct=20.0)
+    assert cstat(n)["state"] in ("GOING", "CHARGING"), "mất ACS / quyền tại xe: tự về sạc như cũ"
+    n2, _ = make_node(); mode(n2, 1); stations(n2); n2._authority = ModeState.AUTHORITY_ACS_AUTO
+    drive(n2, 3, pct=11.0); assert cur_order(n2)["order_type"] == "CHARGE", "khẩn cấp: không chờ ACS nữa"
+
+
+def test_go_charge_action_reports_the_station_name():
+    n, d = setup(); stations(n, [dict(ST[0], name="Sạc A")])
+    hmi_action(n, "GO_CHARGE"); drive(n, 2, pct=60.0)
+    assert cur_order(n)["order_type"] == "CHARGE" and cstat(n)["state"] in ("GOING", "CHARGING") and cstat(n)["target"] == "Sạc A"
+
+
+def test_hien_ten_tram_khi_lenh_sac_do_hmi_gui():
+    """5.1: lệnh sạc gửi từ HMI (không qua bộ tự về sạc) vẫn báo đúng tên trạm, không hiện tên trạm của lần trước."""
+    n, _ = setup()
+    n._charge_target = "Trạm cũ"
+    o = {"order_id": "HMI-1", "order_type": "CHARGE", "steps": [
+        {"step_id": "S1", "action": "NAVIGATE", "station_id": "Sạc tay", "pose": {"x": 1.0, "y": 0.0, "yaw": 0.0}, "released": True},
+        {"step_id": "S2", "action": "CHARGE_START", "station_id": "Sạc tay", "released": True}]}
+    n.subs["/agv/hmi/order_raw"](M.String(data=json.dumps(o)))
+    drive(n, 1, pct=60)
+    s = cstat(n)
+    assert (s["state"], s["target"]) == ("GOING", "Sạc tay")

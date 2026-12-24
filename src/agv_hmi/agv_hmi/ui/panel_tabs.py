@@ -47,6 +47,7 @@ class PanelTabs(QWidget):
             bl.addWidget(b, 1)
             sa = QScrollArea()
             sa.setWidgetResizable(True)
+            sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             sa.setFrameShape(QFrame.Shape.NoFrame)
             inner = QWidget()
             lay = QVBoxLayout(inner)

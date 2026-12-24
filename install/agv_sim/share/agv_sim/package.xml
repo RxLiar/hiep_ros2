@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>agv_sim</name>
+  <version>0.1.0</version>
+  <description>Xe giả nhẹ (không cần Gazebo): động học + hai lidar, chạy với Nav2, safety, docking, executive thật</description>
+  <maintainer email="gaphan247@gmail.com">hiep0247</maintainer>
+  <license>MIT</license>
+  <depend>rclpy</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>agv_interfaces</depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>mec_mobile_navigation</exec_depend>
+  <exec_depend>mec_mobile_description</exec_depend>
+  <exec_depend>agv_control</exec_depend>
+  <exec_depend>agv_docking</exec_depend>
+  <exec_depend>agv_executive</exec_depend>
+  <exec_depend>hiep_robot2</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

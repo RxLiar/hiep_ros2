@@ -44,17 +44,16 @@ class DashboardWidget(QWidget):
         lay = QGridLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setHorizontalSpacing(10); lay.setVerticalSpacing(10)
-        self._c_speed, self._c_dist, self._c_time = _Card("⚡"), _Card("📏"), _Card("⏱")
-        self._c_batt, self._c_miss, self._c_cargo, self._c_alarm = _Card("🔋"), _Card("🧭"), _Card("📦"), _Card("🔔")
-        self._c_safety = _Card("🛡")
+        self._c_speed, self._c_dist, self._c_time = _Card(""), _Card(""), _Card("")
+        self._c_batt, self._c_miss, self._c_cargo, self._c_alarm = _Card(""), _Card(""), _Card(""), _Card("")
+        self._c_safety = _Card("")
         self._safety = None
         cards = (self._c_speed, self._c_dist, self._c_time, self._c_alarm,
                  self._c_batt, self._c_miss, self._c_cargo, self._c_safety)
         for i, c in enumerate(cards):
             lay.addWidget(c, i // 4, i % 4)
         self.diagram = VehicleDiagram()
-        lay.addWidget(self.diagram, 0, 4, 2, 2)
-        lay.setColumnStretch(4, 2)
+        self.diagram.setParent(self); self.diagram.hide()                      # 5.0: hình xe nằm ở Trang chủ
         self._t = QTimer(self); self._t.timeout.connect(self._tick); self._t.start(1000)
         self._stats_t = QTimer(self); self._stats_t.timeout.connect(self.refresh_stats); self._stats_t.start(15000)
         self._missions = 0; self._cargo = 0

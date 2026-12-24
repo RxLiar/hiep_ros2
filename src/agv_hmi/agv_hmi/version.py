@@ -1,5 +1,12 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v5.1.1: cờ các nước ở chỗ chọn ngôn ngữ; logo nhúng sẵn trong mã; thanh trên khi chưa kết nối đổi từ xám sang xanh đậm.
+v5.1.0: nút ẩn xuống / phóng to / đóng ở góc trên phải (đóng thì hỏi lại); ảnh nhỏ đường đi trên từng thẻ lộ trình; trang Pin & sạc cho biết xe đã tự
+        về sạc được chưa và thiếu gì, có nút Về sạc ngay; HMI theo đúng chuyến khi xe tự đi sạc rồi chạy tiếp; trạm gắn với bản đồ; đi tới trạm không
+        khởi động lại Nav2; không chạy hai bộ an toàn cùng lúc.
+v5.0.0: giao diện mới: menu 6 mục, thanh trạng thái một câu, Trang chủ vẽ xe theo cấu hình băng tải, Cài đặt kiểu Windows 11, sáng / tối,
+        co giãn cửa sổ bằng chuột; tài khoản admin (kỹ sư) và amr (nâng cao); đủ 5 thứ tiếng, đổi ngôn ngữ tại chỗ; số băng tải, cảm biến, hướng lăn,
+        tốc độ băng tải đặt được trên HMI; tham số Nav2, executive, cầu MQTT chỉnh trong Cài đặt; MES đọc trạng thái xe qua HTTP (tắt sẵn).
 v4.34.0: cài như ứng dụng Linux (ros2 run agv_hmi install_app): icon trong menu và trên màn hình nền, nhật ký, báo lỗi khi không mở được.
 v4.33.0: lỗi driver KEYA hiện bằng chữ (trái / phải, tên lỗi), báo khi node tự tắt cả hai motor và khi chưa khai báo tỉ số truyền;
         không còn báo lỗi nhầm lúc motor đang tắt.
@@ -39,7 +46,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "4.34.0"
+APP_VERSION = "5.1.1"
 ROS_DISTRO = "ROS2 Jazzy"
 
 

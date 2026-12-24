@@ -143,6 +143,8 @@ class TransferEditor(QGroupBox):
 
     def set_transfer(self, t: dict):
         t = RM.normalize_transfer(t)
+        self._extra = {d["id"]: {k: d[k] for k in ("flow", "sensors", "speed_pct", "pins")} for d in t["devices"]}     # 5.0
+        self._layout_kind = t["layout"]
         self._loading = True
         by_id = {d["id"]: d for d in t["devices"]}
         self._n = max(by_id) if by_id else 1
@@ -158,7 +160,7 @@ class TransferEditor(QGroupBox):
         self._loading = False
 
     def transfer(self) -> dict:
-        devs = [r.get() for r in self._rows[: self._n]]
+        devs = [{**self._extra.get(r.did, {}), **r.get()} for r in self._rows[: self._n]]
         dock = {s: {"approach": "forward" if s == "front" else "reverse",
                     "approach_dist_m": round(self._dist[s].value(), 3)} for s in RM.SIDES}
-        return RM.normalize_transfer(copy.deepcopy({"devices": devs, "dock": dock}))
+        return RM.normalize_transfer(copy.deepcopy({"devices": devs, "dock": dock, "layout": self._layout_kind}))

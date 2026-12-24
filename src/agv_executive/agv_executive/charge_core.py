@@ -192,6 +192,7 @@ class ChargeInputs:
     in_charge_step: bool = False             # MissionState == CHARGING (đã tới trạm, đang ở bước CHARGE_START)
     at_boundary: bool = False                # đang ở ranh giới waypoint, chưa bắt đầu bước kế (an toàn để bỏ)
     stations_available: bool = True
+    acs_manages: bool = False                # 5.1: ACS đang nối và giữ quyền điều phối -> ACS gọi xe đi sạc theo khoá đường của cả đội
 
 
 @dataclass
@@ -338,6 +339,9 @@ class ChargeController:
                 self._begin_abandon_and_go(i, cmds, emergency=True)
                 return cmds
             # low
+            if i.acs_manages:                                    # 5.1: xe tự đi thì không theo khoá đường của ACS; chỉ tự đi khi khẩn cấp
+                self.blocked = "acs"
+                return cmds
             if not i.has_order:
                 self._go(now, cmds, emergency=False)
             else:

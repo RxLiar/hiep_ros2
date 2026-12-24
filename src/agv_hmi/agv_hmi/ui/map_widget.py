@@ -19,31 +19,32 @@ from agv_hmi.core.map_editor import MapEditor, snap_angle, WALL, FREE, UNKNOWN
 from agv_hmi.ui import route_style as RS
 from PyQt6.QtCore import Qt, QEvent, QPoint, QPointF, QRectF, QLineF, QTimer, pyqtSignal
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 #                                               ^^^^^ FIX 2: thêm QRectF, bỏ inline import trong _draw_robot()
 
 
 ROBOT_L = 1.800
 ROBOT_W = 0.700
 
-C_BG         = QColor(13,  17,  23)
-C_ROBOT_FILL = QColor(55,  138, 221, 200)
-C_ROBOT_EDGE = QColor(255, 255, 255, 220)
-C_ARROW      = QColor(248, 81,  73)
-C_SCAN       = QColor(50,  220, 120, 150)
-C_GOAL_DONE  = QColor(63,  185, 80)
-C_GOAL_CURR  = QColor(88,  166, 255)
-C_GOAL_END   = QColor(248, 81,  73)
-C_POSE_EST   = QColor(230, 179, 65,  200)
-C_NAV_PATH   = QColor(63,  185, 80,  180)
+C_BG         = qn(13,  17,  23)
+C_ROBOT_FILL = qn(55,  138, 221, 200)
+C_ROBOT_EDGE = qn(255, 255, 255, 220)
+C_ARROW      = qn(248, 81,  73)
+C_SCAN       = qn(50,  220, 120, 150)
+C_GOAL_DONE  = qn(63,  185, 80)
+C_GOAL_CURR  = qn(88,  166, 255)
+C_GOAL_END   = qn(248, 81,  73)
+C_POSE_EST   = qn(230, 179, 65,  200)
+C_NAV_PATH   = qn(63,  185, 80,  180)
 
 # Map palette (soft, high-contrast walls)
 C_MAP_UNKNOWN = (30, 35, 44)
 C_MAP_FREE    = (232, 236, 242)
 C_MAP_OCC     = (17, 21, 28)
-C_WALL        = QColor(17, 21, 28)
-C_GRID_MINOR  = QColor(0, 0, 0, 22)
-C_GRID_MAJOR  = QColor(0, 0, 0, 55)
-C_MEASURE     = QColor(255, 196, 61)
+C_WALL        = qn(17, 21, 28)
+C_GRID_MINOR  = qn(0, 0, 0, 22)
+C_GRID_MAJOR  = qn(0, 0, 0, 55)
+C_MEASURE     = qn(255, 196, 61)
 
 MODE_GOAL = "goal"
 MODE_POSE = "pose"
@@ -53,9 +54,9 @@ MODE_EDIT = "edit"                 # 4.9.0: manual map editing (brush / eraser /
 
 EDIT_TOOLS = ("wall", "erase", "unknown", "line", "rect_clear", "rect_wall")
 _EDIT_VALUE = {"wall": WALL, "erase": FREE, "unknown": UNKNOWN}
-_EDIT_COLOR = {"wall": QColor(240, 246, 252, 230), "erase": QColor(63, 185, 80, 230),
-               "unknown": QColor(139, 148, 158, 230), "line": QColor(248, 81, 73, 230),
-               "rect_clear": QColor(63, 185, 80, 230), "rect_wall": QColor(248, 81, 73, 230)}
+_EDIT_COLOR = {"wall": qn(240, 246, 252, 230), "erase": qn(63, 185, 80, 230),
+               "unknown": qn(139, 148, 158, 230), "line": qn(248, 81, 73, 230),
+               "rect_clear": qn(63, 185, 80, 230), "rect_wall": qn(248, 81, 73, 230)}
 
 
 class MapWidget(QWidget):
@@ -229,14 +230,14 @@ class MapWidget(QWidget):
         painter.save()
         for z in self._zones:
             keep = z["kind"] == "keepout"
-            col = QColor(248, 81, 73) if keep else QColor(240, 136, 62)
+            col = qn(248, 81, 73) if keep else qn(240, 136, 62)
             poly = QPolygon([QPoint(int(x), int(y)) for x, y in (self._w2px(px, py) for px, py in z["pts"])])
             painter.setPen(QPen(col, max(1.5, 2 / self._zoom)))
             fill = QColor(col); fill.setAlpha(70)
             painter.setBrush(QBrush(fill))
             painter.drawPolygon(poly)
         if self._zone_draft:
-            col = QColor(248, 81, 73) if self._zone_kind == "keepout" else QColor(240, 136, 62)
+            col = qn(248, 81, 73) if self._zone_kind == "keepout" else qn(240, 136, 62)
             pts = [QPointF(*self._w2px(x, y)) for x, y in self._zone_draft]
             painter.setPen(QPen(col, max(1.5, 2 / self._zoom), Qt.PenStyle.DashLine))
             for a, b in zip(pts, pts[1:]):
@@ -444,7 +445,7 @@ class MapWidget(QWidget):
             # trục y màn hình hướng XUỐNG -> đảo dấu sin (chỗ hay gây nhầm chiều quay)
             hx, hy = math.cos(yaw), -math.sin(yaw)
             ex, ey = px + L * hx, py + L * hy
-            col = QColor("#F59E0B") if dock else QColor("#06B6D4") if fixed else QColor(100, 116, 139, 230)
+            col = qc("#F59E0B") if dock else qc("#06B6D4") if fixed else qn(100, 116, 139, 230)
             pen = QPen(col, 2.6 if fixed or dock else 1.8)
             pen.setCosmetic(True)
             if not fixed and not dock:
@@ -486,14 +487,14 @@ class MapWidget(QWidget):
             except (KeyError, TypeError, ValueError):
                 continue
         painter.save()
-        pen = QPen(QColor(45, 212, 191, 170), max(1.0, 2.0 * k))
+        pen = QPen(qn(45, 212, 191, 170), max(1.0, 2.0 * k))
         pen.setStyle(Qt.PenStyle.DashLine)
         painter.setPen(pen)
         for e in self._acs_edges:
             a, b = pos.get(str(e.get("u"))), pos.get(str(e.get("v")))
             if a and b:
                 if e.get("forbidden"):
-                    painter.setPen(QPen(QColor(239, 68, 68, 160), max(1.0, 2.0 * k), Qt.PenStyle.DotLine))
+                    painter.setPen(QPen(qn(239, 68, 68, 160), max(1.0, 2.0 * k), Qt.PenStyle.DotLine))
                     painter.drawLine(QPointF(*a), QPointF(*b))
                     painter.setPen(pen)
                 else:
@@ -508,10 +509,10 @@ class MapWidget(QWidget):
             if not p:
                 continue
             col = RS.TYPE_COLOR.get(ACS_TO_HMI.get(str(n.get("type")), "work"), RS.TYPE_COLOR["work"])
-            painter.setBrush(QBrush(QColor(255, 255, 255, 200)))
+            painter.setBrush(QBrush(qn(255, 255, 255, 200)))
             painter.setPen(QPen(col, max(1.0, 2.0 * k)))
             painter.drawEllipse(QPointF(*p), r, r)
-            painter.setPen(QPen(QColor(45, 212, 191, 220)))
+            painter.setPen(QPen(qn(45, 212, 191, 220)))
             painter.drawText(QPointF(p[0] + r * 1.3, p[1] - r * 1.1), str(n.get("label") or n.get("id")))
         painter.restore()
 
@@ -637,17 +638,17 @@ class MapWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
-        painter.fillRect(self.rect(), C_BG)
+        painter.fillRect(self.rect(), qn(13, 17, 23))
 
         if self._pixmap is None or self._pixmap.isNull():
-            painter.setPen(QPen(QColor(139, 148, 158)))
+            painter.setPen(QPen(qn(139, 148, 158)))
             fnt = QFont()
             fnt.setPixelSize(14)
             painter.setFont(fnt)
             painter.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignCenter,
-                T("Chờ map...\n(SLAM đang chạy hoặc load file)"),
+                T("Chưa có bản đồ"),
             )
             return
 
@@ -919,7 +920,7 @@ class MapWidget(QWidget):
         if self._mode != MODE_EDIT or self._editor is None or self._edit_cur is None:
             return
         tool = self._edit_tool
-        col = _EDIT_COLOR.get(tool, QColor(255, 255, 255))
+        col = _EDIT_COLOR.get(tool, qn(255, 255, 255))
         cells = self._brush_cells()
 
         def px(u, v):
@@ -965,9 +966,9 @@ class MapWidget(QWidget):
         f = QFont(); f.setPixelSize(12); f.setBold(True); painter.setFont(f)
         tw = painter.fontMetrics().horizontalAdvance(text) + 16
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(13, 17, 23, 215)))
+        painter.setBrush(QBrush(qn(13, 17, 23, 215)))
         painter.drawRoundedRect(QRectF(10, 10, tw, 24), 6, 6)
-        painter.setPen(QColor(230, 237, 243))
+        painter.setPen(qn(230, 237, 243))
         painter.drawText(QRectF(10, 10, tw, 24), Qt.AlignmentFlag.AlignCenter, text)
         painter.restore()
 
@@ -981,12 +982,12 @@ class MapWidget(QWidget):
             if px_per_m * cand >= 70:
                 break
         length = px_per_m * meters
-        x0, y0 = 16, self.height() - 22
+        x0, y0 = self.width() - length - 58, self.height() - 22
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 130))
+        painter.setBrush(qn(0, 0, 0, 130))
         painter.drawRoundedRect(QRectF(x0 - 8, y0 - 18, length + 16 + 38, 30), 6, 6)
-        pen = QPen(QColor(255, 255, 255, 230), 2)
+        pen = QPen(qn(255, 255, 255, 230), 2)
         painter.setPen(pen)
         painter.drawLine(QLineF(x0, y0, x0 + length, y0))
         painter.drawLine(QLineF(x0, y0 - 5, x0, y0 + 5))
@@ -1007,7 +1008,7 @@ class MapWidget(QWidget):
         x0, y0 = self.width() - mw - 12, 12
         painter.save()
         painter.setOpacity(0.92)
-        painter.fillRect(x0 - 3, y0 - 3, mw + 6, mh + 6, QColor(13, 17, 23, 220))
+        painter.fillRect(x0 - 3, y0 - 3, mw + 6, mh + 6, qn(13, 17, 23, 220))
         painter.drawPixmap(x0, y0, mw, mh, self._pixmap)
         bs = self._base_scale() * self._zoom
         # visible rectangle in map-pixel coordinates
@@ -1016,7 +1017,7 @@ class MapWidget(QWidget):
         vx1 = (self.width() - self._pan_x) / bs
         vy1 = (self.height() - self._pan_y) / bs
         sx, sy = mw / self._map_w, mh / self._map_h
-        painter.setPen(QPen(QColor(88, 166, 255), 1.5))
+        painter.setPen(QPen(qn(88, 166, 255), 1.5))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(QRectF(x0 + max(0, vx0) * sx, y0 + max(0, vy0) * sy,
                                 (min(self._map_w, vx1) - max(0, vx0)) * sx,
@@ -1024,7 +1025,7 @@ class MapWidget(QWidget):
         rx, ry = self._w2px(self.robot_x, self.robot_y)
         b0 = self._base_scale()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(248, 81, 73)))
+        painter.setBrush(QBrush(qn(248, 81, 73)))
         painter.drawEllipse(QPointF(x0 + rx / b0 * sx, y0 + ry / b0 * sy), 3, 3)
         painter.restore()
 
@@ -1071,7 +1072,7 @@ class MapWidget(QWidget):
 
         # Chấm nhỏ tại mỗi điểm (mỗi 5 điểm 1 chấm để không quá dày)
         dot_r = max(1.5, 2.5 / self._zoom)
-        painter.setBrush(QBrush(QColor(63, 185, 80, 120)))
+        painter.setBrush(QBrush(qn(63, 185, 80, 120)))
         painter.setPen(Qt.PenStyle.NoPen)
         for wx, wy in self._nav_path[::5]:
             px, py = self._w2px(wx, wy)
@@ -1101,14 +1102,14 @@ class MapWidget(QWidget):
 
         r_unc = max(20, int(28 / self._zoom))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(50, 220, 120, 80),
+        painter.setPen(QPen(qn(50, 220, 120, 80),
                             max(1, 1.5 / self._zoom),
                             Qt.PenStyle.DashLine))
         painter.drawEllipse(QPointF(epx, epy), r_unc, r_unc)
 
         r_dot = max(5, int(7 / self._zoom))
         painter.setBrush(QBrush(C_POSE_EST))
-        painter.setPen(QPen(QColor(0, 0, 0, 160), max(1, 1.5 / self._zoom)))
+        painter.setPen(QPen(qn(0, 0, 0, 160), max(1, 1.5 / self._zoom)))
         painter.drawEllipse(QPointF(epx, epy), r_dot, r_dot)
 
         arrow_len = r_unc + max(12, int(18 / self._zoom))
@@ -1136,7 +1137,7 @@ class MapWidget(QWidget):
         # FIX 2: QRectF đã import ở đầu file, không cần import inline
         if self._safety:
             from agv_hmi.core import robot_profile as _RP
-            for kind, col in (("slow", QColor(240, 136, 62)), ("stop", QColor(248, 81, 73))):
+            for kind, col in (("slow", qn(240, 136, 62)), ("stop", qn(248, 81, 73))):
                 x0, x1, y0, y1 = _RP.zone_rect(self._safety, kind)
                 painter.setPen(QPen(col, max(1.0, 1.5 / self._zoom), Qt.PenStyle.DashLine))
                 fill = QColor(col); fill.setAlpha(30)
@@ -1144,15 +1145,15 @@ class MapWidget(QWidget):
                 # painter y points to the robot's right: base-frame y (left +) is flipped
                 painter.drawRect(QRectF(x0 * ppm, -y1 * ppm, (x1 - x0) * ppm, (y1 - y0) * ppm))
         body = QRectF(cxo - rl / 2, -rw / 2, rl, rw)
-        painter.setBrush(QBrush(QColor(55, 138, 221, 210)))
-        painter.setPen(QPen(QColor(255, 255, 255, 200),
+        painter.setBrush(QBrush(qn(55, 138, 221, 210)))
+        painter.setPen(QPen(qn(255, 255, 255, 200),
                             max(1, 1.5 / self._zoom)))
         painter.drawRoundedRect(body, rw * 0.18, rw * 0.18)
 
         # ── 4 bánh xe ────────────────────────────────────────────────
         wheel_w     = max(2, rw * 0.18)
         wheel_h     = max(3, rl * 0.22)
-        wheel_color = QColor(30, 30, 40, 220)
+        wheel_color = qn(30, 30, 40, 220)
         painter.setBrush(QBrush(wheel_color))
         painter.setPen(Qt.PenStyle.NoPen)
         for wx_off, wy_off in [
@@ -1170,7 +1171,7 @@ class MapWidget(QWidget):
 
         # ── Mũi tên hướng ────────────────────────────────────────────
         arrow_len = int(cxo + rl / 2 + max(8, 12 / self._zoom))
-        pen_arrow = QPen(QColor(248, 81, 73), max(2, 3 / self._zoom))
+        pen_arrow = QPen(qn(248, 81, 73), max(2, 3 / self._zoom))
         pen_arrow.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen_arrow)
         painter.drawLine(QPointF(0, 0), QPointF(arrow_len, 0))
@@ -1180,7 +1181,7 @@ class MapWidget(QWidget):
         pts  = [QPoint(tip, 0),
                 QPoint(tip - head, -head // 2),
                 QPoint(tip - head,  head // 2)]
-        painter.setBrush(QBrush(QColor(248, 81, 73)))
+        painter.setBrush(QBrush(qn(248, 81, 73)))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawPolygon(QPolygon(pts))
 
@@ -1188,7 +1189,7 @@ class MapWidget(QWidget):
 
     def _draw_pose_mode_banner(self, painter: QPainter):
         banner_h = 32
-        painter.fillRect(0, 0, self.width(), banner_h, QColor(40, 20, 0, 200))
+        painter.fillRect(0, 0, self.width(), banner_h, qn(40, 20, 0, 200))
         painter.setPen(QPen(C_POSE_EST, 2))
         painter.drawLine(0, banner_h - 1, self.width(), banner_h - 1)
 

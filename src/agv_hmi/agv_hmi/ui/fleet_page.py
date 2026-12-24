@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QSizePolicy
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -68,6 +69,9 @@ class FleetPage(QWidget):
         self._build()
         self._refresh_map_combo()
         self._populate_route_combos()
+        from agv_hmi.ui.v5.fit import fit
+        fit(self); self._share_btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)            # 5.0
+        self._detail_panel.set_collapsed(True, animate=False, persist=False)     # mở khi chọn một xe
 
     def _build(self) -> None:
         outer = QVBoxLayout(self)
@@ -544,6 +548,8 @@ class FleetPage(QWidget):
         self._map_widget.set_selected_robot(self._selected_robot_id)
         robot = next((r for r in self._filtered_robots() if r.get("robot_id") == self._selected_robot_id), None)
         self._render_detail(robot)
+        if robot is not None and self._detail_panel.is_collapsed():
+            self._detail_panel.set_collapsed(False, persist=False)
 
     def _render_detail(self, robot: dict | None) -> None:
         if not robot:

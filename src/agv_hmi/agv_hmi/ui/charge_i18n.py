@@ -76,3 +76,15 @@ _add("bc_blocked_no_station", "🔋 Pin {}% thấp nhưng chưa có trạm sạc
 _add("bc_hold", "✅ Đã sạc xong (pin {}%) — robot rảnh chờ lệnh; chương trình tự chủ không tự chạy lại",
      "✅ Charged (battery {}%) — robot idle and waiting; the standalone program will not restart by itself")
 _add("bc_charged", "✅ Đã sạc đầy — pin {}%", "✅ Fully charged — battery {}%")
+
+_add("bc_blocked_acs", "🔋 Pin {}% đang thấp. ACS sẽ gọi xe đi sạc", "🔋 Battery {}% is low. ACS will send the robot to charge",
+     "🔋 배터리 {}% 부족. ACS가 충전을 지시합니다", "🔋 残量 {}% が低下しています。ACS が充電を指示します", "🔋 电量 {}% 偏低，ACS 将安排充电")
+_add("cs_hint_contact",
+     "Đầu nối X20 của PLC nhận +24 V khi xe đã chạm trạm sạc (firmware 0.7.0 trở lên). Muốn dùng: chọn PLC sensor_mask, bit 8. "
+     "Không chọn thì xe nhận biết đang sạc bằng dòng sạc của pin.",
+     "PLC terminal X20 gets +24 V when the robot touches the charger (firmware 0.7.0 or newer). To use it, choose PLC sensor_mask, bit 8. "
+     "Otherwise the robot tells it is charging from the battery current.",
+     "로봇이 충전기에 닿으면 PLC X20 단자에 +24 V가 들어옵니다(펌웨어 0.7.0 이상). 사용하려면 PLC sensor_mask, 비트 8을 선택하세요. 선택하지 않으면 배터리 전류로 충전 여부를 판단합니다.",
+     "充電器に接触すると PLC の X20 端子に +24 V が入ります（ファームウェア 0.7.0 以降）。使う場合は PLC sensor_mask、ビット 8 を選択します。選ばない場合はバッテリー電流で充電中かどうかを判断します。",
+     "机器人接触充电器时，PLC 的 X20 端子会得到 +24 V（固件 0.7.0 及以上）。如需使用，请选择 PLC sensor_mask、位 8。不选则根据电池电流判断是否在充电。")
+_add("bc_going_manual", "🔋 Pin {}%, đang về trạm sạc {}", "🔋 Battery {}%, heading to charger {}", "🔋 배터리 {}%, 충전기 {}(으)로 이동 중", "🔋 残量 {}%、充電ステーション {} へ移動中", "🔋 电量 {}%，正在前往充电站 {}")

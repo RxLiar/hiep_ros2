@@ -1,0 +1,64 @@
+keya_driver_bridge:
+  ros__parameters:
+    # Real robot: ROS -> USB-RS485 adapter -> KEYA driver (no Mega in the traction path).
+    # 4.33: khung lệnh theo tài liệu KYDAS-S2A V2.3 (KYDAS4402A). RS485: chân 21 = A, 22 = B, 28 = S-GND; RS232: 23 = TX, 24 = RX, 28 = S-GND.
+    # Driver phải đặt đúng kiểu điều khiển bằng phần mềm KEYA: tham số 0019 = 7 (RS485) hoặc 3 (RS232).
+    # Recommended Linux setup: create udev alias /dev/keya_driver for the adapter.
+    serial_port: /dev/keya_driver
+    baudrate: 115200
+    serial_timeout: 0.03
+    reconnect_period: 2.0
+    telemetry_timeout: 0.7
+    transport: rs485              # rs232 | rs485
+    rs485_id: 1                   # tham số 0018 của driver
+    reply_timeout: 0.012          # s, chờ câu trả lời trước khi gửi khung kế tiếp (RS485 nửa song công)
+    # Bộ chuyển USB-RS485 dội lại lệnh thì node tự nhận ra; đặt true để ép lọc.
+    rs485_echo_filter: false
+
+    # Manual specifies continuous command interval >20 ms and <500 ms.
+    # 40 Hz = 25 ms.
+    command_rate: 40.0
+    command_timeout: 0.25
+    # false = motors stay disabled until the HMI "Motor enable" button (or
+    # `ros2 service call /motor_enable std_srvs/srv/SetBool "{data: true}"`).
+    arm_on_start: false
+
+    # Software e-stop interlock published by the Mega2560 PLC bridge. Pressing it
+    # disables + latches the output; an operator must re-enable. The real
+    # e-stop must still cut driver power in hardware.
+    estop_topic: /agv/estop_hw
+
+    # Ignore encoder deltas implying a wheel speed above this (m/s) - driver reset.
+    # 4.25: phải lớn hơn tốc độ bánh tối đa (2.2 m/s) — bản cũ 2.0 sẽ loại nhầm odometry khi chạy 2 m/s.
+    encoder_jump_speed_limit: 3.3
+
+    # 4.25: trần điều khiển 2.0 m/s; tốc độ thực do safety_monitor (speed_guard) giới hạn theo khoảng trống.
+    # Khi chạy qua robot_edge_bringup, agv_config generate ghi đè các giá trị này từ motion.*
+    max_linear_speed: 2.0
+    max_angular_speed: 1.0
+    max_wheel_speed: 2.2
+
+    # 4.33: khai báo trong agv_config (config/models/tbd_amra.yaml, mục drive và robot) rồi chạy generate; file sinh ra ghi đè các số dưới đây.
+    # gear_ratio = 0: chưa khai báo, node không cho bật motor.
+    wheel_radius: 0.10
+    wheel_separation: 0.50
+    gear_ratio: 0.0                 # motor revolutions / wheel revolution
+    rated_speed_rpm: 1500.0         # must match value configured in KEYA software
+
+    # V1.8 manual example: 2500 PPR encoder x4 = 10000 counts/rev.
+    # Confirm the actual KEYA motor encoder and driver configuration.
+    encoder_counts_per_motor_rev: 10000.0
+
+    # Flip a sign to -1.0 if installation direction is opposite.
+    motor1_command_sign: 1.0
+    motor2_command_sign: 1.0
+    motor1_encoder_sign: 1.0
+    motor2_encoder_sign: 1.0
+
+    current_scale_a_per_unit: 1.0   # tài liệu V2.3: "00 01" = 1 A
+
+    cmd_vel_topic: /cmd_vel_safe
+    wheel_odom_topic: /wheel/odom
+    odom_alias_topic: /odom        # 4.32: bản sao cho EKF / safety / docking ("" = tắt)
+    odom_frame: odom
+    base_frame: base_footprint

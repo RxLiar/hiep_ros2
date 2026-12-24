@@ -2,11 +2,11 @@
 sửa map, thanh trạng thái nhiệm vụ…). Giữ nguyên các chỗ {} / {0} như bản tiếng Anh.
 Bản dịch do Claude viết, CHƯA được người Hàn rà — nên nhờ người bản ngữ đọc lại trước khi giao khách."""
 KO = {
+    "hw_safety": "안전 감시", "hw_forklift": "지게차",
     "sf_legend": "🟧 SAFETY: 감속   🟥 STOP: 완전 정지   ⚪ 라이다 포인트",
     "sf_view_hint": "앞쪽 = 위. 사각형 가장자리의 점을 드래그하세요. 마우스 휠로 확대/축소.",
     "fk_warn": "삽입(INSERT) 중에는 포크 끝 앞 영역이 바이패스됩니다 (속도 ≤ 0.10 m/s). 후진으로 빠져나올 때 후면과 측면 영역은 계속 작동합니다. 팔레트가 이미 포크 앞에 있어야 합니다.",
     "fk_not_forklift": "현재 로봇 프로필이 지게차가 아닙니다 (로봇 & 안전 참조).",
-    "sd_title": "안전 체인 점검 (영역이 왜 작동하지 않나요?)",
     "sd_not_running": "safety_monitor가 실행되고 있지 않습니다 (/safety_state 없음) — 영역이 작동하지 않습니다.",
     "sd_not_running_hint": "실행: ros2 launch hiep_robot2 agv_hardware.launch.py profile:=real (또는 safety:=true), 또는 safety_monitor.launch.py",
     "sd_running": "safety_monitor 실행 중: 상태 {}, 프로필 '{}'",
@@ -153,7 +153,6 @@ KO = {
     "fc_st_agent_waiting": "에이전트는 실행 중이나 /fleet/snapshot이 도착하지 않았습니다 — Fleet Server가 시작되지 않았거나 브리지가 아직 연결되지 않았습니다.",
     "fc_st_server_no_robot": "Fleet Server는 실행 중이나 아직 연결된 로봇이 없습니다.",
     "fc_st_both_waiting": "에이전트와 서버가 실행 중, 첫 데이터를 기다리는 중...",
-    "fleet_waiting": "⏳ 아직 /fleet/snapshot이 없습니다. 위의 'Fleet 제어'에서 Fleet Server를 시작하고 로봇을 연결하세요.",
     "chip_fleet_off": "Fleet 꺼짐",
     "chip_fleet_wait": "Fleet 대기",
     "chip_fleet_tip": "Fleet 연결 상태. 클릭하면 Fleet을 엽니다.",
@@ -247,6 +246,7 @@ def apply(table: dict) -> None:
 
 # 4.26.1: khoá do nav_i18n / exec_i18n / charge_i18n tự đăng ký khi import (trước đây tiếng Hàn = tiếng Anh)
 KO_LATE = {
+    "navp_map_group": "지도", "navp_robot_group": "로봇", "navp_dock_tag": "도킹",
     "bn_acs_active": "ACS가 이 로봇을 배차하고 있습니다.",
     "bn_acs_lost_authority_acs": "ACS 연결이 끊겼지만 권한은 아직 ACS입니다 — “로컬 제어 가져오기”를 누르세요.",
     "bn_acs_lost_local": "ACS 연결 끊김 — 로봇이 로컬 제어 중입니다.",
@@ -310,7 +310,7 @@ KO_LATE = {
     "cs_live_na": "설정되지 않았거나 PLC 데이터 없음",
     "cs_bits_sensor": "sensor_mask (16비트)",
     "cs_bits_pio": "pio_in_mask (8비트)",
-    "cs_hint_contact": "Mega2560 펌웨어에는 아직 전용 충전기 접촉 입력이 없습니다. 배선하고 새 펌웨어를 올린 후 여기서 소스와 비트를 선택하세요. 아래 사각형은 모든 PLC 비트를 실시간으로 보여 주므로 확인할 수 있습니다 (선택한 비트는 테두리로 표시).",
+    "cs_hint_contact": "로봇이 충전기에 닿으면 PLC X20 단자에 +24 V가 들어옵니다(펌웨어 0.7.0 이상). 사용하려면 PLC sensor_mask, 비트 8을 선택하세요. 선택하지 않으면 배터리 전류로 판단합니다.",
     "cs_apply": "로봇에 적용",
     "cs_applied": "설정을 로봇에 전송했습니다.",
     "cs_robot_cfg": "로봇 사용 중: 시작 ≤{}% · 긴급 ≤{}% · 완료 ≥{}% · {} · 충전 후: {}",

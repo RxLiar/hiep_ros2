@@ -8,7 +8,7 @@ from datetime import datetime
 HOME = os.path.expanduser("~")
 # (path relative to $HOME). Thumbnails/log files are rebuilt, so they are skipped.
 _INCLUDE = ["maps", "agv_routes", ".agv_hmi/config.json", ".agv_hmi/hmi_prefs.json",
-            ".agv_hmi/stations.json", ".agv_hmi/schedule.json", ".agv_hmi/mission_logs"]
+            ".agv_hmi/stations.json", ".agv_hmi/robot_profile.json", ".agv_hmi/motion_profile.json", ".agv_hmi/speed_config.json", ".agv_hmi/schedule.json", ".agv_hmi/mission_logs"]
 _ALLOWED = tuple(p if p.endswith(".json") else p + "/" for p in _INCLUDE) + tuple(
     p for p in _INCLUDE if p.endswith(".json"))
 

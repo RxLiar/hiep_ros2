@@ -1,5 +1,5 @@
 """
-main.py — AMR Pacific Autonomous Robot HMI v4.3.3
+main.py — AMR Pacific Autonomous Robot HMI
 
 Adds Fleet Monitor wiring while keeping ROS alive across user switching.
 """
@@ -11,6 +11,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
+from agv_hmi.core import prefs
 from agv_hmi.ros.map_saver import MapSaver
 from agv_hmi.ros.nav_client import NavClient
 from agv_hmi.ros.ros_node import RosInterface
@@ -52,19 +53,21 @@ class Session:
         self.nav_client = NavClient(self.ros.node)
         self.map_saver = MapSaver(self.ros.node)
 
-    def _build_window(self, role: str) -> MainWindow:
+    def _build_window(self, role: str, level: str | None = None, user: str = "") -> MainWindow:
         if self.ros is None or self.nav_client is None or self.map_saver is None:
             raise RuntimeError(T("ROS interface chưa được khởi tạo"))
 
-        window = MainWindow(role=role, theme_mgr=self.theme_mgr)
+        window = MainWindow(role=role, theme_mgr=self.theme_mgr, level=level, user=user)
         window.nav_client = self.nav_client
         window.nav_runtime_fn = self.ros.nav_runtime_args            # 4.32
+        window.safety_count_fn = self.ros.safety_monitors            # 5.1
         window._mapping.time_args_fn = self.ros.time_args
         window.map_saver = self.map_saver
         window.set_conveyor_cmd_callback(self.ros.publish_conveyor_cmd)
         window.set_fleet_map_context_callback(self.ros.publish_fleet_map_context)
 
         ros = self.ros
+        window._settings.node.attach(ros)                                        # 5.0: tham số node đặt trong Cài đặt
         try:                                             # 4.24.2: tốc độ lưu trên HMI -> Nav2 (tự áp lại khi Nav2 lên)
             from agv_hmi.ui.speed_control import SpeedController
             from agv_hmi.core.speed_config import config_robot_id
@@ -170,8 +173,8 @@ class Session:
         if result != LoginDialog.DialogCode.Accepted:
             self.app.quit()
             return
-        self.window = self._build_window(login.result_role())
-        self.window.show()
+        self.window = self._build_window(login.result_role(), login.result_level(), login.result_user())
+        self.window.showFullScreen() if prefs.get("ui_fullscreen") else self.window.show()
 
     def shutdown(self):
         if self._shutdown_done:

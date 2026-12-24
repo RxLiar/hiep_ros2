@@ -22,11 +22,21 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 SIDES = ("left", "right", "front", "rear")
-SIDE_VI = {"left": T("Hông trái"), "right": T("Hông phải"), "front": T("Đầu xe"), "rear": T("Đuôi xe")}
+
+
+class _Sides(dict):
+    """Tên phía theo ngôn ngữ đang chọn (5.0: trước đây dịch một lần lúc mở app nên đổi ngôn ngữ không theo)."""
+
+    def __getitem__(self, k): return dict.__getitem__(self, k)()
+    def get(self, k, d=None): return self[k] if k in self else d
+
+
+SIDE_VI = _Sides(left=lambda: T("Hông trái"), right=lambda: T("Hông phải"), front=lambda: T("Đầu xe"), rear=lambda: T("Đuôi xe"))
 OPS = ("receive", "send")
 PLC_MODES = ("receive", "send")
 FORMAT = "agv_model_v1"
@@ -69,10 +79,81 @@ def _num(v, lo, hi, d):
         return d
 
 
+MAX_BELTS, MAX_SENSORS, MAX_PLC_SENSORS = 4, 6, 2          # firmware 0.7.0 đọc 2 cảm biến (A, B) mỗi băng tải
+LAYOUTS = ("line", "side")                                 # các băng nối tiếp dọc thân xe | xếp cạnh nhau
+DEF_SPEED = 75
+
+
+def _flow(d: dict, sides: list) -> str:
+    """5.0 hướng lăn: "y" = lăn sang hông xe, "x" = lăn dọc thân xe. Không ghi thì suy ra từ phía chuyển hàng."""
+    if d.get("flow") in ("x", "y"):
+        return d["flow"]
+    return "x" if sides and all(s in ("front", "rear") for s in sides) else "y"
+
+
+def _int(v, lo, hi, d):
+    try:
+        return max(lo, min(hi, int(v)))
+    except (TypeError, ValueError):
+        return d
+
+
+def default_pins(did: int, n: int, total: int) -> list[str]:
+    """Đầu vào X của từng cảm biến, từ đầu băng tới cuối băng. A = X(2k-2), B = X(2k-1) như firmware; cảm biến giữa dùng X4, X5
+    (còn trống khi xe chỉ có 1-2 băng tải). "" = chưa đấu."""
+    a, b = f"X{2 * did - 2}", f"X{2 * did - 1}"
+    if n == 1:
+        return [a]
+    mid = [""] * (n - 2)
+    if mid and total <= 2 and did <= 2:
+        mid[0] = f"X{3 + did}"
+    return [a, *mid, b]
+
+
+def _pins(src, did: int, n: int, total: int) -> list[str]:
+    if isinstance(src, list) and len(src) == n and all(isinstance(p, str) and (p == "" or re.fullmatch(r"X([0-9]|1[0-9]|2[0-3])", p)) for p in src):
+        return list(src)
+    return default_pins(did, n, total)
+
+
+def sensors_from_mask(dev: dict, x_mask: int) -> list[bool | None]:
+    """Trạng thái từng cảm biến của một băng theo mặt nạ đầu vào X của PLC; None = chưa đấu."""
+    return [bool(x_mask >> int(p[1:]) & 1) if p else None for p in dev.get("pins", [])]
+
+
+def belt_template(did: int, flow: str = "y") -> dict:
+    sides = ["left", "right"] if flow == "y" else ["front", "rear"]
+    plc = {s: {"receive": "receive", "send": "send"} for s in sides}
+    if flow == "x":                                        # băng dọc: nhận ở đuôi là chạy ngược chiều với nhận ở đầu
+        plc["rear"] = {"receive": "send", "send": "receive"}
+    return {"id": did, "name": f"BT{did}", "kind": "conveyor", "sides": sides, "plc": plc, "flow": flow, "sensors": 3, "speed_pct": DEF_SPEED}
+
+
+def set_belt_count(t: dict, n: int) -> dict:
+    """Đổi số băng tải, giữ nguyên cấu hình các băng đang có."""
+    t = normalize_transfer(t); n = max(1, min(MAX_BELTS, int(n)))
+    by = {d["id"]: d for d in t["devices"]}
+    flow = t["devices"][0]["flow"] if t["devices"] else "y"
+    t["devices"] = [{k: v for k, v in (by.get(i) or belt_template(i, flow)).items() if k != "pins"} for i in range(1, n + 1)]
+    return normalize_transfer(t)
+
+
+def set_belt_flow(dev: dict, flow: str) -> dict:
+    """Đổi hướng lăn dọc / ngang: phía chuyển hàng và chiều lệnh PLC đổi theo, tên / cảm biến / tốc độ giữ nguyên."""
+    if dev.get("flow") == flow:
+        return dev
+    return dict(belt_template(dev["id"], flow), name=dev["name"], sensors=dev["sensors"], speed_pct=dev["speed_pct"])
+
+
+def belt_speed(profile: dict | None, did: int) -> int:
+    d = device(profile, did)
+    return int((d or {}).get("speed_pct", DEF_SPEED))
+
+
 def normalize_transfer(t) -> dict:
     base = copy.deepcopy(DEFAULT_TRANSFER)
     if not isinstance(t, dict):
-        return base
+        t = base
     devs, seen = [], set()
     for d in t.get("devices", base["devices"]) if isinstance(t.get("devices"), list) else base["devices"]:
         if not isinstance(d, dict):
@@ -90,8 +171,12 @@ def normalize_transfer(t) -> dict:
             src = (d.get("plc") or {}).get(s) or {}
             plc[s] = {op: (src.get(op) if src.get(op) in PLC_MODES else op) for op in OPS}
         devs.append({"id": did, "name": str(d.get("name") or f"BT{did}")[:24], "kind": "conveyor",
-                     "sides": sides, "plc": plc})
+                     "sides": sides, "plc": plc, "flow": _flow(d, sides), "sensors": _int(d.get("sensors"), 1, MAX_SENSORS, 3),
+                     "speed_pct": _int(d.get("speed_pct"), 10, 100, DEF_SPEED)})
     devs.sort(key=lambda d: d["id"])
+    src_pins = {d.get("id"): d.get("pins") for d in t.get("devices") or [] if isinstance(d, dict)}
+    for d in devs:
+        d["pins"] = _pins(src_pins.get(d["id"]), d["id"], d["sensors"], max(x["id"] for x in devs))
     dock = {}
     src_dock = t.get("dock") if isinstance(t.get("dock"), dict) else {}
     for s in SIDES:
@@ -100,7 +185,7 @@ def normalize_transfer(t) -> dict:
         appr = must or (ds.get("approach") if ds.get("approach") in ("reverse", "forward") else base["dock"][s]["approach"])
         dock[s] = {"approach": appr,
                    "approach_dist_m": round(_num(ds.get("approach_dist_m"), 0.2, 5.0, base["dock"][s]["approach_dist_m"]), 3)}
-    return {"devices": devs, "dock": dock}
+    return {"devices": devs, "dock": dock, "layout": t.get("layout") if t.get("layout") in LAYOUTS else "line"}
 
 
 def transfer_of(profile: dict | None) -> dict:

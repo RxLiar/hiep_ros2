@@ -40,9 +40,25 @@ def y_pins() -> list[Pin]:
     return [Pin(f"Y{i}", "spare" if i in (8, 9, 10, 12, 13) else "") for i in range(20)]
 
 
+_BELT_PINS: dict[str, tuple[int, int]] = {}
+
+
+def set_belts(devices: list[dict]) -> None:
+    """5.0: tên đầu vào theo cấu hình băng tải (Cài đặt -> Loại xe), không còn cố định 4 băng x 2 cảm biến."""
+    _BELT_PINS.clear()
+    for d in devices:
+        for i, p in enumerate(d.get("pins") or []):
+            if p:
+                _BELT_PINS[p] = (d["id"], i + 1)
+
+
 def pin_name(term: str) -> str:
     """Tên chức năng của đầu nối theo ngôn ngữ đang chọn."""
     bank, n = term[0], int(term[1:])
+    if term in _BELT_PINS:
+        return T("Băng tải {} cảm biến {}", *_BELT_PINS[term])
+    if _BELT_PINS and bank == "X" and n < 8:
+        return T("Dự phòng")
     if bank == "X":
         if n < 8:
             return T("Băng tải {} cảm biến {}", n // 2 + 1, "AB"[n % 2])

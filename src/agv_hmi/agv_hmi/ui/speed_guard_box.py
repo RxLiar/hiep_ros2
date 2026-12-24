@@ -25,10 +25,10 @@ class SpeedGuardBox(QGroupBox):
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
-        super().__init__(T("Tốc độ theo khoảng trống (an toàn chủ động)"), parent)
+        super().__init__(T("Tốc độ theo khoảng trống"), parent)
         self._loading = False
         v = QVBoxLayout(self)
-        self._on = QCheckBox(T("Bật: xe tự giảm tốc theo khoảng cách tới vật phía trước/sau"))
+        self._on = QCheckBox(T("Tự giảm tốc khi gần vật cản"))
         self._on.toggled.connect(self._emit)
         v.addWidget(self._on)
         f = QFormLayout()

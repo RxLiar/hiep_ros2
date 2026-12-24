@@ -1,0 +1,25 @@
+// generated from rosidl_adapter/resource/srv.idl.em
+// with input from agv_interfaces/srv/TransferCommand.srv
+// generated code does not contain a copyright notice
+
+
+module agv_interfaces {
+  module srv {
+    struct TransferCommand_Request {
+      string order_id;
+
+      string station_id;
+
+      string action;
+
+      string pallet_id;
+
+      float timeout_s;
+    };
+    struct TransferCommand_Response {
+      boolean accepted;
+
+      string reason;
+    };
+  };
+};

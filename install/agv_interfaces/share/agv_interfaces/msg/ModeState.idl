@@ -1,0 +1,39 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/ModeState.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module agv_interfaces {
+  module msg {
+    module ModeState_Constants {
+      const uint8 MODE_AUTO = 0;
+      const uint8 MODE_MANUAL = 1;
+      const uint8 MODE_MAINTENANCE = 2;
+      const uint8 MODE_FAULT = 3;
+      const uint8 MODE_ESTOP = 4;
+      const uint8 AUTHORITY_NONE = 0;
+      const uint8 AUTHORITY_LOCAL_HMI = 1;
+      const uint8 AUTHORITY_ACS_AUTO = 2;
+    };
+    @verbatim (language="comment", text=
+      "Operating mode & dispatch authority of the robot (owned by mode_manager). Topic /agv/mode, latched.")
+    struct ModeState {
+      std_msgs::msg::Header header;
+
+      uint8 mode;
+
+      uint8 requested_mode;
+
+      boolean transition_allowed;
+
+      string reason;
+
+      sequence<string> blocking_errors;
+
+      uint8 dispatch_authority;
+
+      string authority_owner;
+    };
+  };
+};

@@ -29,6 +29,13 @@ DEFAULTS = {
     "ui_panels": {},                # {panel key: collapsed?}
     "ui_groups": {},                # {group key: collapsed?}
     "ui_joystick_collapsed": False,
+    # 5.0
+    "ui_text_size": "normal",       # normal | large | xl
+    "ui_fullscreen": False,
+    "ui_window": None,              # [rộng, cao] lần trước
+    "call_horn": True,              # Gọi kỹ thuật: kêu còi trên xe
+    "log_keep_days": 0,             # 0 = giữ mãi
+    "mes": {},                      # core/mes_feed.py
     # 4.17.0: tự về sạc (cấu hình soạn ở HMI, gửi xuống executive khi bấm Áp dụng)
     "charge_cfg": {},
     "charge_cfg_applied": False,

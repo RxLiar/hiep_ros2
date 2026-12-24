@@ -1,0 +1,54 @@
+[2.356s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_docking': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_docking/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_docking build --build-base /home/hiep0247/hiep_ros2/build/agv_docking/build install --record /home/hiep0247/hiep_ros2/build/agv_docking/install.log --install-scripts $base/lib/agv_docking --single-version-externally-managed install_data
+[2.708s] running egg_info
+[2.708s] creating ../../build/agv_docking/agv_docking.egg-info
+[2.735s] writing ../../build/agv_docking/agv_docking.egg-info/PKG-INFO
+[2.735s] writing dependency_links to ../../build/agv_docking/agv_docking.egg-info/dependency_links.txt
+[2.735s] writing entry points to ../../build/agv_docking/agv_docking.egg-info/entry_points.txt
+[2.736s] writing requirements to ../../build/agv_docking/agv_docking.egg-info/requires.txt
+[2.736s] writing top-level names to ../../build/agv_docking/agv_docking.egg-info/top_level.txt
+[2.736s] writing manifest file '../../build/agv_docking/agv_docking.egg-info/SOURCES.txt'
+[2.791s] reading manifest file '../../build/agv_docking/agv_docking.egg-info/SOURCES.txt'
+[2.792s] writing manifest file '../../build/agv_docking/agv_docking.egg-info/SOURCES.txt'
+[2.792s] running build
+[2.792s] running build_py
+[2.793s] creating /home/hiep0247/hiep_ros2/build/agv_docking/build
+[2.793s] creating /home/hiep0247/hiep_ros2/build/agv_docking/build/lib
+[2.793s] creating /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.793s] copying agv_docking/profile.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.793s] copying agv_docking/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.794s] copying agv_docking/conveyor_dock_node.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.795s] copying agv_docking/detect.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.795s] copying agv_docking/dock_core.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.795s] copying agv_docking/nav_metrics.py -> /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking
+[2.795s] running install
+[2.806s] running install_lib
+[2.832s] creating /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/profile.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/conveyor_dock_node.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/detect.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/dock_core.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.832s] copying /home/hiep0247/hiep_ros2/build/agv_docking/build/lib/agv_docking/nav_metrics.py -> /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking
+[2.833s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/profile.py to profile.cpython-312.pyc
+[2.835s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/__init__.py to __init__.cpython-312.pyc
+[2.835s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/conveyor_dock_node.py to conveyor_dock_node.cpython-312.pyc
+[2.839s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/detect.py to detect.cpython-312.pyc
+[2.841s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/dock_core.py to dock_core.cpython-312.pyc
+[2.846s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking/nav_metrics.py to nav_metrics.cpython-312.pyc
+[2.847s] running install_data
+[2.847s] creating /home/hiep0247/hiep_ros2/install/agv_docking/share/ament_index
+[2.847s] creating /home/hiep0247/hiep_ros2/install/agv_docking/share/ament_index/resource_index
+[2.847s] creating /home/hiep0247/hiep_ros2/install/agv_docking/share/ament_index/resource_index/packages
+[2.847s] copying resource/agv_docking -> /home/hiep0247/hiep_ros2/install/agv_docking/share/ament_index/resource_index/packages
+[2.848s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_docking/share/agv_docking
+[2.848s] creating /home/hiep0247/hiep_ros2/install/agv_docking/share/agv_docking/launch
+[2.848s] copying launch/conveyor_dock.launch.py -> /home/hiep0247/hiep_ros2/install/agv_docking/share/agv_docking/launch
+[2.849s] creating /home/hiep0247/hiep_ros2/install/agv_docking/share/agv_docking/config
+[2.849s] copying config/conveyor_dock.yaml -> /home/hiep0247/hiep_ros2/install/agv_docking/share/agv_docking/config
+[2.849s] running install_egg_info
+[2.879s] Copying ../../build/agv_docking/agv_docking.egg-info to /home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages/agv_docking-0.1.0-py3.12.egg-info
+[2.880s] running install_scripts
+[3.008s] Installing conveyor_dock_node script to /home/hiep0247/hiep_ros2/install/agv_docking/lib/agv_docking
+[3.008s] Installing nav_metrics script to /home/hiep0247/hiep_ros2/install/agv_docking/lib/agv_docking
+[3.008s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_docking/install.log'
+[3.034s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_docking' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_docking/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_docking build --build-base /home/hiep0247/hiep_ros2/build/agv_docking/build install --record /home/hiep0247/hiep_ros2/build/agv_docking/install.log --install-scripts $base/lib/agv_docking --single-version-externally-managed install_data

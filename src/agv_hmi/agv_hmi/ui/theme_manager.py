@@ -43,9 +43,9 @@ def _save_config(data: dict):
 
 
 def get_theme_pref() -> str:
-    """Đọc preference đã lưu. Mặc định 'system' nếu chưa từng set."""
-    pref = _load_config().get("theme", THEME_SYSTEM)
-    return pref if pref in VALID_THEMES else THEME_SYSTEM
+    """Đọc preference đã lưu. Mặc định sáng (5.0)."""
+    pref = _load_config().get("theme", THEME_LIGHT)
+    return pref if pref in VALID_THEMES else THEME_LIGHT
 
 
 def set_theme_pref(theme: str):
@@ -135,13 +135,5 @@ class ThemeManager(QObject):
             self.theme_changed.emit(self._effective)
 
     def _apply_qss(self, effective: str):
-        # custom-painted widgets (nav buttons, panel handles ...) read the theme from here
-        self._app.setProperty("hmi_theme", effective)
-        path = QSS_DARK_PATH if effective == THEME_DARK else QSS_LIGHT_PATH
-        if not os.path.exists(path):
-            return
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                self._app.setStyleSheet(f.read())
-        except Exception as e:
-            print(f"[ThemeManager] Không load được {path}: {e}")
+        from agv_hmi.ui.v5 import theme                      # 5.0: QSS sinh từ bộ màu, không còn file style_*.qss
+        theme.install(self._app, effective == THEME_DARK)

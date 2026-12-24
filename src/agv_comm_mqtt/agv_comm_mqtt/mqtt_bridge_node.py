@@ -202,12 +202,47 @@ class MqttBridgeNode(Node):
             str(gp("password")),
         )
         self.create_timer(1.0 / max(1.0, float(gp("state_rate_hz"))), self._publish_state)
+        self._reconnect_at = None                                          # 5.0
+        if hasattr(self, "add_on_set_parameters_callback"):
+            self.add_on_set_parameters_callback(self._on_set_params)
+        self.create_timer(0.2, self._reconnect_tick)
         self.create_timer(0.05, self._teleop_watchdog)
         self.create_timer(1.0, self._publish_health)
         if self._map_sync is not None:
             self.create_timer(0.1, self._map_sync.tick)
         if self._routes is not None:
             self.create_timer(1.0, self._routes.tick)
+
+    # 5.0: HMI -> Cài đặt đổi địa chỉ ACS khi đang chạy: ngắt kết nối cũ, nối lại theo giá trị mới
+    LINK_PARAMS = ("broker_host", "broker_port", "use_tls", "ca_cert", "client_cert", "client_key", "username", "password")
+
+    def _on_set_params(self, params):
+        from rcl_interfaces.msg import SetParametersResult
+        for p in params:
+            if p.name == "broker_port" and not 1 <= int(p.value) <= 65535:
+                return SetParametersResult(successful=False, reason="broker_port 1..65535")
+            if p.name == "broker_host" and not str(p.value).strip():
+                return SetParametersResult(successful=False, reason="broker_host trống")
+        if any(p.name in self.LINK_PARAMS for p in params):
+            self._reconnect_at = time.monotonic() + 0.4               # chờ giá trị mới được ghi rồi mới nối lại
+        return SetParametersResult(successful=True)
+
+    def _reconnect_tick(self) -> None:
+        if self._reconnect_at is None or time.monotonic() < self._reconnect_at:
+            return
+        self._reconnect_at = None
+        gp = lambda n: self.get_parameter(n).value  # noqa: E731
+        self.broker_host, self.broker_port, self.use_tls = str(gp("broker_host")).strip(), int(gp("broker_port")), bool(gp("use_tls"))
+        old, self._client = self._client, None
+        if old is not None:
+            old.on_connect = old.on_disconnect = old.on_message = None
+            try:
+                old.disconnect(); old.loop_stop()
+            except Exception as exc:
+                self.get_logger().warning(f"MQTT đóng kết nối cũ: {exc}")
+        self._mqtt_connected = False
+        self._setup_mqtt(os.path.expanduser(str(gp("ca_cert"))), os.path.expanduser(str(gp("client_cert"))),
+                         os.path.expanduser(str(gp("client_key"))), str(gp("username")), str(gp("password")))
 
     def _make_routes(self, gp, latched):
         from agv_comm_mqtt.acs_routes import AcsRouteSync

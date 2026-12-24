@@ -94,6 +94,23 @@ def finish_record(record: dict, status: str,
     return record
 
 
+def prune(keep_days: int, now: Optional[datetime] = None) -> int:
+    """5.0: xoá nhật ký chuyến cũ hơn keep_days ngày (0 = giữ mãi). Trả số dòng đã xoá. Dòng không đọc được ngày thì giữ lại."""
+    if keep_days <= 0:
+        return 0
+    now, old = now or datetime.now(), load_all()
+
+    def keep(r):
+        try:
+            return (now - datetime.fromisoformat(r.get("started_at", ""))).days < keep_days
+        except (TypeError, ValueError):
+            return True
+    new = [r for r in old if keep(r)]
+    if len(new) != len(old):
+        save_all(new)
+    return len(old) - len(new)
+
+
 def delete_record(record_id: str) -> bool:
     records = load_all()
     new = [r for r in records if r.get("id") != record_id]

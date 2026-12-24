@@ -37,6 +37,14 @@ def nav_args(clock_publishers: int, mux_listeners: int, root: str = "~/.agv/gene
     return args + ([f"nav_params_file:={p}"] if p else [])
 
 
+def safety_args(monitors: int, own: bool) -> list[str]:
+    """5.1: launch phần cứng đã chạy safety_monitor thì Nav2 không chạy thêm một bộ nữa.
+
+    Hai bộ cùng phát /cmd_vel_safe: bộ này chặn mà bộ kia cho đi thì motor nhận cả hai lệnh xen kẽ.
+    monitors: số bộ đang phát /safety_state. own: một trong số đó do chính Nav2 HMI đang mở (sắp tắt) chạy."""
+    return ["safety:=false"] if monitors - (1 if own else 0) > 0 else ["safety:=true"]
+
+
 def same_map(a: list[str], b: list[str]) -> bool:
     pick = lambda x: [v for v in (x or []) if str(v).startswith("map:=")]      # noqa: E731
     return pick(a) == pick(b)

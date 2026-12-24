@@ -48,6 +48,7 @@ from agv_hmi.ui import exec_i18n  # noqa: F401  (đăng ký chuỗi bn_*/aut_*)
 import agv_hmi.ui.route_manager as RM
 from agv_hmi.core import acs_graph as AG
 from agv_hmi.ui.acs_route_panel import AcsRoutePanel
+from agv_hmi.ui.v5.fit import fit, fold
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 NEAR_WP_M = 0.30     # click gần điểm có sẵn hơn ngưỡng này (m) => chọn điểm thay vì thêm mới
@@ -124,10 +125,12 @@ class NavigationPage(QWidget):
         self._panel = CollapsiblePanel(panel, 392, "right", "nav.panel")
         body.addWidget(self._panel)
         root.addLayout(body, 1)
+        fit(self._panel); fold(self._wp_hint); fold(self._aut_hint)             # 5.0
+        self._rt_box.hide(); self._vel_panel.hide()                             # loại xe, tốc độ: Cài đặt -> Điều khiển & di chuyển
 
     def _build_map_area(self):
         container = QWidget()
-        container.setMinimumWidth(400)
+        container.setMinimumWidth(300)
 
         self.map_widget = MapWidget()
         self.map_widget.pose_estimate_set.connect(self.pose_estimate_signal)
@@ -266,7 +269,7 @@ class NavigationPage(QWidget):
         self._path_chk.toggled.connect(self.map_widget.set_route_overlay)
         self.map_widget.set_route_overlay(True)
         wl.addWidget(self._path_chk)
-        self._legend = RS.make_legend(tr)
+        self._legend = RS.make_legend(tr, columns=2)
         wl.addWidget(self._legend)
 
         if self._role == "engineer":
@@ -1129,9 +1132,7 @@ class NavigationPage(QWidget):
             self._refresh_wp_list(keep=i)
 
     def _station_matches_map(self, st: dict) -> bool:
-        smap = os.path.splitext(os.path.basename(str(st.get("map", "") or "")))[0]
-        cur = os.path.splitext(os.path.basename(self._selected_map_path or ""))[0]
-        return not smap or not cur or smap == cur
+        return ST.on_map(st, self._selected_map_path or "")
 
     def _reload_stations(self):
         self._station_combo.clear()

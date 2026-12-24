@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import uuid
 
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal, QRectF
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton, QProgressBar,
                              QDoubleSpinBox, QFormLayout, QGridLayout, QTabWidget, QScrollArea, QTextBrowser)
@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabe
 from agv_hmi.core import robot_profile as RP
 from agv_hmi.ui.hold_button import HoldButton
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 
 # (i18n label, scope, key, min, max, step, decimals)   scope: "top" = profile key, "fork" = profile["fork"][key]
 PARAM_GROUPS = [
@@ -45,17 +46,17 @@ class HeightGauge(QWidget):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(36, 12, 34, self.height() - 40)
-        p.setPen(QPen(QColor(48, 54, 61), 2)); p.setBrush(QBrush(QColor(13, 17, 23))); p.drawRoundedRect(r, 5, 5)
+        p.setPen(QPen(qn(48, 54, 61), 2)); p.setBrush(QBrush(qn(13, 17, 23))); p.drawRoundedRect(r, 5, 5)
         frac = max(0.0, min(1.0, self.height_mm / max(1.0, self.max_mm)))
         fill = QRectF(r.left() + 3, r.bottom() - 3 - frac * (r.height() - 6), r.width() - 6, frac * (r.height() - 6))
-        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QBrush(QColor(88, 166, 255))); p.drawRoundedRect(fill, 4, 4)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QBrush(qn(88, 166, 255))); p.drawRoundedRect(fill, 4, 4)
         f = QFont(); f.setPixelSize(11); p.setFont(f)
         for k in range(5):
             y = r.bottom() - k * r.height() / 4
-            p.setPen(QColor(139, 148, 158)); p.drawText(QRectF(0, y - 7, 33, 14), Qt.AlignmentFlag.AlignRight, f"{int(self.max_mm * k / 4)}")
-        p.setPen(QColor("#F85149") if self.top else QColor(72, 79, 88)); p.drawText(QRectF(r.right() + 6, r.top() - 2, 40, 14), Qt.AlignmentFlag.AlignLeft, "TOP")
-        p.setPen(QColor("#F85149") if self.bottom else QColor(72, 79, 88)); p.drawText(QRectF(r.right() + 6, r.bottom() - 12, 50, 14), Qt.AlignmentFlag.AlignLeft, "BOTTOM")
-        p.setPen(QColor(255, 255, 255)); p.drawText(QRectF(0, self.height() - 22, self.width(), 16), Qt.AlignmentFlag.AlignCenter, f"{self.height_mm:.0f} mm")
+            p.setPen(qn(139, 148, 158)); p.drawText(QRectF(0, y - 7, 33, 14), Qt.AlignmentFlag.AlignRight, f"{int(self.max_mm * k / 4)}")
+        p.setPen(qc("#F85149") if self.top else qn(72, 79, 88)); p.drawText(QRectF(r.right() + 6, r.top() - 2, 40, 14), Qt.AlignmentFlag.AlignLeft, "TOP")
+        p.setPen(qc("#F85149") if self.bottom else qn(72, 79, 88)); p.drawText(QRectF(r.right() + 6, r.bottom() - 12, 50, 14), Qt.AlignmentFlag.AlignLeft, "BOTTOM")
+        p.setPen(qn(255, 255, 255)); p.drawText(QRectF(0, self.height() - 22, self.width(), 16), Qt.AlignmentFlag.AlignCenter, f"{self.height_mm:.0f} mm")
         p.end()
 
 
@@ -98,18 +99,21 @@ class ForkliftPage(QWidget):
         # 4.24.1: hai cột kéo đổi độ rộng được (nhớ kích thước)
         right_w = QWidget(); right = QVBoxLayout(right_w); right.setContentsMargins(0, 0, 0, 0)
         from agv_hmi.ui.collapsible import persistent_splitter
-        root.addWidget(persistent_splitter("forklift", [self._status_box, right_w], [2, 3]))
+        right_sc = QScrollArea(); right_sc.setWidgetResizable(True); right_sc.setMinimumWidth(316); right_sc.setWidget(right_w)
+        root.addWidget(persistent_splitter("forklift", [self._status_box, right_sc], [2, 5]))
+        from agv_hmi.ui.v5.fit import fit
+        QTimer.singleShot(0, lambda: fit(right_w)); right_sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._manual_box = QGroupBox(); mg = QGridLayout(self._manual_box)
         self._h_lbl = QLabel(); self._h_spin = self._spin(0, 8000, 10, 0, 200)
         mg.addWidget(self._h_lbl, 0, 0); mg.addWidget(self._h_spin, 0, 1)
-        mg.addWidget(self._hold("goto", self._goto_height), 0, 2)
+        mg.addWidget(self._hold("goto", self._goto_height), 2, 1)
         mg.addWidget(self._hold("lower_all", lambda: self._send({"cmd": "lower", "height_mm": 0})), 1, 0)
         mg.addWidget(self._hold("insert", lambda: self._send({"cmd": "insert", **self._insert_params()})), 1, 1)
-        mg.addWidget(self._hold("retract", lambda: self._send({"cmd": "retract", "retract_m": self._p["retract"].value()})), 1, 2)
+        mg.addWidget(self._hold("retract", lambda: self._send({"cmd": "retract", "retract_m": self._p["retract"].value()})), 2, 0)
         self._b_carry, self._b_nocarry = QPushButton(), QPushButton()
         self._b_carry.clicked.connect(lambda: self._send({"cmd": "set_carrying", "value": True}))
         self._b_nocarry.clicked.connect(lambda: self._send({"cmd": "set_carrying", "value": False}))
-        mg.addWidget(self._b_carry, 2, 0, 1, 1); mg.addWidget(self._b_nocarry, 2, 1, 1, 1)
+        mg.addWidget(self._b_carry, 3, 0); mg.addWidget(self._b_nocarry, 3, 1)
         right.addWidget(self._manual_box)
 
         self._seq_box = QGroupBox(); sg = QFormLayout(self._seq_box)
@@ -154,6 +158,9 @@ class ForkliftPage(QWidget):
                 lbl = QLabel(); form.addRow(lbl, sp)
                 self._pw[(scope, key)] = sp; self._pw_lbl[(scope, key)] = (lbl, lbl_key)
             grid.addWidget(box, gi // 2, gi % 2)
+        from agv_hmi.ui.v5.fit import Columns
+        self._cols = Columns(page, grid, list(self._grp_boxes.values()))
+        page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         row = QHBoxLayout()
         self._save_btn = QPushButton(); self._save_btn.setObjectName("BtnSuccess"); self._save_btn.clicked.connect(self._save_params)
         self._defaults_btn = QPushButton(); self._defaults_btn.clicked.connect(self._restore_defaults)

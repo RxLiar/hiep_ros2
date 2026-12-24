@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QTab
 import agv_hmi.ui.mission_logger as ML
 from agv_hmi.core import audit_log
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 
 
 def day_stats(records: list[dict]) -> dict:
@@ -54,8 +55,8 @@ class _BarChart(QWidget):
             for val, color, base in ((ok, "#3FB950", 0), (other, "#F85149", ok)):
                 if val:
                     hh = val / mx * (h - 14)
-                    p.fillRect(QRectF(x, h - (base + val) / mx * (h - 14), bw * 0.6, hh), QColor(color))
-            p.setPen(QColor("#8B949E"))
+                    p.fillRect(QRectF(x, h - (base + val) / mx * (h - 14), bw * 0.6, hh), qc(color))
+            p.setPen(qc("#8B949E"))
             p.drawText(QRectF(i * bw, h + 4, bw, 14), Qt.AlignmentFlag.AlignCenter, lab)
             if ok + other:
                 p.drawText(QRectF(i * bw, h - (ok + other) / mx * (h - 14) - 14, bw, 12),
@@ -64,10 +65,15 @@ class _BarChart(QWidget):
 
 
 class ReportsPage(QWidget):
+    def add_dashboard(self, w):
+        """5.0: số liệu trong ngày (quãng đường, số chuyến, khay) ở đầu trang."""
+        self._lay.insertWidget(0, w)
+
     def __init__(self, role: str = "operator"):
         super().__init__()
         self._role = role
         lay = QVBoxLayout(self); lay.setContentsMargins(12, 10, 12, 10)
+        self._lay = lay
         self._tabs = QTabWidget(); lay.addWidget(self._tabs)
 
         # stats tab

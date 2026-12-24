@@ -196,7 +196,6 @@ SRC: dict = {
  "Chu kỳ lặp {}/{}": {"en": "Loop cycle {}/{}", "ko": "반복 주기 {}/{}"},
  "⏱ Thời gian: {}m {}s": {"en": "⏱ Time: {}m {}s", "ko": "⏱ 시간: {}분 {}초"},
  "Route thiếu map .yaml: {}": {"en": "Route has no map .yaml: {}", "ko": "경로에 맵 .yaml이 없습니다: {}"},
- "Đã chọn: {} — Nhấn Start để chạy": {"en": "Selected: {} — press Start to run", "ko": "선택됨: {} — 시작을 눌러 실행"},
  "Route thiếu map hoặc waypoint.": {"en": "Route has no map or waypoints.", "ko": "경로에 맵 또는 웨이포인트가 없습니다."},
  "Chưa chọn lộ trình.": {"en": "No route selected.", "ko": "선택된 경로가 없습니다."},
  "Route thiếu map .yaml hợp lệ, không thể chạy.": {"en": "Route has no valid map .yaml, cannot run.", "ko": "경로에 유효한 맵 .yaml이 없어 실행할 수 없습니다."},
@@ -219,7 +218,8 @@ SRC: dict = {
  "Tầm lidar tin cậy (m)": {"en": "Trusted lidar range (m)", "ko": "신뢰 라이다 범위 (m)"},
  "Khoảng cách lidar chắc chắn thấy chân người / càng xe nâng. Ngoài tầm này coi như có thể có vật.": {"en": "Distance at which the lidar reliably sees legs / fork tips. Beyond it an obstacle is assumed possible.", "ko": "라이다가 사람 다리 / 지게차 포크를 확실히 감지하는 거리. 이 범위 밖에는 장애물이 있을 수 있다고 간주합니다."},
  "Tốc độ theo khoảng trống (an toàn chủ động)": {"en": "Speed by free distance (active safety)", "ko": "여유 거리 기반 속도 (능동 안전)"},
- "Bật: xe tự giảm tốc theo khoảng cách tới vật phía trước/sau": {"en": "On: the robot slows down by the distance to obstacles ahead/behind", "ko": "켜기: 앞/뒤 장애물까지의 거리에 따라 로봇이 자동 감속"},
+ "Tự giảm tốc khi gần vật cản": {"en": "Slow down near obstacles", "ko": "장애물 근처에서 자동 감속", "ja": "障害物の近くで自動減速", "zh": "靠近障碍物时自动减速"},
+ "Tốc độ theo khoảng trống": {"en": "Speed by free distance", "ko": "여유 거리에 따른 속도", "ja": "空き距離に応じた速度", "zh": "按空旷距离限速"},
  "⚠️ Đang TẮT: chỉ còn vùng STOP/CHẬM tĩnh. Không nên tắt khi chạy > 0,5 m/s ở khu có người.": {"en": "⚠️ OFF: only the static STOP/SLOW zones remain. Do not switch off when driving > 0.5 m/s near people.", "ko": "⚠️ 꺼짐: 정적 정지/감속 영역만 남습니다. 사람이 있는 구역에서 0.5 m/s 초과 주행 시 끄지 마세요."},
  "Trần tốc độ an toàn: <b>{:.2f} m/s</b> (đường trống, tầm {:.1f} m). ": {"en": "Safe speed ceiling: <b>{:.2f} m/s</b> (clear path, range {:.1f} m). ", "ko": "안전 속도 상한: <b>{:.2f} m/s</b> (빈 경로, 범위 {:.1f} m). "},
  "Vật cách mũi/đuôi xe:  ": {"en": "Obstacle from front/rear edge:  ", "ko": "전면/후면 끝에서 장애물 거리:  "},
@@ -452,3 +452,6 @@ SRC: dict = {
  "Số chu kỳ sạc": {"en": "Charge cycles", "ko": "충전 횟수"},
  "Pin": {"en": "Battery", "ko": "배터리"},
 }
+
+from agv_hmi.ui.i18n_500 import merge as _merge500  # noqa: E402  (5.0)
+_merge500(SRC)

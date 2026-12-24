@@ -15,6 +15,8 @@ from PyQt6.QtCore import Qt, QPointF, QRect, QTimer, QVariantAnimation, QEvent, 
 from agv_hmi.core import prefs
 from agv_hmi.ui import anim
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5 import theme as TH
+from agv_hmi.ui.v5.theme import qn
 from agv_hmi.ui.safety_override import OVERRIDE
 
 _INSTANCES: "weakref.WeakSet" = weakref.WeakSet()
@@ -137,7 +139,7 @@ class JoystickWidget(QWidget):
             self._btn.setStyleSheet("QPushButton{background:#F85149;color:white;font-weight:700;border:1px solid #FFB3AE;"
                                     "border-radius:6px;font-size:11px;}")
         else:
-            self._btn.setStyleSheet("QPushButton{background:rgba(13,17,23,215);color:#3FB950;border:1px solid #3FB950;"
+            self._btn.setStyleSheet("QPushButton{background:#161B22;color:#3FB950;border:1px solid #3FB950;"
                                     "border-radius:6px;font-size:11px;}QPushButton:hover{background:rgba(63,185,80,60);}")
 
     def _on_override_toggled(self, checked: bool):
@@ -221,8 +223,11 @@ class JoystickWidget(QWidget):
 
     def hideEvent(self, ev):
         """4.26.1: rời trang khi đang giữ / đang giảm dốc -> dừng ngay, không để timer gửi tiếp /cmd_vel."""
-        if self._pressed or self.is_moving() or self._timer.isActive():
-            self.stop_now()
+        try:
+            if self._pressed or self.is_moving() or self._timer.isActive():
+                self.stop_now()
+        except RuntimeError:                                    # đang huỷ cửa sổ, timer đã mất trước
+            pass
         super().hideEvent(ev)
 
     # ── Mouse events ────────────────────────────────────────────────
@@ -312,10 +317,10 @@ class JoystickWidget(QWidget):
 
     def _paint_chip(self, p):
         c = self._chip_c
-        p.setBrush(QBrush(QColor(13, 17, 23, 215)))
-        p.setPen(QPen(QColor(88, 166, 255, 170), 1.4))
+        p.setBrush(QBrush(qn(13, 17, 23, 215)))
+        p.setPen(QPen(qn(88, 166, 255, 170), 1.4))
         p.drawEllipse(c, self._chip_r, self._chip_r)
-        pen = QPen(QColor(150, 200, 255, 230), 1.6)
+        pen = QPen(qn(150, 200, 255, 230), 1.6)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         if self._t > 0.5:                      # open: "minimise" dash
@@ -323,38 +328,38 @@ class JoystickWidget(QWidget):
         else:                                   # folded: mini joystick (ring + knob)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawEllipse(c, 6.5, 6.5)
-            p.setBrush(QBrush(QColor(150, 200, 255, 230)))
+            p.setBrush(QBrush(qn(150, 200, 255, 230)))
             p.drawEllipse(c, 2.2, 2.2)
 
     def _paint_stick(self, p, cx, cy, R):
 
         # Background circle (semi-transparent)
-        p.setBrush(QBrush(QColor(13, 17, 23, 180)))
-        p.setPen(QPen(QColor(88, 166, 255, 120), 1.5))
+        p.setBrush(QBrush(qn(13, 17, 23, 180)))
+        p.setPen(QPen(qn(88, 166, 255, 120), 1.5))
         p.drawEllipse(QPointF(cx, cy), R + 8, R + 8)
 
         # Cross hair
-        p.setPen(QPen(QColor(88, 166, 255, 60), 1))
+        p.setPen(QPen(qn(88, 166, 255, 60), 1))
         p.drawLine(QPointF(cx - R, cy), QPointF(cx + R, cy))
         p.drawLine(QPointF(cx, cy - R), QPointF(cx, cy + R))
 
         # Direction rings
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(88, 166, 255, 40), 1))
+        p.setPen(QPen(qn(88, 166, 255, 40), 1))
         p.drawEllipse(QPointF(cx, cy), R * 0.5, R * 0.5)
 
         # Knob
         kx, ky = self._knob.x(), self._knob.y()
         grad = QRadialGradient(kx - 4, ky - 4, self.KNOB_R * 2)
         if self._pressed:
-            grad.setColorAt(0, QColor(88, 166, 255, 230))
-            grad.setColorAt(1, QColor(17, 88, 199, 200))
+            grad.setColorAt(0, qn(88, 166, 255, 230))
+            grad.setColorAt(1, qn(17, 88, 199, 200))
         else:
-            grad.setColorAt(0, QColor(60, 80, 110, 200))
-            grad.setColorAt(1, QColor(30, 40, 60, 180))
+            grad.setColorAt(0, TH.c("card"))
+            grad.setColorAt(1, TH.c("shade"))
 
         p.setBrush(QBrush(grad))
-        p.setPen(QPen(QColor(88, 166, 255, 180), 1.5))
+        p.setPen(QPen(qn(88, 166, 255, 180), 1.5))
         p.drawEllipse(QPointF(kx, ky), self.KNOB_R, self.KNOB_R)
 
         # Arrow indicator (hướng đang nhấn)
@@ -362,5 +367,5 @@ class JoystickWidget(QWidget):
             dx = kx - cx; dy = ky - cy
             dist = math.hypot(dx, dy)
             if dist > 5:
-                p.setPen(QPen(QColor(255, 255, 255, 150), 1.5))
+                p.setPen(QPen(qn(255, 255, 255, 150), 1.5))
                 p.drawLine(QPointF(cx, cy), QPointF(kx, ky))

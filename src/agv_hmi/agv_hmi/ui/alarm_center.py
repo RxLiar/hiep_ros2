@@ -9,9 +9,16 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget,
 
 from agv_hmi.core.alarm_manager import AlarmManager
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5 import theme as TH
+from agv_hmi.ui.v5.theme import qc
 
-_BG = {"info": "#16324F", "warn": "#4A3B0B", "error": "#4F1717", "critical": "#6B0F0F"}
-_FG = {"info": "#79B8FF", "warn": "#E3B341", "error": "#FF7B72", "critical": "#FFFFFF"}
+
+def _c(v):
+    return qc(v) if v.startswith("#") else TH.c(v)
+
+
+_BG = {"info": "soft", "warn": "warnsoft", "error": "stopsoft", "critical": "stop"}              # tên màu 5.0
+_FG = {"info": "blue", "warn": "warnink", "error": "stop", "critical": "#FFFFFF"}
 
 
 class AlarmCenterPage(QWidget):
@@ -83,8 +90,8 @@ class AlarmCenterPage(QWidget):
                 cell = QTableWidgetItem(text)
                 cell.setData(Qt.ItemDataRole.UserRole, it["id"])
                 if active:
-                    cell.setBackground(QBrush(QColor(_BG[it["level"]])))
-                    cell.setForeground(QBrush(QColor(_FG[it["level"]])))
+                    cell.setBackground(QBrush(_c(_BG[it["level"]])))
+                    cell.setForeground(QBrush(_c(_FG[it["level"]])))
                     if not it["acked"]:
                         f = cell.font(); f.setBold(True); cell.setFont(f)
                 self._table.setItem(r, c, cell)

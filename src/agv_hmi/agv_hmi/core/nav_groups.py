@@ -1,16 +1,4 @@
-"""nav_groups.py - which pages are a main sidebar tab and which are sub-tabs of it (no Qt, unit-testable).
-
-4.10.0: the sidebar shows 6 main tabs. Every other page is a SUB-TAB of one of them:
-
-    Home      : Overview | Conveyors | Alarms & error log | Diagnostics     (all the monitoring lives here)
-    Navigation: Navigation | Stations
-    Mapping   : Mapping | Map library                                        (Engineer)
-    Routes    : Routes | Schedule | Reports
-    Fleet     : Fleet
-    Settings  : Settings | Robot & Safety | Forklift                         (the last two: Engineer)
-
-The page widgets and their IDX_* numbers do NOT change, so every existing "go to page X" call keeps working.
-"""
+"""nav_groups.py - trang nào thuộc mục chính nào trên thanh menu (không cần Qt, test được). Số IDX_* giữ nguyên từ bản 4.x."""
 from __future__ import annotations
 
 IDX_HOME = 0
@@ -29,31 +17,40 @@ IDX_SCHEDULE = 12
 IDX_SAFETY = 13
 IDX_FORKLIFT = 14
 
-# (main page index, [pages of the group, first = the main page itself])  in sidebar order
+# (trang chính, [các trang của nhóm]) theo thứ tự trên thanh menu — 5.0: 6 mục
 GROUPS = [
-    (IDX_HOME,     [IDX_HOME, IDX_CONVEYOR, IDX_ALARMS, IDX_DIAG]),
-    (IDX_NAV,      [IDX_NAV, IDX_STATIONS]),
-    (IDX_MAPPING,  [IDX_MAPPING, IDX_MAPLIB]),
-    (IDX_ROUTES,   [IDX_ROUTES, IDX_SCHEDULE, IDX_REPORTS]),
+    (IDX_HOME,     [IDX_HOME, IDX_CONVEYOR]),
+    (IDX_NAV,      [IDX_NAV, IDX_MAPPING, IDX_MAPLIB, IDX_STATIONS]),
+    (IDX_ROUTES,   [IDX_ROUTES, IDX_SCHEDULE]),
     (IDX_FLEET,    [IDX_FLEET]),
+    (IDX_ALARMS,   [IDX_ALARMS, IDX_REPORTS, IDX_DIAG]),
     (IDX_SETTINGS, [IDX_SETTINGS, IDX_SAFETY, IDX_FORKLIFT]),
 ]
 
 ENGINEER_ONLY = {IDX_MAPPING, IDX_MAPLIB, IDX_DIAG, IDX_SCHEDULE, IDX_SAFETY, IDX_FORKLIFT}
+IN_SETTINGS = {IDX_SAFETY, IDX_FORKLIFT}          # 5.0: nằm trong trang Cài đặt, không phải trang riêng
 
-# i18n key of the sub-tab title of each page
-TITLE_KEY = {
-    IDX_HOME: "sub_overview", IDX_CONVEYOR: "sub_conveyors", IDX_ALARMS: "page_alarms", IDX_DIAG: "page_diag",
-    IDX_NAV: "sub_navigation", IDX_STATIONS: "page_stations",
-    IDX_MAPPING: "sub_mapping", IDX_MAPLIB: "maplib_title",
-    IDX_ROUTES: "sub_routes", IDX_SCHEDULE: "page_schedule", IDX_REPORTS: "page_reports",
-    IDX_FLEET: "page_fleet",
-    IDX_SETTINGS: "sub_general", IDX_SAFETY: "page_safety", IDX_FORKLIFT: "page_forklift",
-}
-# i18n key of the main (sidebar) tab
-MAIN_KEY = {IDX_HOME: "page_home", IDX_NAV: "page_navigation", IDX_MAPPING: "page_mapping",
-            IDX_ROUTES: "page_routes", IDX_FLEET: "page_fleet", IDX_SETTINGS: "page_settings"}
-MAIN_ICON = {IDX_HOME: "⌂", IDX_NAV: "⊳", IDX_MAPPING: "◎", IDX_ROUTES: "≡", IDX_FLEET: "◉", IDX_SETTINGS: "⚙"}
+MAIN_ICON = {IDX_HOME: "house", IDX_NAV: "map", IDX_ROUTES: "route", IDX_FLEET: "truck", IDX_ALARMS: "bell", IDX_SETTINGS: "settings"}
+SUB_ICON = {IDX_HOME: "house", IDX_CONVEYOR: "rows-3", IDX_NAV: "eye", IDX_MAPPING: "radar", IDX_MAPLIB: "folder", IDX_STATIONS: "map-pin",
+            IDX_ROUTES: "route", IDX_SCHEDULE: "calendar-clock", IDX_ALARMS: "triangle-alert", IDX_REPORTS: "history", IDX_DIAG: "activity"}
+
+
+def main_title(idx: int) -> str:
+    from agv_hmi.ui.i18n import T
+    return {IDX_HOME: T("Trang chủ"), IDX_NAV: T("Bản đồ"), IDX_ROUTES: T("Lộ trình"), IDX_FLEET: T("Đội xe"), IDX_ALARMS: T("Nhật ký"),
+            IDX_SETTINGS: T("Cài đặt")}.get(idx, "")
+
+
+def sub_title(idx: int) -> str:
+    from agv_hmi.ui.i18n import T
+    return {IDX_HOME: T("Tổng quan"), IDX_CONVEYOR: T("Băng tải"), IDX_NAV: T("Xem và lái"), IDX_MAPPING: T("Dựng bản đồ"), IDX_MAPLIB: T("Kho bản đồ"),
+            IDX_STATIONS: T("Trạm"), IDX_ROUTES: T("Lộ trình"), IDX_SCHEDULE: T("Lịch chạy"), IDX_ALARMS: T("Cảnh báo"), IDX_REPORTS: T("Chuyến đã chạy"),
+            IDX_DIAG: T("Chẩn đoán")}.get(idx, "")
+
+
+def show_subtabs(pages: list[int], current: int) -> bool:
+    """Trang chủ và Cài đặt không có dải mục con; trang Băng tải có để quay về Tổng quan."""
+    return len(pages) > 1 and current not in (IDX_HOME, IDX_SETTINGS, *IN_SETTINGS)
 
 
 def _allowed(idx: int, role: str) -> bool:

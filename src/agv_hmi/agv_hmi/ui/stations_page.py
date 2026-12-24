@@ -7,20 +7,22 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QT
                              QComboBox, QMessageBox)
 
 from agv_hmi.core import stations as ST
-from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.i18n import T, tr
 
 
 class StationsPage(QWidget):
     set_pose_requested = pyqtSignal(float, float, float)   # x, y, yaw
     goto_requested = pyqtSignal(dict)                      # station dict
+    changed = pyqtSignal()                                 # 5.1: thêm / xoá trạm
 
     def __init__(self):
         super().__init__()
         self._pose = None
+        self.map_fn = lambda: ""                               # 5.1: đường dẫn bản đồ xe đang dùng
         lay = QVBoxLayout(self); lay.setContentsMargins(16, 14, 16, 14)
         self._title = QLabel(); self._title.setStyleSheet("font-size:18px;font-weight:700;")
         lay.addWidget(self._title)
-        self._table = QTableWidget(0, 5)
+        self._table = QTableWidget(0, 6)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -52,7 +54,7 @@ class StationsPage(QWidget):
         self._table.setRowCount(len(items))
         for r, s in enumerate(items):
             vals = (s["name"], tr(f"st_kind_{s.get('kind', 'normal')}"), f"{s['x']:.2f}", f"{s['y']:.2f}",
-                    f"{math.degrees(s.get('yaw', 0.0)):.0f}°")
+                    f"{math.degrees(s.get('yaw', 0.0)):.0f}°", ST.map_key(s.get("map", "")) or T("Mọi bản đồ"))
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 if c == 0:
@@ -76,13 +78,13 @@ class StationsPage(QWidget):
         label, ok = QInputDialog.getItem(self, tr("page_stations"), tr("st_kind"), kinds, 0, False)
         if not ok:
             return
-        ST.add(name, *self._pose, kind=ST.KINDS[kinds.index(label)])
-        self._msg.setText(""); self.refresh()
+        ST.add(name, *self._pose, kind=ST.KINDS[kinds.index(label)], map_path=self.map_fn())
+        self._msg.setText(""); self.refresh(); self.changed.emit()
 
     def _delete(self):
         s = self._selected()
         if s:
-            ST.remove(s["id"]); self.refresh()
+            ST.remove(s["id"]); self.refresh(); self.changed.emit()
 
     def _set_pose(self):
         s = self._selected()
@@ -95,14 +97,14 @@ class StationsPage(QWidget):
             self.goto_requested.emit(s)
 
     def _goto_charge(self):
-        s = ST.first_of_kind("charge")
+        s = ST.first_of_kind("charge", self.map_fn(), self._pose)
         if s is None:
             self._msg.setText("⚠ " + tr("st_no_charge")); return
         self.goto_requested.emit(s)
 
     def retranslate(self):
         self._title.setText("📍 " + tr("page_stations"))
-        self._table.setHorizontalHeaderLabels([tr("st_name"), tr("st_kind"), "X (m)", "Y (m)", "Yaw"])
+        self._table.setHorizontalHeaderLabels([tr("st_name"), tr("st_kind"), "X (m)", "Y (m)", T("Hướng"), T("Bản đồ")])
         self._hint.setText(tr("st_pose_hint"))
         for b, k in ((self._b_add, "st_add_here"), (self._b_del, "st_delete"), (self._b_pose, "st_set_pose"),
                      (self._b_go, "st_goto"), (self._b_charge, "st_goto_charge")):

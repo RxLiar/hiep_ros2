@@ -189,3 +189,16 @@ def preview(prof: dict, vmax: float) -> dict:
     (tu, su), (td, sd), (_, sd0) = time_dist(up), time_dist(dn), time_dist(dn0)
     return {"vmax": vmax, "up": up, "down": dn, "down_hard": dn0, "t_up": tu, "s_up": su,
             "t_down": td, "s_down": sd, "s_extra": max(0.0, sd - sd0)}
+
+
+_DEFAULT_NAMES = {"empty": lambda: T("Không tải"), "light": lambda: T("Hàng nhẹ"), "tall": lambda: T("Hàng cao / dễ đổ")}
+
+
+def label(p: dict) -> str:
+    """Tên để hiện: ba hồ sơ có sẵn theo ngôn ngữ đang chọn, tên do người dùng đặt giữ nguyên."""
+    from agv_hmi.ui.i18n_src import SRC
+    f = _DEFAULT_NAMES.get(p.get("id", ""))
+    if f is None:
+        return p["name"]
+    now = f(); vi = now.src[1]
+    return now if p["name"] in {vi, *SRC.get(vi, {}).values()} else p["name"]

@@ -158,6 +158,7 @@ class ErrorHeader(QWidget):
         self._apply_style(top_level, top_msg, sub_msg)
 
     def _apply_style(self, level: str, main_msg: str, sub_msg: str):
+        self.setVisible(level != "ok")                       # 5.0: không có lỗi thì không chiếm chỗ
         if level == "ok":
             self._icon.setText("✅")
             self._msg.setText(tr("no_errors"))
@@ -170,7 +171,7 @@ class ErrorHeader(QWidget):
             self._sub.setVisible(False)
 
         elif level == "warn":
-            self._icon.setText("🟡")
+            self._icon.setText("●")
             self._msg.setText(tr("warning_prefix") + main_msg)
             self._msg.setStyleSheet(
                 "font-size:12px;font-weight:600;"
@@ -185,7 +186,7 @@ class ErrorHeader(QWidget):
                 self._sub.setVisible(False)
 
         else:  # error
-            self._icon.setText("🔴")
+            self._icon.setText("●")
             self._msg.setText(tr("error_prefix") + main_msg)
             self._msg.setStyleSheet(
                 "font-size:12px;font-weight:600;"

@@ -117,7 +117,8 @@ class HealthModel:
             ok = self.safety_fresh() and self.safety_state != "no_scan"
             out.append(Check("safety", "pf_safety", ok, "" if ok else ("no_scan" if self.safety_fresh() else "no /safety_state")))
         sig = self.amcl_sigma_m
-        fresh = time.monotonic() - self.pose_seen_t < 5.0
+        # 5.0: xe đứng yên thì AMCL không phát tin mới; localization_monitor còn chấm điểm thì độ bất định cuối vẫn dùng được
+        fresh = time.monotonic() - self.pose_seen_t < 5.0 or (sig is not None and self.loc_quality_state() in ("ok", "degraded"))
         out.append(Check("loc", "pf_loc", fresh and sig is not None and sig <= max_sigma_m,
                          "no pose" if not fresh or sig is None else f"σ={sig:.2f} m"))
         lq = self.loc_quality_state()                                      # 4.25

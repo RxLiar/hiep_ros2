@@ -1,0 +1,65 @@
+[0.839s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_executive': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_docking:/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_executive/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_executive build --build-base /home/hiep0247/hiep_ros2/build/agv_executive/build install --record /home/hiep0247/hiep_ros2/build/agv_executive/install.log --install-scripts $base/lib/agv_executive --single-version-externally-managed install_data
+[1.058s] running egg_info
+[1.058s] creating ../../build/agv_executive/agv_executive.egg-info
+[1.074s] writing ../../build/agv_executive/agv_executive.egg-info/PKG-INFO
+[1.074s] writing dependency_links to ../../build/agv_executive/agv_executive.egg-info/dependency_links.txt
+[1.074s] writing entry points to ../../build/agv_executive/agv_executive.egg-info/entry_points.txt
+[1.074s] writing requirements to ../../build/agv_executive/agv_executive.egg-info/requires.txt
+[1.074s] writing top-level names to ../../build/agv_executive/agv_executive.egg-info/top_level.txt
+[1.074s] writing manifest file '../../build/agv_executive/agv_executive.egg-info/SOURCES.txt'
+[1.111s] reading manifest file '../../build/agv_executive/agv_executive.egg-info/SOURCES.txt'
+[1.111s] writing manifest file '../../build/agv_executive/agv_executive.egg-info/SOURCES.txt'
+[1.112s] running build
+[1.112s] running build_py
+[1.112s] creating /home/hiep0247/hiep_ros2/build/agv_executive/build
+[1.112s] creating /home/hiep0247/hiep_ros2/build/agv_executive/build/lib
+[1.112s] creating /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/order_store.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/executive_node.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/charge_core.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/failover_core.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/order_schema.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.112s] copying agv_executive/map_switch_core.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive
+[1.113s] creating /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator
+[1.113s] copying agv_executive/elevator/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator
+[1.113s] copying agv_executive/elevator/fallback.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator
+[1.113s] copying agv_executive/elevator/link.py -> /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator
+[1.113s] running install
+[1.118s] running install_lib
+[1.135s] creating /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.135s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.135s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/order_store.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/executive_node.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/charge_core.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/failover_core.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/order_schema.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/map_switch_core.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive
+[1.136s] creating /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator/fallback.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator
+[1.136s] copying /home/hiep0247/hiep_ros2/build/agv_executive/build/lib/agv_executive/elevator/link.py -> /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator
+[1.137s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/__init__.py to __init__.cpython-312.pyc
+[1.137s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/order_store.py to order_store.cpython-312.pyc
+[1.138s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/executive_node.py to executive_node.cpython-312.pyc
+[1.151s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/charge_core.py to charge_core.cpython-312.pyc
+[1.153s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/failover_core.py to failover_core.cpython-312.pyc
+[1.155s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/order_schema.py to order_schema.cpython-312.pyc
+[1.156s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/map_switch_core.py to map_switch_core.cpython-312.pyc
+[1.157s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator/__init__.py to __init__.cpython-312.pyc
+[1.157s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator/fallback.py to fallback.cpython-312.pyc
+[1.158s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive/elevator/link.py to link.cpython-312.pyc
+[1.159s] running install_data
+[1.159s] creating /home/hiep0247/hiep_ros2/install/agv_executive/share/ament_index
+[1.159s] creating /home/hiep0247/hiep_ros2/install/agv_executive/share/ament_index/resource_index
+[1.159s] creating /home/hiep0247/hiep_ros2/install/agv_executive/share/ament_index/resource_index/packages
+[1.159s] copying resource/agv_executive -> /home/hiep0247/hiep_ros2/install/agv_executive/share/ament_index/resource_index/packages
+[1.159s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_executive/share/agv_executive
+[1.159s] creating /home/hiep0247/hiep_ros2/install/agv_executive/share/agv_executive/launch
+[1.159s] copying launch/robot_edge_bringup.launch.py -> /home/hiep0247/hiep_ros2/install/agv_executive/share/agv_executive/launch
+[1.159s] running install_egg_info
+[1.177s] Copying ../../build/agv_executive/agv_executive.egg-info to /home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages/agv_executive-0.1.0-py3.12.egg-info
+[1.177s] running install_scripts
+[1.287s] Installing executive_node script to /home/hiep0247/hiep_ros2/install/agv_executive/lib/agv_executive
+[1.287s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_executive/install.log'
+[1.317s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_executive' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_docking:/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_executive/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_executive build --build-base /home/hiep0247/hiep_ros2/build/agv_executive/build install --record /home/hiep0247/hiep_ros2/build/agv_executive/install.log --install-scripts $base/lib/agv_executive --single-version-externally-managed install_data

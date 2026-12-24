@@ -1,0 +1,19 @@
+# Ánh xạ trạm băng tải Mitsubishi PLC OPC UA (cập nhật endpoint & NodeId thực tế sau khi nghiệm thu PLC)
+agv_conveyor_opcua:
+  ros__parameters:
+    sim_mode: false
+    default_timeout_s: 30.0
+    stations_config_json: >
+      {
+        "ST_CONV_01": {
+          "endpoint": "opc.tcp://192.168.1.50:4840",
+          "namespace": 2,
+          "nodes": {
+            "station_ready": "ns=2;s=PLC.Conveyor1.Ready",
+            "pallet_id": "ns=2;s=PLC.Conveyor1.PalletID",
+            "cmd_load": "ns=2;s=PLC.Conveyor1.CmdLoad",
+            "cmd_unload": "ns=2;s=PLC.Conveyor1.CmdUnload",
+            "transfer_done": "ns=2;s=PLC.Conveyor1.TransferDone"
+          }
+        }
+      }

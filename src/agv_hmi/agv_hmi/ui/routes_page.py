@@ -28,6 +28,7 @@ import math
 from datetime import datetime
 
 from PyQt6.QtWidgets import (
+    QSizePolicy,
     QWidget, QVBoxLayout, QHBoxLayout, QSplitter,
     QLabel, QPushButton, QGroupBox, QFrame,
     QScrollArea, QMessageBox, QTabWidget,
@@ -44,6 +45,9 @@ from agv_hmi.ui.map_widget import MapWidget, MODE_GOAL, MODE_POSE
 from agv_hmi.ui.error_header import ErrorHeader
 from agv_hmi.ui.joystick_widget import JoystickWidget
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5.fit import fit
+from agv_hmi.ui.v5.theme import qc
+from agv_hmi.ui.v5.widgets import Btn, Label
 from PyQt6.QtWidgets import QCheckBox, QGridLayout   # 4.28
 import agv_hmi.ui.route_manager as RM
 from agv_hmi.ui import route_style as RS
@@ -73,10 +77,14 @@ STATUS_COLOR = {
     "success": "#3FB950", "failed": "#F85149",
     "cancelled": "#E3B341", "running": "#58A6FF",
 }
-STATUS_LABEL = {
-    "success": T("Thành công"), "failed": T("Thất bại"),
-    "cancelled": T("Đã huỷ"),   "running": T("Đang chạy"),
-}
+class _Lazy(dict):
+    """Dịch lúc dùng, không phải lúc nạp module (5.0)."""
+
+    def __getitem__(self, k): return dict.__getitem__(self, k)()
+    def get(self, k, d=None): return self[k] if k in self else d
+
+
+STATUS_LABEL = _Lazy(success=lambda: T("Thành công"), failed=lambda: T("Thất bại"), cancelled=lambda: T("Đã huỷ"), running=lambda: T("Đang chạy"))
 
 
 def _btn(text, obj="", h=32, enabled=True):
@@ -96,90 +104,35 @@ def _status_label(text):
 # ── Route card ────────────────────────────────────────────────────────
 
 class _RouteCard(QFrame):
+    """Thẻ lộ trình: ảnh nhỏ đường đi trên bản đồ (5.1), tên, các điểm dừng, chọn / sửa / xoá. Thẻ đang chọn có viền xanh."""
     run_clicked  = pyqtSignal(dict)
     edit_clicked = pyqtSignal(dict)
     del_clicked  = pyqtSignal(dict)
 
-    def __init__(self, route: dict, show_edit: bool = False):
+    def __init__(self, route: dict, show_edit: bool = False, records: list | None = None):
         super().__init__()
+        from agv_hmi.ui.v5.home import minutes, route_label, usual_seconds
         self._route = copy.deepcopy(route)
-        self.setObjectName("Card")
-        self.setMaximumHeight(120)
-        self.setStyleSheet(
-            "QFrame#Card{background:#161B22;border:1px solid #30363D;"
-            "border-radius:8px;}"
-            "QFrame#Card:hover{border-color:#58A6FF;}")
-        self._build(show_edit)
-
-    def _build(self, show_edit):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8); root.setSpacing(6)
-
-        top = QHBoxLayout(); top.setSpacing(8)
-        thumb = QLabel()
-        thumb.setFixedSize(72, 48)
-        thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        thumb.setStyleSheet(
-            "background:#0D1117;border:1px solid #21262D;"
-            "border-radius:5px;color:#484F58;font-size:20px;")
-        tp = self._route.get("thumbnail_path", "")
-        if tp and os.path.exists(tp):
-            pix = QPixmap(tp)
-            if not pix.isNull():
-                thumb.setPixmap(pix.scaled(
-                    70, 46,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation))
-            else:
-                thumb.setText("MAP")
-        else:
-            thumb.setText("MAP")
-        top.addWidget(thumb)
-
-        info = QVBoxLayout(); info.setSpacing(2)
-        name_lbl = QLabel(self._route.get("name", "—"))
-        name_lbl.setWordWrap(True)
-        name_lbl.setStyleSheet(
-            "font-size:12px;font-weight:700;"
-            "color:#E6EDF3;background:transparent;")
-        info.addWidget(name_lbl)
-
-        map_name = os.path.basename(self._route.get("map_path", "")) or "—"
-        wp_count = len(self._route.get("waypoints", []))
-        try:
-            stats = ML.get_stats(self._route.get("id", ""))
-            total = stats.get("total", 0)
-            cargo = stats.get("cargo_total", 0)
-        except Exception:
-            total = cargo = 0
-        meta = QLabel(
-            f"Map: {map_name} | {wp_count} WP | "
-            f"Run {total} | Cargo {cargo}")
-        meta.setStyleSheet(
-            "font-size:10px;color:#8B949E;background:transparent;")
-        info.addWidget(meta)
-
-        top.addLayout(info); top.addStretch()
-        del_btn = QPushButton("X")
-        del_btn.setFixedSize(24, 24)
-        del_btn.setObjectName("BtnIcon")
-        del_btn.clicked.connect(
-            lambda: self.del_clicked.emit(copy.deepcopy(self._route)))
-        top.addWidget(del_btn, alignment=Qt.AlignmentFlag.AlignTop)
-        root.addLayout(top)
-
-        row = QHBoxLayout(); row.setSpacing(6)
-        sel_btn = _btn(T("▶ Chọn"), "BtnPrimary", h=26)
-        sel_btn.clicked.connect(
-            lambda: self.run_clicked.emit(copy.deepcopy(self._route)))
-        row.addWidget(sel_btn)
+        self.setObjectName("V5Card")
+        v = QVBoxLayout(self); v.setContentsMargins(12, 11, 12, 11); v.setSpacing(7)
+        from agv_hmi.ui.v5.route_thumb import RouteThumb
+        self.thumb = RouteThumb(self._route); self.thumb.clicked.connect(lambda: self.run_clicked.emit(copy.deepcopy(self._route))); v.addWidget(self.thumb)
+        name, stops = route_label(route)
+        t = usual_seconds(route.get("id"), records or [])
+        a, b = Label(name, 16, bold=True, wrap=True), Label(stops + (f"\n{minutes(t)}" if t else ""), 14, "mut", wrap=True)
+        v.addWidget(a); v.addWidget(b)
+        row = QHBoxLayout(); row.setSpacing(7)
+        self._sel = sel = Btn(T("Chọn"), "", "primary", 40, 15); sel.clicked.connect(lambda: self.run_clicked.emit(copy.deepcopy(self._route))); row.addWidget(sel, 5)
         if show_edit:
-            edit_btn = _btn(tr("route_edit"), h=26)
-            edit_btn.clicked.connect(
-                lambda: self.edit_clicked.emit(copy.deepcopy(self._route)))
-            row.addWidget(edit_btn)
-        row.addStretch()
-        root.addLayout(row)
+            e = Btn(T("Sửa"), "", "plain", 40, 15); e.clicked.connect(lambda: self.edit_clicked.emit(copy.deepcopy(self._route))); row.addWidget(e, 3)
+            d = Btn("", "trash-2", "plain", 40, 13); d.setFixedWidth(44); d.setToolTip(T("Xoá")); d.clicked.connect(lambda: self.del_clicked.emit(copy.deepcopy(self._route))); row.addWidget(d)
+        for b, m in ((sel, 106), (e, 58)) if show_edit else ((sel, 106),):       # 5.1: chữ dài vẫn không đẩy thẻ rộng hơn khung
+            b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed); b.setMinimumWidth(m)
+        v.addLayout(row)
+
+    def set_current(self, on: bool):
+        self._sel.setText(T("Đang chọn") if on else T("Chọn")); self._sel.set_kind("plain" if on else "primary")
+        self.setProperty("on", bool(on)); self.style().unpolish(self); self.style().polish(self); self.update()
 
 
 # ── History tab ───────────────────────────────────────────────────────
@@ -300,7 +253,7 @@ class _HistoryTab(QWidget):
                 item.setData(Qt.ItemDataRole.UserRole, rec.get("id",""))
                 if col == 4:
                     item.setForeground(
-                        QColor(STATUS_COLOR.get(status,"#8B949E")))
+                        qc(STATUS_COLOR.get(status,"#8B949E")))
                 self._table.setItem(row, col, item)
         self._table.resizeColumnsToContents()
         self._table.horizontalHeader().setSectionResizeMode(
@@ -403,6 +356,7 @@ class RoutesPage(QWidget):
         self._awaiting_manual_step = False
 
         self._build()
+        fit(self._status_panel); fit(self._list_panel)                  # 5.0
         self.refresh()
 
     # ── Build ─────────────────────────────────────────────────────────
@@ -421,15 +375,6 @@ class RoutesPage(QWidget):
         right_lay.addWidget(self.error_header)
 
         self._tabs = QTabWidget()
-        self._tabs.setStyleSheet(
-            "QTabWidget::pane{border:none;background:#0D1117;}"
-            "QTabBar::tab{background:#161B22;color:#8B949E;"
-            "padding:6px 18px;border:none;"
-            "border-bottom:2px solid transparent;}"
-            "QTabBar::tab:selected{"
-            "color:#58A6FF;border-bottom:2px solid #58A6FF;"
-            "background:#0D1117;}"
-            "QTabBar::tab:hover{color:#E6EDF3;background:#1C2D40;}")
 
         map_tab = QWidget()
         map_lay = QHBoxLayout(map_tab)
@@ -437,7 +382,7 @@ class RoutesPage(QWidget):
         map_lay.addWidget(self._build_map_area(), 1)   # [1][2] map + joystick + pose
         status = self._build_status_panel()
         make_groups_collapsible(status, "routes")
-        self._status_panel = CollapsiblePanel(status, 270, "right", "routes.status")
+        self._status_panel = CollapsiblePanel(status, 316, "right", "routes.status")
         map_lay.addWidget(self._status_panel)
         self._tabs.addTab(map_tab, T("🗺  Bản đồ"))
 
@@ -459,10 +404,10 @@ class RoutesPage(QWidget):
         hdr = QHBoxLayout()
         title = QLabel(tr("route_title"))
         title.setStyleSheet(
-            "font-size:14px;font-weight:700;"
+            "font-size:18px;font-weight:600;"
             "color:#E6EDF3;background:transparent;")
         hdr.addWidget(title); hdr.addStretch()
-        rb = _btn("↺", h=26); rb.setFixedWidth(28)
+        rb = _btn("↺", h=40); rb.setFixedWidth(44)
         rb.clicked.connect(self.refresh); hdr.addWidget(rb)
         lay.addLayout(hdr)
 
@@ -478,7 +423,7 @@ class RoutesPage(QWidget):
         self._cards_widget = QWidget()
         self._cards_widget.setStyleSheet("background:transparent;")
         self._cards_lay = QVBoxLayout(self._cards_widget)
-        self._cards_lay.setContentsMargins(0, 2, 2, 2)
+        self._cards_lay.setContentsMargins(0, 2, 12, 2)
         self._cards_lay.setSpacing(6)
         self._cards_lay.addStretch()
         self._scroll.setWidget(self._cards_widget)
@@ -497,11 +442,11 @@ class RoutesPage(QWidget):
         [2] map_widget connect pose_estimate_set → emit pose_estimate_signal.
         """
         container = QWidget()
-        container.setMinimumWidth(400)
+        container.setMinimumWidth(300)
         container.setMinimumHeight(300)
 
         self.map_widget = MapWidget()
-        self.map_widget.setMinimumSize(400, 300)
+        self.map_widget.setMinimumSize(240, 220)
 
         # [2] Pose estimate: khi user kéo thả trên map → emit signal lên MainWindow
         self.map_widget.pose_estimate_set.connect(self.pose_estimate_signal)
@@ -514,7 +459,7 @@ class RoutesPage(QWidget):
         self.map_widget.set_route_overlay(True)
         bar = QHBoxLayout()
         bar.setContentsMargins(10, 4, 10, 4)
-        self._route_legend = RS.make_legend(tr, columns=5)
+        self._route_legend = RS.make_legend(tr, columns=3)
         bar.addWidget(self._route_legend, 1)
         lay.addLayout(bar)
 
@@ -529,7 +474,7 @@ class RoutesPage(QWidget):
     def _build_status_panel(self):
         sa = QScrollArea()
         sa.setWidgetResizable(True)
-        sa.setFixedWidth(270)
+        sa.setFixedWidth(316)
         sa.setObjectName("Panel")
 
         inner = QWidget()
@@ -559,7 +504,7 @@ class RoutesPage(QWidget):
         lay.addWidget(pose_box)
 
         # Waypoints
-        wp_box = QGroupBox("WAYPOINTS")
+        wp_box = QGroupBox(T("Các điểm trên lộ trình"))
         self._wp_lay = QVBoxLayout(wp_box)
         self._empty_wp_lbl = _status_label(T("— Chưa chọn lộ trình —"))
         self._wp_lay.addWidget(self._empty_wp_lbl)
@@ -742,7 +687,7 @@ class RoutesPage(QWidget):
         lay.addWidget(self._stuck_frame)
 
         # Mission control
-        ctrl_box = QGroupBox("MISSION CONTROL")
+        ctrl_box = QGroupBox(T("Điều khiển chuyến"))
         cl = QVBoxLayout(ctrl_box); cl.setSpacing(6)
 
         r1 = QHBoxLayout()
@@ -759,6 +704,8 @@ class RoutesPage(QWidget):
         self._pause_btn.clicked.connect(self._on_pause)
         self._resume_btn.clicked.connect(self._on_resume)
         r2.addWidget(self._pause_btn); r2.addWidget(self._resume_btn)
+        for b in (self._start_btn, self._stop_btn, self._pause_btn, self._resume_btn):
+            b.setStyleSheet("QPushButton { padding: 5px 6px; }")       # 5.1: đủ chỗ cho "Tạm dừng", "Tiếp tục"
         cl.addLayout(r2)
 
         self._status_lbl = _status_label(tr("nav_waiting"))
@@ -893,12 +840,25 @@ class RoutesPage(QWidget):
         except Exception as e:
             print(f"[RoutesPage] load routes failed: {e}"); routes = []
         self._empty_lbl.setVisible(not routes)
+        try: records = ML.load_all()
+        except Exception: records = []
         for route in routes:
-            card = _RouteCard(route, show_edit=(self._role == "engineer"))
+            card = _RouteCard(route, show_edit=(self._role == "engineer"), records=records)
             card.run_clicked.connect(self._on_run)
             card.edit_clicked.connect(self.edit_route_signal)
             card.del_clicked.connect(self._on_delete)
             self._cards_lay.insertWidget(self._cards_lay.count() - 1, card)
+        self._mark_current()
+        if routes and self._current_route is None and not self._repeat_active:      # 5.0: mở trang là thấy đường đi
+            self._on_run(routes[0])
+
+    def _cards(self) -> list:
+        return [w for w in (self._cards_lay.itemAt(i).widget() for i in range(self._cards_lay.count())) if isinstance(w, _RouteCard)]
+
+    def _mark_current(self):
+        rid = (self._current_route or {}).get("id")
+        for c in self._cards():
+            c.set_current(rid is not None and c._route.get("id") == rid)
 
     def update_pose(self, x, y, yaw):
         self.map_widget.update_pose(x, y, yaw)
@@ -1092,7 +1052,7 @@ class RoutesPage(QWidget):
                                  tr("route_busy_warning"))
             return
 
-        self._current_route = copy.deepcopy(route)
+        self._current_route = copy.deepcopy(route); self._mark_current()
         mp = self._normalize_map_path(self._current_route.get("map_path",""))
         self._current_route["map_path"] = mp
         map_ok = False
@@ -1134,7 +1094,7 @@ class RoutesPage(QWidget):
 
         name = self._current_route.get("name", "?")
         self._status_lbl.setText(
-            T("Đã chọn: {} — Nhấn Start để chạy", name)
+            T("Đã chọn: {}. Bấm Bắt đầu để chạy", name)
             if ready else T("Route thiếu map hoặc waypoint."))
         self._history_tab.filter_by_route(
             self._current_route.get("id",""), name)

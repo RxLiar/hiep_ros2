@@ -414,7 +414,7 @@ class GroupCollapser(QObject):
         return max(18, self._header_h() - 2)
 
     def _place(self):
-        self._chev.move(self.box.width() - 26, 3)
+        self._chev.move(self.box.width() - 30, max(3, min(self._header_h(), 40) // 2 - 7))
         self._chev.raise_()
 
     def eventFilter(self, obj, ev):

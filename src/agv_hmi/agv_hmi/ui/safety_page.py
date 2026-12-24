@@ -19,6 +19,8 @@ from agv_hmi.ui.model_transfer import TransferEditor
 from agv_hmi.ui.speed_guard_box import SpeedGuardBox      # 4.25
 import time as _time
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5 import theme as TH
+from agv_hmi.ui.v5.theme import qc, qn
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 _STATE_COLOR = {"ok": "#3FB950", "slow": "#E3B341", "stop": "#F85149", "no_scan": "#F85149",
@@ -41,7 +43,7 @@ class SafetyEditor(QWidget):
         self._fit = None
         self._hover = None
         self.setMouseTracking(True)
-        self.setMinimumSize(420, 420)
+        self.setMinimumSize(260, 300)
 
     # -- data ---------------------------------------------------------------
     def set_profile(self, p: dict):
@@ -144,10 +146,10 @@ class SafetyEditor(QWidget):
     # -- paint ------------------------------------------------------------------
     def paintEvent(self, _):
         pa = QPainter(self); pa.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pa.fillRect(self.rect(), QColor(13, 17, 23))
+        pa.fillRect(self.rect(), qn(13, 17, 23))
         s = self._scale(); p = self.p
         # 1 m grid
-        pa.setPen(QPen(QColor(33, 38, 45), 1))
+        pa.setPen(QPen(qn(33, 38, 45), 1))
         for k in range(-6, 7):
             a = self._to_px(p["center_x_m"] + k, p["center_y_m"] - 6); b = self._to_px(p["center_x_m"] + k, p["center_y_m"] + 6)
             pa.drawLine(a, b)
@@ -155,23 +157,23 @@ class SafetyEditor(QWidget):
             pa.drawLine(a, b)
         # zones
         slow = self._rect_px(RP.zone_rect(p, "slow")); stop = self._rect_px(RP.zone_rect(p, "stop"))
-        pa.setPen(QPen(QColor(240, 136, 62), 2, Qt.PenStyle.DashLine)); pa.setBrush(QBrush(QColor(240, 136, 62, 40)))
+        pa.setPen(QPen(qn(240, 136, 62), 2, Qt.PenStyle.DashLine)); pa.setBrush(QBrush(qn(240, 136, 62, 40)))
         pa.drawRect(slow)
-        pa.setPen(QPen(QColor(248, 81, 73), 2)); pa.setBrush(QBrush(QColor(248, 81, 73, 60)))
+        pa.setPen(QPen(qn(248, 81, 73), 2)); pa.setBrush(QBrush(qn(248, 81, 73, 60)))
         pa.drawRect(stop)
         # fork lift: the area ahead of the tips that is bypassed while inserting into a pallet
         if RP.is_forklift(p):
             bx = self._rect_px(RP.fork_bypass_rect(p, False))
             active = "fork_insert" in (self.state.get("bypass") or [])
-            pa.setPen(QPen(QColor(63, 185, 80), 2 if active else 1, Qt.PenStyle.DotLine))
-            pa.setBrush(QBrush(QColor(63, 185, 80, 55 if active else 22)))
+            pa.setPen(QPen(qn(63, 185, 80), 2 if active else 1, Qt.PenStyle.DotLine))
+            pa.setBrush(QBrush(qn(63, 185, 80, 55 if active else 22)))
             pa.drawRect(bx)
-            f0 = QFont(); f0.setPixelSize(11); pa.setFont(f0); pa.setPen(QColor(63, 185, 80))
+            f0 = QFont(); f0.setPixelSize(11); pa.setFont(f0); pa.setPen(qn(63, 185, 80))
             pa.drawText(QPointF(bx.left() + 6, bx.top() + 14), "BYPASS (insert)")
         # lidar points coloured by zone
         if len(self.pts):
             cls = RP.classify_points(self.pts, p)
-            for c, col in ((1, QColor(201, 209, 217, 200)), (2, QColor(240, 136, 62)), (3, QColor(248, 81, 73))):
+            for c, col in ((1, qn(201, 209, 217, 200)), (2, qn(240, 136, 62)), (3, qn(248, 81, 73))):
                 pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(col))
                 for x, y in self.pts[cls == c][:1500]:
                     pt = self._to_px(x, y)
@@ -179,32 +181,32 @@ class SafetyEditor(QWidget):
                         pa.drawEllipse(pt, 2.2, 2.2)
         # robot body
         body = self._rect_px(RP.footprint_rect(p))
-        pa.setPen(QPen(QColor(255, 255, 255, 220), 1.5)); pa.setBrush(QBrush(QColor(55, 138, 221, 200)))
+        pa.setPen(QPen(qn(255, 255, 255, 220), 1.5)); pa.setBrush(QBrush(qn(55, 138, 221, 200)))
         pa.drawRoundedRect(body, 8, 8)
         arrow = QPolygonF([QPointF(body.center().x(), body.top() + 6), QPointF(body.center().x() - 9, body.top() + 24),
                            QPointF(body.center().x() + 9, body.top() + 24)])
-        pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(QColor(255, 255, 255, 230))); pa.drawPolygon(arrow)
+        pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(qn(255, 255, 255, 230))); pa.drawPolygon(arrow)
         # base_link + lidar
         o = self._to_px(0.0, 0.0)
-        pa.setPen(QPen(QColor(255, 255, 255, 220), 1.5)); pa.drawLine(QPointF(o.x() - 6, o.y()), QPointF(o.x() + 6, o.y())); pa.drawLine(QPointF(o.x(), o.y() - 6), QPointF(o.x(), o.y() + 6))
+        pa.setPen(QPen(qn(255, 255, 255, 220), 1.5)); pa.drawLine(QPointF(o.x() - 6, o.y()), QPointF(o.x() + 6, o.y())); pa.drawLine(QPointF(o.x(), o.y() - 6), QPointF(o.x(), o.y() + 6))
         dual = p.get("lidar_mode") == "dual"
-        lidars = [(p["lidar_x_m"], p["lidar_y_m"], p["lidar_yaw_deg"], "LiDAR 1" if dual else "LiDAR", QColor(63, 185, 80))]
+        lidars = [(p["lidar_x_m"], p["lidar_y_m"], p["lidar_yaw_deg"], "LiDAR 1" if dual else "LiDAR", qn(63, 185, 80))]
         if dual:
-            lidars.append((p["lidar2_x_m"], p["lidar2_y_m"], p["lidar2_yaw_deg"], "LiDAR 2", QColor(88, 166, 255)))
+            lidars.append((p["lidar2_x_m"], p["lidar2_y_m"], p["lidar2_yaw_deg"], "LiDAR 2", qn(88, 166, 255)))
         f = QFont(); f.setPixelSize(11); pa.setFont(f)
         for lx, ly, lyaw, name, lcol in lidars:
             li = self._to_px(lx, ly)
             yr = math.radians(lyaw)                                   # heading tick: where 0 deg of the scan points
             tip = self._to_px(lx + 0.4 * math.cos(yr), ly + 0.4 * math.sin(yr))
             pa.setPen(QPen(lcol, 2)); pa.drawLine(li, tip)
-            pa.setBrush(QBrush(lcol)); pa.setPen(QPen(QColor(255, 255, 255), 1.2)); pa.drawEllipse(li, 6, 6)
-            pa.setPen(QColor(201, 209, 217)); pa.drawText(QPointF(li.x() + 10, li.y() + 4), name)
-        pa.setPen(QColor(201, 209, 217)); pa.drawText(QPointF(o.x() + 8, o.y() + 16), "base_link")
+            pa.setBrush(QBrush(lcol)); pa.setPen(QPen(qn(255, 255, 255), 1.2)); pa.drawEllipse(li, 6, 6)
+            pa.setPen(qn(201, 209, 217)); pa.drawText(QPointF(li.x() + 10, li.y() + 4), name)
+        pa.setPen(qn(201, 209, 217)); pa.drawText(QPointF(o.x() + 8, o.y() + 16), "base_link")
         # handles + margin labels
         for (kind, side), pt in self._handles().items():
-            col = QColor(248, 81, 73) if kind == "stop" else QColor(240, 136, 62)
+            col = qn(248, 81, 73) if kind == "stop" else qn(240, 136, 62)
             active = self._drag == (kind, side) or self._hover == (kind, side)
-            pa.setPen(QPen(QColor(255, 255, 255), 2 if active else 1)); pa.setBrush(QBrush(col))
+            pa.setPen(QPen(qn(255, 255, 255), 2 if active else 1)); pa.setBrush(QBrush(col))
             pa.drawEllipse(pt, HANDLE_R if active else HANDLE_R - 2, HANDLE_R if active else HANDLE_R - 2)
             text = f"{p[kind][side]:.2f}"
             fm = pa.fontMetrics(); tw = fm.horizontalAdvance(text) + 8
@@ -216,17 +218,17 @@ class SafetyEditor(QWidget):
                 lx, ly = pt.x() - tw - 10, pt.y() - 8 + (0 if kind == "slow" else 14)
             else:
                 lx, ly = pt.x() + 10, pt.y() - 8 + (0 if kind == "slow" else 14)
-            pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(QColor(13, 17, 23, 210)))
+            pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(qn(13, 17, 23, 210)))
             pa.drawRoundedRect(QRectF(lx, ly, tw, 16), 4, 4)
             pa.setPen(col.lighter(160)); pa.drawText(QRectF(lx, ly, tw, 16), Qt.AlignmentFlag.AlignCenter, text)
         # state badge
         st = self.state.get("state", "unknown")
-        col = QColor(_STATE_COLOR.get(st, "#8B949E"))
+        col = qc(_STATE_COLOR.get(st, "#8B949E"))
         pa.setPen(Qt.PenStyle.NoPen); pa.setBrush(QBrush(col)); pa.drawRoundedRect(QRectF(10, 10, 200, 30), 8, 8)
-        f2 = QFont(); f2.setPixelSize(14); f2.setBold(True); pa.setFont(f2); pa.setPen(QColor(13, 17, 23) if st in ("ok", "slow") else QColor(255, 255, 255))
+        f2 = QFont(); f2.setPixelSize(14); f2.setBold(True); pa.setFont(f2); pa.setPen(qn(13, 17, 23) if st in ("ok", "slow") else qn(255, 255, 255))
         pa.drawText(QRectF(10, 10, 200, 30), Qt.AlignmentFlag.AlignCenter, tr(f"sf_state_{st}"))
         if self.state.get("nearest_m") is not None and st != "unknown":
-            pa.setFont(f); pa.setPen(QColor(201, 209, 217))
+            pa.setFont(f); pa.setPen(qn(201, 209, 217))
             pa.drawText(QPointF(14, 56), tr("sf_nearest", self.state["nearest_m"]))
         pa.end()
 
@@ -396,6 +398,19 @@ class SafetyPage(QWidget):
             v.addWidget(w)
         v.addLayout(row); v.addStretch()
         self.retranslate()
+        for w in (self._prof_box, self._robot_box, self._transfer, self._lidar_box, self._fp):       # 5.0: ở Cài đặt -> Loại xe
+            w.setProperty("v5moved", True); w.hide()
+        self._fork_box.hide()
+        order = (self._active_lbl, self._zone_box, self._beh_box, self._guard, self._chain_box, self._warn, self._status)
+        for w in order:
+            v.removeWidget(w)
+        for i, w in enumerate(order):
+            v.insertWidget(i, w)
+        scroll.setMinimumWidth(365)
+        from agv_hmi.ui.v5.fit import fit
+        fit(self)
+        for sp in self._zs.values():
+            sp.setMinimumWidth(64); sp.setStyleSheet("padding:4px 6px;"); sp.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
 
     # -- model <-> form ------------------------------------------------------------
     def _current(self) -> dict:
@@ -435,8 +450,7 @@ class SafetyPage(QWidget):
         self._type.setCurrentIndex(max(0, self._type.findData(p["robot_type"])))
         self._flen.setValue(p["fork_length_m"]); self._fwid.setValue(p["fork_width_m"]); self._lwid.setValue(p["load_width_m"])
         self._fmax.setValue(p["max_height_mm"]); self._fahead.setValue(p["fork"]["bypass_ahead_m"]); self._fspeed.setValue(p["fork"]["insert_speed_mps"])
-        self._fork_box.setVisible(p["robot_type"] == "forklift")
-        self._transfer.set_transfer(p.get("transfer")); self._transfer.setVisible(p["robot_type"] != "forklift")
+        self._transfer.set_transfer(p.get("transfer"))
         self._guard.set_guard(p.get("speed_guard"))
         self._loading = False
         self._update_lidar_visibility(p["lidar_mode"])
@@ -454,8 +468,6 @@ class SafetyPage(QWidget):
         if self._loading:
             return
         self.editor.set_profile(self._current())
-        self._fork_box.setVisible(self._type.currentData() == "forklift")
-        self._transfer.setVisible(self._type.currentData() != "forklift")
         self._update_lidar_visibility(self._lmode.currentData())
         self._fill_zone_spins_from_editor()
         self._update_fp(); self._set_dirty(True)
@@ -624,7 +636,7 @@ class SafetyPage(QWidget):
     def _refresh_chain(self):
         fresh = self._node_state is not None and _time.monotonic() - self._node_state_t < 3.0
         items = SD.diagnose(self._node_state, RP.signature(RP.active_profile(self._store)), fresh)
-        colors = {SD.OK: ("✅", "#3FB950"), SD.WARN: ("⚠️", "#E3B341"), SD.FAIL: ("❌", "#F85149")}
+        colors = {SD.OK: ("✓", TH.css("ok")), SD.WARN: ("!", TH.css("warnink")), SD.FAIL: ("✕", TH.css("stop"))}
         rows = []
         for level, key, args in items:
             icon, col = colors[level]
@@ -634,7 +646,7 @@ class SafetyPage(QWidget):
                 text = tr(key)
             rows.append(f"<span style='color:{col}'>{icon} {text}</span>")
             if level != SD.OK and tr(key + "_hint") != key + "_hint":
-                rows.append(f"<span style='color:#8B949E'>&nbsp;&nbsp;&nbsp;&nbsp;→ {tr(key + '_hint')}</span>")
+                rows.append(f"<span style='color:{TH.css("mut")}'>&nbsp;&nbsp;&nbsp;&nbsp;→ {tr(key + '_hint')}</span>")
         self._chain_lbl.setText("<br>".join(rows))
         self._update_active_label()
 
@@ -643,6 +655,10 @@ class SafetyPage(QWidget):
         self._active_lbl.setText("🛡 " + tr("sf_active_in_ros", p["name"], tr("rt_" + p["robot_type"])))
 
     # -- i18n -------------------------------------------------------------------------
+    def relang_dynamic(self):
+        """5.0: câu ghép từ số liệu, tính lại theo ngôn ngữ mới."""
+        self._guard._refresh()
+
     def retranslate(self):
         self._chain_box.setTitle(tr("sd_title")); self._update_active_label(); self._refresh_chain()
         self._prof_box.setTitle(tr("sf_profile")); self._robot_box.setTitle(tr("sf_robot_box"))

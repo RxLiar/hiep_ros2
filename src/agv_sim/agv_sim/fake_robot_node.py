@@ -42,7 +42,7 @@ class Xe(Node):
         self.pl = {k: self.create_publisher(LaserScan, f"/{k}/scan", 10) for k in self.lid}
         self.pt = self.create_publisher(String, "/sim/truth", 20)
         self.pio = self.create_publisher(PlcIoState, "/agv/plc/io_state", 5)
-        self.pb = self.create_publisher(BatteryState, "/agv/battery", 5); self.pct = P("pin", 0.85)
+        self.pb = self.create_publisher(BatteryState, "/agv/battery", 5); self.pct = P("pin", 0.85); self.amp = 0.0
         self.pinit = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 1)
         self.create_subscription(Twist, "/cmd_vel_safe", self.on_cmd, 10)
         self.create_subscription(String, "/sim/ctl", self.on_ctl, 10)
@@ -55,6 +55,8 @@ class Xe(Node):
 
     def on_ctl(self, m):
         d = json.loads(m.data)
+        self.pct = min(1.0, max(0.0, float(d.get("pin", self.pct))))      # 5.1: thử tự về sạc: {"pin": 0.2}, {"dong": 5.0} = đang sạc 5 A
+        self.amp = float(d.get("dong", self.amp))
         if "obst" in d:
             self.obst = d["obst"]; s = [self.S0]
             for x, y, r in self.obst:
@@ -105,7 +107,7 @@ class Xe(Node):
             m = PlcIoState()
             if hasattr(m, "pio_in_mask"): m.pio_in_mask = 2
             self.pio.publish(m)
-            b = BatteryState(); b.percentage = self.pct; b.voltage = 26.0; b.present = True; self.pb.publish(b)
+            b = BatteryState(); b.percentage = self.pct; b.voltage = 26.0; b.current = self.amp; b.present = True; self.pb.publish(b)
 
     def scan(self):
         n = 320; a = np.linspace(-2.35619, 2.35619, n); c, s = math.cos(self.yaw), math.sin(self.yaw); st = self.get_clock().now().to_msg()

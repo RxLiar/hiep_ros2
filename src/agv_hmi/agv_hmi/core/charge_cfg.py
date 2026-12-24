@@ -111,7 +111,7 @@ def warning_code(w: str) -> str:
 # ── trạm sạc gửi xuống robot ─────────────────────────────────────────────────
 def charge_stations_payload(stations: list[dict], map_path: str = "") -> list[dict]:
     """Các trạm loại 'charge' của bản đồ đang dùng (trạm không gắn map thì dùng cho mọi map)."""
-    want = os.path.basename(str(map_path or "")).lower()
+    from agv_hmi.core.stations import on_map
     out = []
     for s in stations or []:
         if not isinstance(s, dict) or s.get("kind") != "charge":
@@ -121,8 +121,7 @@ def charge_stations_payload(stations: list[dict], map_path: str = "") -> list[di
                     "x": float(s["x"]), "y": float(s["y"]), "yaw": float(s.get("yaw", 0.0) or 0.0)}
         except (KeyError, TypeError, ValueError):
             continue
-        sm = os.path.basename(str(s.get("map", "") or "")).lower()
-        if want and sm and sm != want:
+        if not on_map(s, map_path):
             continue
         out.append(item)
     return out
@@ -150,6 +149,8 @@ def describe(st: Optional[dict]) -> dict:
     if state == "GOING":
         if st.get("emergency"):
             return m("error", "bc_going_emg", p, tgt or "?", buttons=("cancel",))
+        if pct is not None and pct > float(cfg.get("low_pct", DEFAULTS["low_pct"])):      # 5.1: đi sạc theo lệnh tay, pin chưa yếu
+            return m("info", "bc_going_manual", p, tgt or "?", buttons=("cancel",))
         return m("warn", "bc_going", p, tgt or "?", buttons=("cancel",))
     if state == "CHARGING":
         if st.get("contact_source", "none") != "none" and st.get("contact") is False and not st.get("charging"):
@@ -164,6 +165,8 @@ def describe(st: Optional[dict]) -> dict:
     blocked = str(st.get("blocked") or "")
     if blocked == "not_auto":
         return m("warn", "bc_blocked_not_auto", p)
+    if blocked == "acs":                                          # 5.1: ACS đang điều phối
+        return m("warn", "bc_blocked_acs", p)
     if blocked == "no_station":
         return m("error", "bc_blocked_no_station", p)
     if st.get("standalone_hold"):
@@ -176,3 +179,8 @@ def bits(mask: Optional[int], width: int) -> list[bool]:
     if mask is None:
         return [False] * width
     return [bool((int(mask) >> i) & 1) for i in range(width)]
+
+
+def readiness(cfg: dict, st: Optional[dict], stations: list[dict], mode: str, authority: str = "") -> list[tuple[str, bool]]:
+    """Xe có thật sự tự về sạc được không: [(mục, đạt)]. mục: enabled, station, executive, auto. st None = executive không chạy."""
+    return [("enabled", bool(cfg.get("enabled"))), ("station", bool(stations)), ("executive", st is not None), ("auto", mode == "AUTO")]

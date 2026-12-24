@@ -1,0 +1,55 @@
+[0.619s] Invoking command in '/home/hiep0247/hiep_ros2/src/agv_sim': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_executive:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_docking:/home/hiep0247/hiep_ros2/install/agv_control:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_sim/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_control/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_sim build --build-base /home/hiep0247/hiep_ros2/build/agv_sim/build install --record /home/hiep0247/hiep_ros2/build/agv_sim/install.log --install-scripts $base/lib/agv_sim --single-version-externally-managed install_data
+[0.817s] running egg_info
+[0.817s] creating ../../build/agv_sim/agv_sim.egg-info
+[0.832s] writing ../../build/agv_sim/agv_sim.egg-info/PKG-INFO
+[0.833s] writing dependency_links to ../../build/agv_sim/agv_sim.egg-info/dependency_links.txt
+[0.833s] writing entry points to ../../build/agv_sim/agv_sim.egg-info/entry_points.txt
+[0.833s] writing requirements to ../../build/agv_sim/agv_sim.egg-info/requires.txt
+[0.833s] writing top-level names to ../../build/agv_sim/agv_sim.egg-info/top_level.txt
+[0.833s] writing manifest file '../../build/agv_sim/agv_sim.egg-info/SOURCES.txt'
+[0.867s] reading manifest file '../../build/agv_sim/agv_sim.egg-info/SOURCES.txt'
+[0.867s] writing manifest file '../../build/agv_sim/agv_sim.egg-info/SOURCES.txt'
+[0.868s] running build
+[0.868s] running build_py
+[0.868s] creating /home/hiep0247/hiep_ros2/build/agv_sim/build
+[0.868s] creating /home/hiep0247/hiep_ros2/build/agv_sim/build/lib
+[0.868s] creating /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.868s] copying agv_sim/__init__.py -> /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.868s] copying agv_sim/fake_robot_node.py -> /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.868s] copying agv_sim/world.py -> /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.868s] copying agv_sim/check_drive.py -> /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.868s] copying agv_sim/keya_gia.py -> /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim
+[0.869s] running install
+[0.874s] running install_lib
+[0.889s] creating /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.889s] copying /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim/__init__.py -> /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.889s] copying /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim/fake_robot_node.py -> /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.889s] copying /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim/world.py -> /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.889s] copying /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim/check_drive.py -> /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.889s] copying /home/hiep0247/hiep_ros2/build/agv_sim/build/lib/agv_sim/keya_gia.py -> /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim
+[0.890s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim/__init__.py to __init__.cpython-312.pyc
+[0.890s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim/fake_robot_node.py to fake_robot_node.cpython-312.pyc
+[0.892s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim/world.py to world.cpython-312.pyc
+[0.893s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim/check_drive.py to check_drive.cpython-312.pyc
+[0.896s] byte-compiling /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim/keya_gia.py to keya_gia.cpython-312.pyc
+[0.898s] running install_data
+[0.898s] creating /home/hiep0247/hiep_ros2/install/agv_sim/share/ament_index
+[0.898s] creating /home/hiep0247/hiep_ros2/install/agv_sim/share/ament_index/resource_index
+[0.898s] creating /home/hiep0247/hiep_ros2/install/agv_sim/share/ament_index/resource_index/packages
+[0.898s] copying resource/agv_sim -> /home/hiep0247/hiep_ros2/install/agv_sim/share/ament_index/resource_index/packages
+[0.898s] copying package.xml -> /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim
+[0.898s] creating /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/launch
+[0.898s] copying launch/xe_gia.launch.py -> /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/launch
+[0.898s] creating /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/maps
+[0.899s] copying maps/tram_bang_tai.sdf -> /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/maps
+[0.899s] copying maps/tram_bang_tai.yaml -> /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/maps
+[0.899s] copying maps/tram_bang_tai.pgm -> /home/hiep0247/hiep_ros2/install/agv_sim/share/agv_sim/maps
+[0.903s] running install_egg_info
+[0.919s] Copying ../../build/agv_sim/agv_sim.egg-info to /home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages/agv_sim-0.1.0-py3.12.egg-info
+[0.919s] running install_scripts
+[1.020s] Installing check_drive script to /home/hiep0247/hiep_ros2/install/agv_sim/lib/agv_sim
+[1.020s] Installing fake_robot script to /home/hiep0247/hiep_ros2/install/agv_sim/lib/agv_sim
+[1.020s] Installing keya_gia script to /home/hiep0247/hiep_ros2/install/agv_sim/lib/agv_sim
+[1.020s] Installing make_world script to /home/hiep0247/hiep_ros2/install/agv_sim/lib/agv_sim
+[1.020s] writing list of installed files to '/home/hiep0247/hiep_ros2/build/agv_sim/install.log'
+[1.041s] Invoked command in '/home/hiep0247/hiep_ros2/src/agv_sim' returned '0': AMENT_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/agv_executive:/home/hiep0247/hiep_ros2/install/hiep_robot2:/home/hiep0247/hiep_ros2/install/agv_docking:/home/hiep0247/hiep_ros2/install/agv_control:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/agv_interfaces:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/hiep0247/hiep_ros2/install/mec_mobile_navigation:/home/hiep0247/hiep_ros2/install/mec_mobile_description:/home/hiep0247/hiep_ros2/install/agv_interfaces:${CMAKE_PREFIX_PATH} DEBUGINFOD_URLS=https://debuginfod.ubuntu.com LD_LIBRARY_PATH=/home/hiep0247/hiep_ros2/install/agv_interfaces/lib:${LD_LIBRARY_PATH} PYTHONPATH=/home/hiep0247/hiep_ros2/build/agv_sim/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/hiep0247/hiep_ros2/install/agv_sim/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_executive/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/hiep_robot2/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_docking/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_control/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/mec_mobile_navigation/lib/python3.12/site-packages:/home/hiep0247/hiep_ros2/install/agv_interfaces/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/agv_sim build --build-base /home/hiep0247/hiep_ros2/build/agv_sim/build install --record /home/hiep0247/hiep_ros2/build/agv_sim/install.log --install-scripts $base/lib/agv_sim --single-version-externally-managed install_data

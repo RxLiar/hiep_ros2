@@ -22,6 +22,7 @@ from agv_hmi.core.hw_topics import estop_topic
 from agv_hmi.core.battery_view import BatteryView
 from agv_hmi.core.plc_view import PlcView
 from agv_hmi.ui.i18n import T, tr
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 from agv_hmi.ui.battery_panel import BatteryPanel
 from agv_hmi.ui.plc_io_tab import PlcIoTab
 from agv_hmi.ui.process_manager import ManagedLaunch
@@ -48,7 +49,7 @@ class LivePlot(QWidget):
         self.update()
 
     def add_series(self, name: str, color: str):
-        self._series.append({"name": name, "color": QColor(color), "pts": deque(maxlen=4000)})
+        self._series.append({"name": name, "color": qc(color), "pts": deque(maxlen=4000)})
         return len(self._series) - 1
 
     def rename(self, idx: int, name: str):
@@ -68,9 +69,9 @@ class LivePlot(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = self.rect().adjusted(46, 22, -10, -16)
-        p.fillRect(self.rect(), QColor(22, 27, 34))
+        p.fillRect(self.rect(), qn(22, 27, 34))
         f = QFont(); f.setPixelSize(11); p.setFont(f)
-        p.setPen(QColor(201, 209, 217))
+        p.setPen(qn(201, 209, 217))
         p.drawText(8, 14, self._title)
         now = time.monotonic()
         vals = [v for s in self._series for t, v in s["pts"] if now - t <= self._win]
@@ -79,13 +80,13 @@ class LivePlot(QWidget):
             lo, hi = lo - 0.5, hi + 0.5
         pad = (hi - lo) * 0.1
         lo, hi = lo - pad, hi + pad
-        p.setPen(QPen(QColor(48, 54, 61), 1))
+        p.setPen(QPen(qn(48, 54, 61), 1))
         for i in range(5):
             y = r.top() + r.height() * i / 4
             p.drawLine(r.left(), int(y), r.right(), int(y))
-            p.setPen(QColor(139, 148, 158))
+            p.setPen(qn(139, 148, 158))
             p.drawText(2, int(y) + 4, 42, 12, Qt.AlignmentFlag.AlignRight, f"{hi - (hi - lo) * i / 4:.2f}")
-            p.setPen(QPen(QColor(48, 54, 61), 1))
+            p.setPen(QPen(qn(48, 54, 61), 1))
         lx = r.left()
         for s in self._series:
             pts = [(t, v) for t, v in s["pts"] if now - t <= self._win]
@@ -192,21 +193,21 @@ class DiagnosticsPage(QWidget):
             for c, text in enumerate((topic, f"{hz:.1f} Hz", st)):
                 it = QTableWidgetItem(text)
                 if c == 2:
-                    it.setForeground(QColor(col))
+                    it.setForeground(qc(col))
                 self._t_table.setItem(r, c, it)
         h = self._health
         d = h.driver if h.driver_fresh() else {}
         rows = [
-            ("PLC Mega2560", "—" if h.plc_online is None else ("online" if h.plc_online else "offline")),
-            ("E-stop", "PRESSED" if h.estop else "released"),
-            ("KEYA driver", ("online" if d.get("online") else "offline") if d else "no data"),
-            ("Motor output", ("enabled" if d.get("armed") else "disabled") if d else "—"),
-            ("Fault codes", "/".join(f"{int(x):04X}" for x in (d.get("fault") or [0, 0])) if d else "—"),
-            ("Voltage / Temp", f"{d.get('voltage_v', '—')} V / {d.get('temperature_c', '—')} °C" if d else "—"),
-            ("Wheel rpm L/R", ", ".join(str(x) for x in (d.get("speed_rpm") or [])) if d else "—"),
-            ("Safety monitor", (h.safety_state or "—") if h.safety_fresh() else "—"),
-            ("Localization σ", "—" if h.amcl_sigma_m is None else f"{h.amcl_sigma_m:.3f} m"),
-            ("Battery", "—" if h.battery_pct is None else f"{h.battery_pct}%"),
+            ("PLC Mega2560", "—" if h.plc_online is None else (T("Kết nối") if h.plc_online else T("Mất kết nối"))),
+            ("E-stop", T("Đang nhấn") if h.estop else T("Đã nhả")),
+            (T("Driver động cơ KEYA"), (T("Kết nối") if d.get("online") else T("Mất kết nối")) if d else tr("dg_none")),
+            (T("Động cơ"), (T("Đang bật") if d.get("armed") else T("Đang tắt")) if d else "—"),
+            (T("Mã lỗi"), "/".join(f"{int(x):04X}" for x in (d.get("fault") or [0, 0])) if d else "—"),
+            (T("Điện áp, nhiệt độ"), f"{d.get('voltage_v', '—')} V / {d.get('temperature_c', '—')} °C" if d else "—"),
+            (T("Vòng/phút bánh trái, phải"), ", ".join(str(x) for x in (d.get("speed_rpm") or [])) if d else "—"),
+            (T("Lớp an toàn"), (h.safety_state or "—") if h.safety_fresh() else "—"),
+            (T("Sai số định vị"), "—" if h.amcl_sigma_m is None else f"{h.amcl_sigma_m:.3f} m"),
+            (T("Pin"), "—" if h.battery_pct is None else f"{h.battery_pct}%"),
         ]
         self._d_table.setRowCount(len(rows))
         for r, (a, b) in enumerate(rows):

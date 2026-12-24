@@ -1,0 +1,7 @@
+# Quy tắc udev cố định cổng serial trên Thái Bình Dương AMRA (TBD_AMR_01_RSA)
+# Mega2560 PLC qua RS232 (FTDI / PL2303 / CH340 — sửa lại idVendor/idProduct/serial theo cáp RS232 thực tế)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="agv_plc_rs232", MODE="0666"
+# Cáp Prolific PL2303 (067b:23a3) đang dùng trên xe thật (4.28.2)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="23a3", SYMLINK+="agv_plc_rs232", MODE="0666"
+# KEYA Traction Driver (4.33: bộ chuyển USB-RS485; chip khác CH340 thì sửa idVendor/idProduct theo lsusb)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="keya_driver", MODE="0666"

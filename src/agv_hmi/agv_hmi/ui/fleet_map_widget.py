@@ -16,17 +16,18 @@ from PyQt6.QtWidgets import QWidget
 from agv_hmi.ui import route_style as RS
 from agv_hmi.ui import nav_i18n  # noqa: F401  (chuỗi navp_type_*)
 from agv_hmi.ui.i18n import tr
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 NODE_COLORS = {
-    "waypoint": QColor("#388BFD"),
-    "intersection": QColor("#58A6FF"),
-    "station": QColor("#2EA043"),
-    "conveyor": QColor("#3FB950"),
-    "charger": QColor("#D29922"),
-    "passing_bay": QColor("#A371F7"),
-    "door": QColor("#A371F7"),
-    "elevator": QColor("#A371F7"),
+    "waypoint": qc("#388BFD"),
+    "intersection": qc("#58A6FF"),
+    "station": qc("#2EA043"),
+    "conveyor": qc("#3FB950"),
+    "charger": qc("#D29922"),
+    "passing_bay": qc("#A371F7"),
+    "door": qc("#A371F7"),
+    "elevator": qc("#A371F7"),
 }
 
 
@@ -379,7 +380,7 @@ class FleetMapWidget(QWidget):
             return
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.fillRect(self.rect(), QColor("#090D13"))
+            painter.fillRect(self.rect(), qc("#0D1117"))
             self._robot_screen_positions.clear()
             self._node_screen_positions.clear()
 
@@ -406,14 +407,14 @@ class FleetMapWidget(QWidget):
         except Exception as exc:
             print(f"[FleetMapWidget] paint error: {exc}")
             painter.resetTransform()
-            painter.fillRect(self.rect(), QColor("#0D1117"))
-            painter.setPen(QColor("#F85149"))
+            painter.fillRect(self.rect(), qc("#0D1117"))
+            painter.setPen(qc("#F85149"))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"Fleet map paint error\n{exc}")
         finally:
             painter.end()
 
-    _ROUTE_PALETTE = [QColor("#58A6FF"), QColor("#F78166"), QColor("#56D364"), QColor("#D2A8FF"),
-                      QColor("#FFA657"), QColor("#79C0FF")]
+    _ROUTE_PALETTE = [qc("#58A6FF"), qc("#F78166"), qc("#56D364"), qc("#D2A8FF"),
+                      qc("#FFA657"), qc("#79C0FF")]
 
     def route_color(self, robot_id: str) -> QColor:
         ids = sorted(str(r.get("robot_id", "")) for r in self._robots)
@@ -487,7 +488,7 @@ class FleetMapWidget(QWidget):
 
     def _draw_grid(self, painter: QPainter) -> None:
         painter.save()
-        painter.setPen(QPen(QColor("#161B22"), 1))
+        painter.setPen(QPen(qc("#161B22"), 1))
         for x in range(0, self.width(), 32):
             painter.drawLine(x, 0, x, self.height())
         for y in range(0, self.height(), 32):
@@ -517,7 +518,7 @@ class FleetMapWidget(QWidget):
             if p1 is None or p2 is None:
                 continue
             painter.save()
-            pen = QPen(QColor("#7D1A1A") if e["forbidden"] else QColor("#30363D"), 3.0)
+            pen = QPen(qc("#7D1A1A") if e["forbidden"] else qc("#30363D"), 3.0)
             if e["forbidden"]:
                 pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
@@ -532,10 +533,10 @@ class FleetMapWidget(QWidget):
                 if p1 is None or p2 is None:
                     continue
                 painter.save()
-                painter.setPen(QPen(QColor("#58A6FF"), 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.setPen(QPen(qc("#58A6FF"), 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 painter.drawLine(p1, p2)
                 painter.restore()
-                self._draw_arrow(painter, p1, p2, QColor("#79C0FF"), 9.0)
+                self._draw_arrow(painter, p1, p2, qc("#79C0FF"), 9.0)
 
         # 3. Nút: Waypoint, Nút giao, Trạm giao hàng/Băng tải, Trạm sạc, Điểm tránh, Cửa tự động
         for n in self._graph_nodes:
@@ -543,16 +544,16 @@ class FleetMapWidget(QWidget):
             pos = pts[nid]
             self._node_screen_positions[nid] = pos
             kind = n["kind"]
-            col = NODE_COLORS.get(kind, QColor("#58A6FF"))
+            col = NODE_COLORS.get(kind, qc("#58A6FF"))
 
             painter.save()
             if nid in self._node_locks:
-                painter.setPen(QPen(QColor("#3FB950"), 2.0))
+                painter.setPen(QPen(qc("#3FB950"), 2.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(pos, 12.0, 12.0)
 
             painter.setBrush(col)
-            painter.setPen(QPen(QColor("#0D1117"), 1.5))
+            painter.setPen(QPen(qc("#0D1117"), 1.5))
             if kind == "intersection":
                 # Hình thoi cho nút giao
                 poly = QPolygonF([
@@ -571,21 +572,21 @@ class FleetMapWidget(QWidget):
             if nid in self._highlight_route:
                 idx = self._highlight_route.index(nid) + 1
                 badge_pt = QPointF(pos.x(), pos.y() - 15)
-                painter.setBrush(QColor("#1158C7"))
-                painter.setPen(QPen(QColor("#FFFFFF"), 1.0))
+                painter.setBrush(qc("#1158C7"))
+                painter.setPen(QPen(qc("#FFFFFF"), 1.0))
                 painter.drawEllipse(badge_pt, 8.5, 8.5)
-                painter.setPen(QColor("#FFFFFF"))
+                painter.setPen(qc("#FFFFFF"))
                 painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))
                 painter.drawText(QRectF(badge_pt.x() - 10, badge_pt.y() - 8, 20, 16), Qt.AlignmentFlag.AlignCenter, str(idx))
 
-            painter.setPen(QColor("#8B949E"))
+            painter.setPen(qc("#8B949E"))
             painter.setFont(QFont("Sans", 8))
             painter.drawText(QPointF(pos.x() - 26, pos.y() + 20), n["label"])
             painter.restore()
 
     def _draw_header_and_legend(self, painter: QPainter) -> None:
         painter.save()
-        painter.setPen(QColor("#8B949E"))
+        painter.setPen(qc("#8B949E"))
         painter.setFont(QFont("Sans", 9))
         caption = T("Thái Bình Dương AMRA") + (f" · {self._map_id}" if self._map_id else "")
         if self._pixmap is not None and not self._pixmap.isNull():
@@ -598,7 +599,7 @@ class FleetMapWidget(QWidget):
         elif not self._map_id:
             hint = T("Chọn một map ở ô «Map» phía trên để hiện ảnh map (đang ở chế độ tất cả map).")
         if hint:
-            painter.setPen(QColor("#E3B341"))
+            painter.setPen(qc("#E3B341"))
             painter.drawText(12, 38, hint)
 
         # Chú giải: ký hiệu lộ trình (cùng bộ với Navigation/Routes) khi có robot đang chạy route;
@@ -615,8 +616,8 @@ class FleetMapWidget(QWidget):
             widths = [fm.horizontalAdvance(lbl) + 30 for _, lbl in entries]
             total = min(self.width() - 20, int(sum(widths)) + 16)
             legend_rect = QRectF(10, self.height() - 32, total, 24)
-            painter.setBrush(QColor(13, 17, 23, 225))
-            painter.setPen(QPen(QColor("#30363D"), 1))
+            painter.setBrush(qn(13, 17, 23, 225))
+            painter.setPen(QPen(qc("#30363D"), 1))
             painter.drawRoundedRect(legend_rect, 6, 6)
             x = legend_rect.left() + 10
             y = legend_rect.center().y()
@@ -627,10 +628,10 @@ class FleetMapWidget(QWidget):
                     k = kind[4:]
                     RS.draw_symbol(painter, x + 5, y, k, 5.5, RS.TYPE_COLOR.get(k, RS.TYPE_COLOR[RS.WORK]), k=0.5)
                 else:
-                    painter.setBrush(QColor(kind))
+                    painter.setBrush(qc(kind))
                     painter.setPen(Qt.PenStyle.NoPen)
                     painter.drawEllipse(QPointF(x + 4, y), 4.0, 4.0)
-                painter.setPen(QColor("#8B949E"))
+                painter.setPen(qc("#8B949E"))
                 painter.drawText(QPointF(x + 14, y + 4), label)
                 x += w
         painter.restore()
@@ -639,14 +640,14 @@ class FleetMapWidget(QWidget):
         health = str(robot.get("fleet_health", "online"))
         error = str(robot.get("error_level", "ok"))
         if health == "offline" or str(robot.get("connection")) == "offline":
-            return QColor("#6E7681")
+            return qc("#6E7681")
         if error == "error":
-            return QColor("#F85149")
+            return qc("#F85149")
         if error == "warn" or health == "stale":
-            return QColor("#E3B341")
+            return qc("#E3B341")
         if bool(robot.get("moving")):
-            return QColor("#58A6FF")
-        return QColor("#3FB950")
+            return qc("#58A6FF")
+        return qc("#3FB950")
 
     def _draw_robot(self, painter: QPainter, robot: dict, pos: QPointF) -> None:
         robot_id = str(robot.get("robot_id", "?"))
@@ -659,16 +660,16 @@ class FleetMapWidget(QWidget):
         painter.translate(pos)
         painter.rotate(-math.degrees(yaw))
         painter.setBrush(color)
-        painter.setPen(QPen(QColor("#FFFFFF"), 2.2 if selected else 1.4))
+        painter.setPen(QPen(qc("#FFFFFF"), 2.2 if selected else 1.4))
         painter.drawRoundedRect(QRectF(-16, -10, 32, 20), 5, 5)
-        painter.setBrush(QColor("#010409"))
+        painter.setBrush(qc("#010409"))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawPolygon(QPolygonF([QPointF(13, 0), QPointF(6, -5), QPointF(6, 5)]))
         painter.restore()
 
         painter.save()
         has_route = bool(robot.get("route_path")) and self._route_overlay
-        painter.setPen(self.route_color(robot_id) if has_route else QColor("#E6EDF3"))
+        painter.setPen(self.route_color(robot_id) if has_route else qc("#E6EDF3"))
         painter.setFont(QFont("Sans", 9, QFont.Weight.Bold))
         painter.drawText(QPointF(pos.x() + 18, pos.y() - 10), robot_id)
         painter.restore()

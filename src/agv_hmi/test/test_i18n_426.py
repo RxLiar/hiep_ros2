@@ -92,7 +92,7 @@ def test_T_switches_language_and_formats():
         i18n.set_lang("en", persist=False)
         assert i18n.T("Đã huỷ") == "Cancelled"
         i18n.set_lang("ja", persist=False)
-        assert i18n.T("Đã huỷ") == "Cancelled", "tiếng Nhật: câu mới hiện tiếng Anh"
+        assert i18n.T("Đã huỷ") == "中止", "5.0: tiếng Nhật đã có bản dịch riêng"
     finally:
         i18n.set_lang("vi", persist=False)
     assert i18n.T("Đã huỷ") == "Đã huỷ"
@@ -111,7 +111,7 @@ def test_widgets_built_in_korean(qapp):
         from agv_hmi.ui.speed_guard_box import SpeedGuardBox
         from agv_hmi.ui.model_transfer import TransferEditor
         g, m = SpeedGuardBox(), TransferEditor()
-        assert g.title() == "여유 거리 기반 속도 (능동 안전)" and "안전 속도 상한" in g._info.text()
+        assert g.title() == "여유 거리에 따른 속도" and "안전 속도 상한" in g._info.text()
         assert m.title() == "로봇 모델: 이송 장치 및 방향"
     finally:
         i18n.set_lang("vi", persist=False)

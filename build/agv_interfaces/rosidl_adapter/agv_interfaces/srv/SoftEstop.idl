@@ -1,0 +1,25 @@
+// generated from rosidl_adapter/resource/srv.idl.em
+// with input from agv_interfaces/srv/SoftEstop.srv
+// generated code does not contain a copyright notice
+
+
+module agv_interfaces {
+  module srv {
+    @verbatim (language="comment", text=
+      "Software emergency stop (it does NOT replace the hardware E-stop)." "\n"
+      "engage=true  -> mode ESTOP, all motion commands become zero." "\n"
+      "engage=false -> release the soft latch; the robot comes back in MANUAL, never in AUTO.")
+    struct SoftEstop_Request {
+      boolean engage;
+
+      @verbatim (language="comment", text=
+        "\"operator:<name>\" | \"engineer:<name>\" | \"local:<button>\"")
+      string requested_by;
+    };
+    struct SoftEstop_Response {
+      boolean accepted;
+
+      string reason;
+    };
+  };
+};

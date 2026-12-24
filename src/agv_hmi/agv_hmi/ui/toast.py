@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import QGraphicsOpacityEffect, QLabel, QVBoxLayout, QWidget
 
 from agv_hmi.ui import anim
 
-_COLORS = {"info": "#1F6FEB", "ok": "#238636", "warn": "#9E6A03", "error": "#DA3633", "critical": "#8B0000"}
+_COLORS = {"info": "#1475BC", "ok": "#17814B", "warn": "#8A5A00", "error": "#B92C1E", "critical": "#8F1D12"}
 _EDGE = {"info": "#79B8FF", "ok": "#56D364", "warn": "#E3B341", "error": "#FF7B72", "critical": "#FF4D4D"}
 _ICON = {"info": "ℹ", "ok": "✓", "warn": "⚠", "error": "✕", "critical": "⛔"}
 
@@ -15,11 +15,9 @@ class _Toast(QLabel):
     def __init__(self, text: str, level: str, ms: int, parent):
         super().__init__(f"{_ICON.get(level, 'ℹ')}   {text}", parent)
         self.setWordWrap(True)
-        self.setMaximumWidth(380)
-        self.setStyleSheet(
-            f"background:{_COLORS.get(level, '#1F6FEB')};color:white;"
-            f"border-left:4px solid {_EDGE.get(level, '#79B8FF')};"
-            "padding:10px 14px;border-radius:8px;font-size:13px;")
+        self.setMaximumWidth(560)
+        from agv_hmi.ui.v5 import theme
+        theme.raw_css(self, f"background:{_COLORS.get(level, '#1475BC')};color:white;padding:13px 20px;border-radius:11px;font-weight:600;font-size:{theme.px(16)}px;")
         self._eff = QGraphicsOpacityEffect(self)
         self._eff.setOpacity(0.0 if anim.enabled() else 1.0)
         self.setGraphicsEffect(self._eff)
@@ -72,8 +70,9 @@ class ToastManager(QWidget):
         self.raise_()
 
     def reposition(self):
+        """5.0: giữa cạnh dưới, không che thanh trạng thái, thẻ con và cột nút bên phải."""
         p = self.parentWidget()
         if p is None:
             return
-        w, h = 400, min(p.height() - 140, 360)
-        self.setGeometry(p.width() - w - 18, p.height() - h - 18, w, h)
+        w, h = min(560, p.width() - 40), min(p.height() - 140, 300)
+        self.setGeometry((p.width() - w) // 2, p.height() - h - 18, w, h)

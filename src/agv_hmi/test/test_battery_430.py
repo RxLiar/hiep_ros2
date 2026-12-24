@@ -49,11 +49,11 @@ def test_window(qapp):
     from agv_hmi.ui import i18n
     from agv_hmi.ui.main_window import MainWindow
     w = MainWindow(role="operator"); w.show(); tb = w._titlebar
-    w._battery_watch(); assert "—" in tb._bat_lbl.text() and w.health.battery_pct is None
+    w._battery_watch(); assert "—" in tb._bat.text() and w.health.battery_pct is None
     assert "battery.lost" not in str([a for a in w.alarms.active()] if hasattr(w.alarms, "active") else ""), "xe chưa có pin COM thì không báo động"
     w.on_battery_state(bat()); w.on_bms_state(bms())
-    assert tb._bat_lbl.text() == "83%" and w.health.battery_pct == 83
-    w.on_battery_state(bat(70, 20.0, True)); assert tb._bat_icon.text() == "⚡"
+    assert tb._bat.text() == "83%" and w.health.battery_pct == 83
+    w.on_battery_state(bat(70, 20.0, True)); assert tb._bat._icon == "battery-charging"
     tb.battery_clicked.emit(); qapp.processEvents()
     p = w._battery_dlg.panel; p.refresh()
     assert p._pct.text() == "70%" and p._cells["left"][1].text() == "49.8 Ah" and p._cells["power"][1].text() == "+522 W"
@@ -62,7 +62,7 @@ def test_window(qapp):
     w.on_bms_state(bms(status_bits=1 << 4)); assert seen and seen[0][0] == "critical"
     assert p.refresh() is None and p._status.text().startswith("⚠")
     v = w._diag.battery_view; v.t_bat -= 60; v.t_bms -= 60; w._battery_watch(); p.refresh()
-    assert "—" in tb._bat_lbl.text() and w.health.battery_pct is None and p._pct.text() == "—" and len(seen) == 2
+    assert "—" in tb._bat.text() and w.health.battery_pct is None and p._pct.text() == "—" and len(seen) == 2
     old = i18n.get_lang()
     try:
         i18n.set_lang("ko", persist=False); w._retranslate_all(); w._open_battery()

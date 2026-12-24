@@ -30,6 +30,15 @@ from agv_hmi.core import robot_profile as RP
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
+def _belt_speed(did: int) -> int:
+    """5.0: tốc độ băng tải mặc định lấy từ Cài đặt -> Loại xe."""
+    try:
+        from agv_hmi.core import robot_model as RM, robot_profile as RP
+        return RM.belt_speed(RP.active_profile(RP.load_store()), did)
+    except Exception:
+        return 75
+
+
 def _btn(t, obj="", h=28, enabled=True):
     b = QPushButton(t)
     if obj: b.setObjectName(obj)
@@ -138,7 +147,7 @@ class TaskEditor(QWidget):
         root.addLayout(list_row)
 
         # ── Task form ─────────────────────────────────────────────
-        self._form = QGroupBox("TASK")
+        self._form = QGroupBox(T("Công việc"))
         fl = QVBoxLayout(self._form)
         fl.setSpacing(8)
 
@@ -219,7 +228,7 @@ class TaskEditor(QWidget):
         spd_row.addWidget(QLabel(tr("conv_speed")))
         self._conv_speed = QSpinBox()
         self._conv_speed.setRange(0, 100)
-        self._conv_speed.setValue(75)
+        self._conv_speed.setValue(_belt_speed(1))
         self._conv_speed.setSuffix(" %")
         self._conv_speed.setFixedWidth(80)
         spd_row.addStretch()
@@ -343,7 +352,7 @@ class TaskEditor(QWidget):
             "order": "sequential",
             "conveyor_ids": [1],
             "conveyor_mode": "receive",
-            "speed": 75,
+            "speed": _belt_speed(1),
             "duration": 5.0,
             "delay": 3,
         }

@@ -85,7 +85,7 @@ class MappingPage(QWidget):
         body.addWidget(self._build_map_area(), 1)
         panel = self._build_panel()
         make_groups_collapsible(panel, "mapping")
-        self._panel = CollapsiblePanel(panel, 288, "right", "mapping.panel")
+        self._panel = CollapsiblePanel(panel, 340, "right", "mapping.panel")
         body.addWidget(self._panel)
         root.addLayout(body, 1)
 
@@ -109,7 +109,7 @@ class MappingPage(QWidget):
     def _build_panel(self):
         sa = QScrollArea()
         sa.setWidgetResizable(True)
-        sa.setFixedWidth(288)
+        sa.setFixedWidth(340)
         sa.setObjectName("Panel")
 
         inner = QWidget()
@@ -131,7 +131,7 @@ class MappingPage(QWidget):
         self._vel_panel.max_velocity_changed.connect(self._joystick.set_max_velocity)
         lay.addWidget(self._vel_panel)
 
-        ctrl_box = QGroupBox("MAPPING")
+        ctrl_box = QGroupBox(T("Quét bản đồ"))
         cl = QVBoxLayout(ctrl_box)
 
         self._start_stop_btn = _btn(tr("mapping_start"), "BtnSuccess", h=36)
@@ -169,12 +169,14 @@ class MappingPage(QWidget):
 
         # 4.26.1: chia 3 tab như trang Điều hướng (Mapping · Sửa map · Hiển thị) để ít phải cuộn
         from agv_hmi.ui.panel_tabs import PanelTabs, move_widgets
-        self._ptabs = PanelTabs([lambda: tr("page_mapping"), lambda: tr("ed_title"), lambda: "🗺 " + T("Hiển thị")],
+        self._ptabs = PanelTabs([lambda: T("Quét"), lambda: T("Sửa"), lambda: T("Hiển thị")],
                                 "mapping")
         move_widgets(lay, {pose_box: 0, ctrl_box: 0, act_box: 0, self._vel_panel: 0,
                            self._mc_box: 1, self._ed_box: 1, self._zn_box: 1, self._mv_box: 2}, self._ptabs)
         self._ptabs.finish()
         sa.deleteLater()
+        from agv_hmi.ui.v5.fit import fit
+        fit(self._ptabs); self._vel_panel.hide()                  # 5.0: tốc độ nằm ở Cài đặt
         return self._ptabs
 
     # ── Map cleaning (HMI's own map) ────────────────────────────────

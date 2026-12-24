@@ -178,3 +178,32 @@ def test_pause_while_blocked_and_pass_through_ignored_in_lane():
     assert len(n.follow_cli.sent) == k + 1 and last_state(n).state == MS.STATE_EXECUTING
     n._nav_mode = "lane"
     assert not n._pass_through_ready({"params": {"pass_through": True}})
+
+
+# ---------------------------------------------------------------- 5.0: người tại xe cho lách + đổi tham số khi đang chạy
+def _act(n, a):
+    n.subs["/agv/hmi/instant_action_raw"](M.String(data=json.dumps({"action_type": a, "requested_by": "hmi:local"})))
+
+
+def test_operator_bypass_works_under_acs_authority_only_while_blocked():
+    n = _blocked_node(); n._authority = XN.ModeState.AUTHORITY_ACS_AUTO
+    _act(n, "BYPASS_LANE"); run(n, 0.4)
+    assert n._lane_bypass and "bypass" in n._detail and len(n.nav_cli.sent) == 2 and n._nav_mode == "free"
+    m = _blocked_node(); m._authority = XN.ModeState.AUTHORITY_ACS_AUTO; m._lane_wait.reset()
+    _act(m, "BYPASS_LANE")
+    assert m._lane_wait.bypass_after_s == 0.0, "không có vật cản thì không được cho lách"
+
+
+def _params(monkeypatch):
+    mod = types.ModuleType("rcl_interfaces.msg")
+    mod.SetParametersResult = lambda successful=True, reason="": types.SimpleNamespace(successful=successful, reason=reason)
+    monkeypatch.setitem(sys.modules, "rcl_interfaces", types.ModuleType("rcl_interfaces")); monkeypatch.setitem(sys.modules, "rcl_interfaces.msg", mod)
+    return lambda **k: [types.SimpleNamespace(name=a, value=b) for a, b in k.items()]
+
+
+def test_live_params_checked_and_applied(monkeypatch):
+    P = _params(monkeypatch); n = _blocked_node()
+    assert n._on_set_params(P(acs_lost_after_s=25.0, failover_enabled=False, lane_bypass_after_s=12.0)).successful
+    assert n._failover.cfg.lost_after_s == 25.0 and n._failover.cfg.enabled is False and n.lane_defaults[1] == 12.0
+    r = n._on_set_params(P(acs_lost_after_s=99.0, handback_mode="sai"))
+    assert not r.successful and n._failover.cfg.lost_after_s == 25.0, "một giá trị sai thì không áp gì cả"

@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (QComboBox, QDoubleSpinBox, QGridLayout, QGroupBox, 
 from agv_hmi.core import motion_profiles as MP
 from agv_hmi.core import speed_config as SC
 from agv_hmi.ui.i18n import T
+from agv_hmi.ui.v5.theme import qc, qn  # noqa: F401
 from agv_hmi.ui.speed_control import SpeedController
 
 _COLORS = {"ok": "#3FB950", "pending": "#E3B341", "partial": "#E3B341", "failed": "#F85149",
@@ -59,17 +60,17 @@ class CurvePreview(QWidget):
     @staticmethod
     def _panel(p, x0, w, h, series, vmax, tmax, title):
         top, bot, left = 16, h - 16, x0 + 6
-        p.setPen(QPen(QColor(139, 148, 158, 150), 1))
+        p.setPen(QPen(qn(139, 148, 158, 150), 1))
         p.drawLine(QPointF(left, bot), QPointF(x0 + w, bot))
         p.drawLine(QPointF(left, top), QPointF(left, bot))
-        p.setPen(QColor(139, 148, 158))
+        p.setPen(qn(139, 148, 158))
         f = p.font()
         f.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
         p.setFont(f)
         p.drawText(QPointF(left + 4, top - 4), f"{title} · {vmax:.2f} m/s")
         p.drawText(QPointF(x0 + w - 44, bot + 13), f"{tmax:.1f} s")
         for pts, col, dashed in series:
-            pen = QPen(QColor(col), 2)
+            pen = QPen(qc(col), 2)
             if dashed:
                 pen.setStyle(Qt.PenStyle.DashLine)
                 pen.setWidthF(1.2)
@@ -95,6 +96,8 @@ class AccelSettingsBox(QGroupBox):
         self._ctl.changed.connect(lambda _c: self._refresh_preview())
         self._ctl.status.connect(self._on_status)
         self.retranslate()
+        from agv_hmi.ui.v5.fit import fold
+        fold(self._hint)                                                       # 5.0: giải thích gấp vào nút (i)
         self._reload_combo(self._store["active"])
         self._on_status(self._ctl.last_state, self._ctl.last_text)
 
@@ -213,7 +216,7 @@ class AccelSettingsBox(QGroupBox):
         self._combo.clear()
         for p in self._store["profiles"]:
             mark = "  ✔" if p["id"] == self._store["active"] else ""
-            self._combo.addItem(p["name"] + mark, p["id"])
+            self._combo.addItem(MP.label(p) + mark, p["id"])
         i = max(0, self._combo.findData(select_id))
         self._combo.setCurrentIndex(i)
         self._combo.blockSignals(False)
@@ -224,7 +227,7 @@ class AccelSettingsBox(QGroupBox):
 
     def _on_pick(self, *_):
         p = MP.get(self._store, self.selected_id()) or MP.active(self._store)
-        self._name.setText(p["name"])
+        self._name.setText(MP.label(p))
         for k, sp in self._sp.items():
             sp.blockSignals(True)
             if k in MP.LOWER:
@@ -234,12 +237,13 @@ class AccelSettingsBox(QGroupBox):
         self._use_btn.setEnabled(p["id"] != self._store["active"])
         self._del_btn.setEnabled(len(self._store["profiles"]) > 1)
         a = MP.active(self._store)
-        self._active_lbl.setText(T("Đang dùng: {}", a["name"]))
+        self._active_lbl.setText(T("Đang dùng: {}", MP.label(a)))
         self._refresh_preview()
 
     def edited(self) -> dict:
         p = copy.deepcopy(MP.get(self._store, self.selected_id()) or MP.active(self._store))
-        p["name"] = self._name.text().strip() or p["name"]
+        n = self._name.text().strip()
+        p["name"] = p["name"] if n in ("", MP.label(p)) else n
         for k, sp in self._sp.items():
             p[k] = round(sp.value(), 3)
         return p
@@ -333,7 +337,7 @@ class AccelSettingsBox(QGroupBox):
 
     def _delete_profile(self):
         p = MP.get(self._store, self.selected_id())
-        if p and QMessageBox.question(self, T("Xoá hồ sơ"), T("Xoá hồ sơ “{}”?", p["name"])) == \
+        if p and QMessageBox.question(self, T("Xoá hồ sơ"), T("Xoá hồ sơ “{}”?", MP.label(p))) == \
                 QMessageBox.StandardButton.Yes:
             self.delete_selected()
 
@@ -385,6 +389,13 @@ class AccelSettingsBox(QGroupBox):
         self._ro.setText("" if self._editable else T("Người vận hành chỉ chọn được hồ sơ; kỹ sư mới sửa được giá trị."))
         self._ro.setVisible(not self._editable)
         a = MP.active(self._store)
-        self._active_lbl.setText(T("Đang dùng: {}", a["name"]))
+        for i in range(self._combo.count()):
+            q = MP.get(self._store, self._combo.itemData(i))
+            if q:
+                self._combo.setItemText(i, MP.label(q) + ("  ✔" if q["id"] == a["id"] else ""))
+        q = MP.get(self._store, self.selected_id())
+        if q and MP.label({**q, "name": self._name.text()}) == MP.label(q):          # tên có sẵn, chưa sửa: đổi theo ngôn ngữ
+            self._name.setText(MP.label(q))
+        self._active_lbl.setText(T("Đang dùng: {}", MP.label(a)))
         self.feed_robot_motion(self._robot_motion)
         self._refresh_preview()

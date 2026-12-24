@@ -1,0 +1,11 @@
+# Simulation with the full phase 2 chain: Nav2 -> mode_manager -> safety_monitor -> Gazebo.
+model: BUSAN_AMR
+config_version: 0.1.0
+robot:
+  name: BUSAN_AMR_SIM_MUX
+hardware:
+  driver: sim
+control:
+  use_cmd_vel_mux: true
+comm:
+  gateway: {enabled: true}

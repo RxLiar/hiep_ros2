@@ -1,0 +1,71 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/BmsState.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module agv_interfaces {
+  module msg {
+    @verbatim (language="comment", text=
+      "4.30.0 - số liệu đầy đủ của pin (BMU). Số chưa biết: float = NaN, int = -1, chuỗi rỗng.")
+    struct BmsState {
+      std_msgs::msg::Header header;
+
+      @verbatim (language="comment", text=
+        "có điện áp, dòng, SOC mới trong rx_timeout_s")
+      boolean online;
+
+      @verbatim (language="comment", text=
+        "can | serial | sim")
+      string transport;
+
+      @verbatim (language="comment", text=
+        "lý do khi mất liên lạc (tiếng Việt, cho kỹ sư)")
+      string detail;
+
+      @verbatim (language="comment", text=
+        "tuổi số liệu chính, -1 = chưa có")
+      float age_s;
+
+      uint32 rx_count;
+
+      uint32 tx_count;
+
+      uint32 error_count;
+
+      float voltage_v;
+
+      @verbatim (language="comment", text=
+        "dương = sạc, âm = xả")
+      float current_a;
+
+      float temperature_c;
+
+      int16 soc_pct;
+
+      int16 soh_pct;
+
+      float remaining_ah;
+
+      float remaining_wh;
+
+      int32 time_to_full_min;
+
+      int32 time_to_empty_min;
+
+      int32 cycles;
+
+      boolean charging;
+
+      @verbatim (language="comment", text=
+        "bit 0 quá áp, 1 thấp áp, 2 quá dòng sạc, 3 quá dòng xả, 4 nóng, 5 lạnh, 6 lỗi BMU, 7 lỗi quạt")
+      uint16 status_bits;
+
+      string part_number;
+
+      int16 cells;
+
+      int16 fw_version;
+    };
+  };
+};

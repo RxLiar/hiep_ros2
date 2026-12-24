@@ -1,0 +1,98 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/PlcState.msg
+// generated code does not contain a copyright notice
+
+#include "std_msgs/msg/Header.idl"
+
+module agv_interfaces {
+  module msg {
+    typedef uint8 uint8__4[4];
+    @verbatim (language="comment", text=
+      "4.29.0 - trạng thái đầy đủ của PLC IO Mega2560, một nguồn duy nhất. Phát sau mỗi POLL (20 Hz), 5 Hz khi mất kết nối.")
+    struct PlcState {
+      std_msgs::msg::Header header;
+
+      @verbatim (language="comment", text=
+        "có dữ liệu trong 1 s gần nhất")
+      boolean online;
+
+      string port;
+
+      string firmware;
+
+      uint32 uptime_ms;
+
+      @verbatim (language="comment", text=
+        "tuổi dữ liệu, -1 = chưa có")
+      float age_s;
+
+      @verbatim (language="comment", text=
+        "POLL -> ACK, -1 = chưa có")
+      float rtt_ms;
+
+      uint32 rx_count;
+
+      uint32 tx_count;
+
+      uint32 crc_errors_host;
+
+      uint32 crc_errors_plc;
+
+      uint32 nack_count;
+
+      uint32 retry_count;
+
+      @verbatim (language="comment", text=
+        "lệnh bị bỏ vì quá tuổi / mất cổng")
+      uint32 dropped_count;
+
+      @verbatim (language="comment", text=
+        "đầu vào đã lọc rung và hiểu theo nghĩa vận hành")
+      boolean estop;
+
+      boolean stop_button;
+
+      boolean start_button;
+
+      boolean bumper_left;
+
+      boolean bumper_right;
+
+      boolean charge_contact;
+
+      @verbatim (language="comment", text=
+        "nhấn E-stop nhưng rơ-le không nhả")
+      boolean relay_fault;
+
+      boolean horn;
+
+      @verbatim (language="comment", text=
+        "bit 0..7 = cảm biến 1A 1B 2A 2B 3A 3B 4A 4B")
+      uint8 sensor_mask;
+
+      uint8 cargo_mask;
+
+      uint8 running_mask;
+
+      uint8 fault_mask;
+
+      @verbatim (language="comment", text=
+        "0 nghỉ, 1 nhận, 2 trả, 3 lỗi")
+      uint8__4 conveyor_mode;
+
+      uint8 tower_light_mask;
+
+      @verbatim (language="comment", text=
+        "đầu nối trên bo (firmware >= 0.7.0)")
+      boolean raw_valid;
+
+      @verbatim (language="comment", text=
+        "bit n = Xn đang có tín hiệu (opto dẫn)")
+      uint32 x_mask;
+
+      @verbatim (language="comment", text=
+        "bit n = Yn đang bật")
+      uint32 y_mask;
+    };
+  };
+};

@@ -19,18 +19,9 @@ DUR_SLOW = 320
 EASE_OUT = QEasingCurve.Type.OutCubic
 EASE_INOUT = QEasingCurve.Type.InOutCubic
 
-_DARK = {
-    "bg": "#0D1117", "bg_deep": "#010409", "card": "#161B22",
-    "hover": "#1B2330", "active": "#1C2D40", "border": "#21262D",
-    "text": "#E6EDF3", "muted": "#8B949E", "accent": "#58A6FF",
-    "danger": "#DA3633", "danger_hi": "#F85149",
-}
-_LIGHT = {
-    "bg": "#FFFFFF", "bg_deep": "#F6F8FA", "card": "#F6F8FA",
-    "hover": "#EAEEF2", "active": "#DDF4FF", "border": "#D0D7DE",
-    "text": "#1F2328", "muted": "#59636E", "accent": "#0969DA",
-    "danger": "#CF222E", "danger_hi": "#A40E26",
-}
+# tên màu của khối tự vẽ cũ -> bộ màu 5.0
+_MAP = {"bg": "card", "bg_deep": "bg", "card": "card", "hover": "hover", "active": "soft", "border": "line",
+        "text": "ink", "muted": "mut", "accent": "blue", "danger": "stop", "danger_hi": "stop"}
 
 
 def enabled() -> bool:
@@ -46,13 +37,13 @@ def dur(ms: int) -> int:
 
 
 def is_dark() -> bool:
-    app = QApplication.instance()
-    return not (app is not None and app.property("hmi_theme") == "light")
+    from agv_hmi.ui.v5 import theme
+    return theme.is_dark()
 
 
 def theme_colors() -> dict[str, QColor]:
-    src = _DARK if is_dark() else _LIGHT
-    return {k: QColor(v) for k, v in src.items()}
+    from agv_hmi.ui.v5 import theme
+    return {k: theme.c(v) for k, v in _MAP.items()}
 
 
 def mix(a: QColor, b: QColor, t: float) -> QColor:

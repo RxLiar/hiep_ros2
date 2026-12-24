@@ -271,7 +271,7 @@ _add("sf_lidar_box", "Lidar (vị trí so với base_link)", "Lidar (pose in bas
 _add("sf_lx", "x (m, + phía trước)", "x (m, + forward)", "x (m)", "x (m)", "x (m)")
 _add("sf_ly", "y (m, + bên trái)", "y (m, + left)", "y (m)", "y (m)", "y (m)")
 _add("sf_lyaw", "Góc xoay (°)", "Yaw (°)", "회전 (°)", "回転 (°)", "偏航 (°)")
-_add("sf_zone_box", "Khoảng cách vùng (m) — kéo thả trên hình hoặc nhập", "Zone margins (m) — drag in the picture or type", "구역 여유 (m)", "ゾーン余白 (m)", "区域边距 (m)")
+_add("sf_zone_box", "Khoảng cách vùng (m)", "Zone margins (m)", "구역 여유 (m)", "ゾーン余白 (m)", "区域边距 (m)")
 _add("sf_stop", "STOP (dừng hẳn)", "STOP (full stop)", "STOP (정지)", "STOP (停止)", "STOP (停止)")
 _add("sf_slow", "SAFETY (đi chậm)", "SAFETY (slow down)", "SAFETY (감속)", "SAFETY (減速)", "SAFETY (减速)")
 _add("sf_front", "Trước", "Front", "앞", "前", "前")
@@ -350,7 +350,7 @@ _add("fk_retract_btn", "⬅ Lùi ra", "⬅ Back out", "⬅ 후진", "⬅ 後退"
 _add("fk_stop", "⛔ Dừng fork lift", "⛔ Stop fork lift", "⛔ 지게차 정지", "⛔ フォーク停止", "⛔ 停止叉车")
 _add("fk_reset", "Xoá lỗi", "Clear error", "오류 해제", "エラー解除", "清除错误")
 _add("fk_manual_box", "Điều khiển tay", "Manual control", "수동 제어", "手動操作", "手动控制")
-_add("fk_seq_box", "Chuỗi tự động (thử trước khi đưa vào route)", "Sequences (test before using in a route)", "자동 시퀀스", "自動シーケンス", "自动序列")
+_add("fk_seq_box", "Chuỗi tự động", "Sequences", "자동 시퀀스", "自動シーケンス", "自动序列")
 _add("fk_status_box", "Trạng thái", "Status", "상태", "状態", "状态")
 _add("fk_bypass_on", "Bypass đang bật: {}", "Bypass active: {}", "바이패스 작동: {}", "バイパス有効: {}", "旁路已启用: {}")
 _add("fk_warn", "Khi INSERT, vùng phía trước đầu càng được bypass (tốc độ ≤ 0.10 m/s). Vùng phía SAU và hai bên vẫn bảo vệ khi lùi ra. Pallet phải đã được đưa tới đúng vị trí trước càng.",
@@ -370,7 +370,7 @@ _add("al_forklift", "Fork lift: {}", "Fork lift: {}", "지게차: {}", "フォ�
 _add("al_forklift", "{}", "{}", "{}", "{}", "{}")
 
 # ── Safety chain diagnosis ────────────────────────────────────────────────
-_add("sd_title", "Kiểm tra chuỗi an toàn (vì sao vùng không có tác dụng?)", "Safety chain check (why do the zones have no effect?)")
+_add("sd_title", "Kiểm tra chuỗi an toàn", "Safety chain check", "안전 체인 점검", "安全チェーン点検", "安全链检查")
 _add("sd_not_running", "safety_monitor KHÔNG chạy (không có /safety_state) — vùng safety/stop không tác dụng.", "safety_monitor is NOT running (no /safety_state) — the zones have no effect.")
 _add("sd_not_running_hint", "Chạy: ros2 launch hiep_robot2 agv_hardware.launch.py profile:=real (hoặc safety:=true), hoặc safety_monitor.launch.py", "Run: ros2 launch hiep_robot2 agv_hardware.launch.py profile:=real (or safety:=true), or safety_monitor.launch.py")
 _add("sd_running", "safety_monitor đang chạy: trạng thái {}, hồ sơ '{}'", "safety_monitor running: state {}, profile '{}'")
@@ -691,8 +691,8 @@ _add("fc_st_agent_waiting", "Agent đã chạy nhưng chưa nhận /fleet/snapsh
      "The agent is running but /fleet/snapshot has not arrived — the Fleet Server is not started or the bridge is not connected yet.")
 _add("fc_st_server_no_robot", "Fleet Server đã chạy nhưng chưa có robot nào kết nối.", "The Fleet Server is running but no robot has connected yet.")
 _add("fc_st_both_waiting", "Agent và Server đã chạy, đang chờ dữ liệu đầu tiên...", "Agent and Server are running, waiting for the first data...")
-_add("fleet_waiting", "⏳ Chưa nhận /fleet/snapshot. Mở khung 'Điều khiển Fleet' ở trên để bật Fleet Server và kết nối robot.",
-     "⏳ No /fleet/snapshot yet. Use the 'Fleet control' box above to start the Fleet Server and connect the robot.")
+_add("fleet_waiting", "Chưa có xe nào gửi dữ liệu. Bật Fleet ở Cài đặt, mục Mạng & kết nối.", "No robot is sending data yet. Turn Fleet on in Settings, Network & config.",
+     "아직 데이터를 보내는 로봇이 없습니다. 설정의 네트워크 및 구성에서 Fleet을 켜세요.", "データを送っているロボットがありません。設定の「ネットワークと構成」で Fleet をオンにしてください。", "还没有机器人发送数据。请在“设置 - 网络与配置”中打开 Fleet。")
 _add("chip_fleet_ok", "Fleet {} AGV", "Fleet {} AGV"); _add("chip_fleet_off", "Fleet tắt", "Fleet off"); _add("chip_fleet_wait", "Fleet chờ", "Fleet waiting")
 _add("chip_fleet_tip", "Trạng thái kết nối Fleet. Bấm để mở thẻ Fleet.", "Fleet connection state. Click to open Fleet.")
 

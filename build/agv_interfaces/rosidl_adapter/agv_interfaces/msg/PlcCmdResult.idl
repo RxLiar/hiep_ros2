@@ -1,0 +1,31 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from agv_interfaces/msg/PlcCmdResult.msg
+// generated code does not contain a copyright notice
+
+#include "builtin_interfaces/msg/Time.idl"
+
+module agv_interfaces {
+  module msg {
+    @verbatim (language="comment", text=
+      "4.29.0 - kết quả từng lệnh gửi PLC")
+    struct PlcCmdResult {
+      builtin_interfaces::msg::Time stamp;
+
+      @verbatim (language="comment", text=
+        "CV | LED | HORN | AUX | FORK | STOPALL")
+      string command;
+
+      string description;
+
+      boolean ok;
+
+      @verbatim (language="comment", text=
+        "rỗng nếu ok; SAFETY_ACTIVE, DESTINATION_OCCUPIED, LINK_LOST, EXPIRED, NO_REPLY...")
+      string reason;
+
+      @verbatim (language="comment", text=
+        "từ lúc nhận lệnh tới lúc có kết quả")
+      float latency_ms;
+    };
+  };
+};

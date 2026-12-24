@@ -809,6 +809,13 @@ class RosInterface(QObject):
         except Exception:
             return 0
 
+    def safety_monitors(self) -> int:
+        """Số bộ safety_monitor đang chạy (5.1)."""
+        try:
+            return int(self.node.count_publishers("/safety_state"))
+        except Exception:
+            return 0
+
     def time_args(self) -> list:
         return nav_runtime.time_args(self._clock_publishers())
 
@@ -887,8 +894,8 @@ class RosInterface(QObject):
                 _emit(False, T("node chưa chạy (không có dịch vụ set_parameters)"))
                 return
             req = SetParameters.Request()
-            req.parameters = [Parameter(n, value=(float(v) if not isinstance(v, (list, tuple))
-                                                  else [float(x) for x in v])).to_parameter_msg()
+            req.parameters = [Parameter(n, value=(v if isinstance(v, (bool, str)) or type(v) is int else     # 5.0: giữ đúng kiểu
+                                                  [float(x) for x in v] if isinstance(v, (list, tuple)) else float(v))).to_parameter_msg()
                               for n, v in params]
             fut = cli.call_async(req)
         except Exception as exc:
@@ -920,6 +927,31 @@ class RosInterface(QObject):
         cov[35] = 0.0685
         msg.pose.covariance = cov
         self._safe_publish(self._init_pose_pub, msg)
+        self._settle_pose()
+
+    def _settle_pose(self, n: int = 12):
+        """5.0: xe đứng yên thì AMCL không lọc lại, độ bất định kẹt ở mức vừa đặt (0,5 m) và hệ thống vẫn coi là mất định vị.
+        Gọi /request_nomotion_update vài lần để AMCL khớp scan tại chỗ; đặt sai chỗ thì điểm khớp map thấp, vẫn báo mất định vị."""
+        try:
+            from std_srvs.srv import Empty
+            if getattr(self, "_nomotion_cli", None) is None:
+                self._nomotion_cli = self.node.create_client(Empty, "/request_nomotion_update")
+            old = getattr(self, "_nomotion_t", None)
+            if old is not None:
+                self.node.destroy_timer(old)
+            left = [n]
+
+            def tick():
+                left[0] -= 1
+                if left[0] < 0:
+                    t, self._nomotion_t = self._nomotion_t, None
+                    if t is not None:
+                        self.node.destroy_timer(t)
+                elif self._nomotion_cli.service_is_ready():
+                    self._nomotion_cli.call_async(Empty.Request())
+            self._nomotion_t = self.node.create_timer(0.4, tick)
+        except Exception as exc:
+            self.node.get_logger().warning(f"nomotion update: {exc}")
 
     # ── 4.13: agv_executive ───────────────────────────────────────
     def _exec_mode_cb(self, m):

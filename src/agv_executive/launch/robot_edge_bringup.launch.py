@@ -17,6 +17,9 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
+HMI_PARAMS = os.path.expanduser("~/.agv_hmi/node_params.yaml")      # 5.0: tham số kỹ sư đổi trong HMI -> Cài đặt, nạp sau cùng
+
+
 def _inc(pkg: str, lf: str, args: dict, condition=None):
     return GroupAction(
         scoped=True,
@@ -143,6 +146,6 @@ def generate_launch_description():
             output="screen",
             parameters=[
                 {"sim_mode": ParameterValue(sim_mode, value_type=bool)},
-            ],
+            ] + ([HMI_PARAMS] if os.path.isfile(HMI_PARAMS) else []),
         ),
     ])

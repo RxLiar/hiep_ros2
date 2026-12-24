@@ -399,14 +399,14 @@ _S = {
         "zh": "▶ 运行"
     },
     "nav_stop": {
-        "vi": "⬛ Stop",
+        "vi": "⬛ Dừng",
         "en": "⬛ Stop",
         "ko": "⬛ 정지",
         "ja": "⬛ 停止",
         "zh": "⬛ 停止"
     },
     "nav_pause": {
-        "vi": "⏸ Pause",
+        "vi": "⏸ Tạm dừng",
         "en": "⏸ Pause",
         "ko": "⏸ 일시정지",
         "ja": "⏸ 一時停止",
@@ -420,7 +420,7 @@ _S = {
         "zh": "▶ 继续"
     },
     "nav_start": {
-        "vi": "▶ Start",
+        "vi": "▶ Bắt đầu",
         "en": "▶ Start",
         "ko": "▶ 시작",
         "ja": "▶ 開始",
@@ -644,7 +644,7 @@ _S = {
         "zh": "重复 N 次"
     },
     "route_repeat_infinite": {
-        "vi": "Lặp vô hạn (đến khi Stop)",
+        "vi": "Lặp vô hạn (đến khi bấm Dừng)",
         "en": "Loop until stopped",
         "ko": "정지할 때까지 반복",
         "ja": "停止するまで繰り返す",
@@ -679,7 +679,7 @@ _S = {
         "zh": "⏳ 两次运行之间等待（{}秒）..."
     },
     "route_busy_warning": {
-        "vi": "Đang chạy/lặp lộ trình. Vui lòng Stop trước khi chọn lộ trình khác.",
+        "vi": "Đang chạy/lặp lộ trình. Bấm Dừng trước khi chọn lộ trình khác.",
         "en": "A route is running/repeating. Please Stop before selecting another route.",
         "ko": "경로가 실행/반복 중입니다. 다른 경로를 선택하기 전에 정지하세요.",
         "ja": "ルートを実行／繰り返し中です。別のルートを選ぶ前に停止してください。",
@@ -1476,18 +1476,36 @@ def get_lang() -> str:
     return _lang
 
 
+class TStr(str):
+    """Chữ đã dịch, nhớ câu gốc để dịch lại khi đổi ngôn ngữ đang chạy (5.0): src = (hàm dịch, câu gốc hoặc khoá, tham số)."""
+    src: tuple = ()
+
+
+def _mark(text: str, fn, key: str, args: tuple) -> str:
+    out = TStr(text); out.src = (fn, key, args)
+    return out
+
+
+def again(src: tuple) -> str:
+    """Dịch lại câu đã nhớ sang ngôn ngữ đang chọn; tham số cũng là câu dịch thì dịch lại luôn."""
+    fn, key, args = src
+    return fn(key, *(again(a.src) if isinstance(a, TStr) and a.src else a for a in args))
+
+
 def tr(key: str, *args) -> str:
     row = _S.get(key)
     if row is None:
         return key
 
     text = row.get(_lang) or row.get("en") or row.get("vi") or key
+    if _lang in ("ja", "zh") and key in _JZ:                    # 5.0: khoá cũ trước đây rơi về tiếng Anh
+        text = _JZ[key][0 if _lang == "ja" else 1]
     if args:
         try:
             text = text.format(*args)
         except (IndexError, KeyError, ValueError):
             pass
-    return text
+    return _mark(text, tr, key, args)
 
 
 def T(vi: str, *args) -> str:
@@ -1506,10 +1524,11 @@ def T(vi: str, *args) -> str:
                 text = vi.format(*args)
             except (IndexError, KeyError, ValueError):
                 pass
-    return text
+    return _mark(text, T, vi, args)
 
 
 _SRC: dict = {}
+_JZ: dict = {}
 
 # Extra strings (4.5.0 features) are registered by i18n_extra; import last.
 from agv_hmi.ui import i18n_extra  # noqa: E402,F401
@@ -1517,3 +1536,5 @@ from agv_hmi.ui.i18n_src import SRC as _SRC_TABLE  # noqa: E402  (4.26)
 _SRC.update(_SRC_TABLE)
 from agv_hmi.ui import i18n_ko_426 as _KO426  # noqa: E402  (4.26: bổ sung tiếng Hàn cho khoá cũ)
 _KO426.apply(_S)
+from agv_hmi.ui.i18n_500 import KEYS as _KEYS500  # noqa: E402  (5.0)
+_JZ.update(_KEYS500)

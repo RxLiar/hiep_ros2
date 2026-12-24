@@ -12,10 +12,10 @@ def _add(key, vi, en, ko=None, ja=None, zh=None):
 
 _add("navp_tab_route", "🧭 Lộ trình", "🧭 Route")
 _add("navp_tab_robot", "🤖 Robot", "🤖 Robot")
-_add("navp_map_group", "MAP", "MAP")
-_add("navp_wp_group", "ĐIỂM ĐI (WAYPOINT)", "WAYPOINTS")
+_add("navp_map_group", "Bản đồ", "Map")
+_add("navp_wp_group", "Điểm đi", "WAYPOINTS")
 _add("navp_detail_group", "CHI TIẾT ĐIỂM", "POINT DETAILS")
-_add("navp_robot_group", "ROBOT", "ROBOT")
+_add("navp_robot_group", "Xe", "Robot")
 _add("navp_hint_engineer",
      "Click map: thêm điểm · Click vào điểm có sẵn: chọn điểm · Chuột phải: kéo map",
      "Click map: add point · Click an existing point: select · Right-drag: pan")

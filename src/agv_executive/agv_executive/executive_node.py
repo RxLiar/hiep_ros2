@@ -362,6 +362,8 @@ class ExecutiveNode(Node):
         self.map_ctx_pub = self.create_publisher(String, "/fleet/map_context", latched)
 
         self._restore_from_disk()
+        if hasattr(self, "add_on_set_parameters_callback"):              # 5.0: HMI -> Cài đặt đổi ngay, không cần khởi động lại
+            self.add_on_set_parameters_callback(self._on_set_params)
         self.create_timer(0.2, self._tick)
         self.create_timer(1.0, self._failover_tick)
         self.get_logger().info(
@@ -522,6 +524,65 @@ class ExecutiveNode(Node):
         self._persist(force=True)
 
     # ------------------------------------------------------------------
+    # 5.0: đổi tham số khi đang chạy (từ HMI). Tham số ngoài LIVE vẫn nhận nhưng chỉ có tác dụng ở lần chạy sau.
+    # ------------------------------------------------------------------
+    LIVE = {"failover_enabled": bool, "acs_lost_after_s": (1.0, 3600.0), "acs_restore_hold_s": (0.0, 3600.0), "handback_mode": ("auto_idle", "operator"),
+            "nav_retry_max": (0, 50), "nav_retry_s": (0.5, 60.0), "lane_follow_default": bool, "lane_retry_s": (0.5, 60.0),
+            "lane_bypass_after_s": (0.0, 3600.0), "lane_give_up_s": (0.0, 7200.0), "lane_corner_speed_mps": (0.05, 2.0),
+            "lane_junction_fillet_m": (0.0, 3.0), "dock_timeout_s": (5.0, 900.0)}
+
+    def _on_set_params(self, params):
+        from rcl_interfaces.msg import SetParametersResult
+        for p in params:
+            rule = self.LIVE.get(p.name)
+            if rule is None:
+                continue
+            v = p.value
+            if rule is bool:
+                ok = isinstance(v, bool)
+            elif isinstance(rule[0], str):
+                ok = v in rule
+            else:
+                ok = isinstance(v, (int, float)) and not isinstance(v, bool) and rule[0] <= v <= rule[1]
+            if not ok:
+                return SetParametersResult(successful=False, reason=f"{p.name}={v!r} ngoài khoảng cho phép")
+        for p in params:
+            if p.name in self.LIVE:
+                self._apply_live(p.name, p.value)
+        return SetParametersResult(successful=True)
+
+    def _apply_live(self, n: str, v) -> None:
+        c = self._failover.cfg
+        r, b, g = self.lane_defaults
+        if n == "failover_enabled":
+            c.enabled = bool(v)                                          # FailoverController tự chuyển DISABLED / UNKNOWN ở nhịp sau
+        elif n == "acs_lost_after_s":
+            c.lost_after_s = float(v)
+        elif n == "acs_restore_hold_s":
+            c.restore_hold_s = float(v)
+        elif n == "handback_mode":
+            c.handback_mode = str(v)
+        elif n == "nav_retry_max":
+            self.nav_retry_max = int(v)
+        elif n == "nav_retry_s":
+            self.nav_retry_s = float(v)
+        elif n == "lane_follow_default":
+            self.lane_default = bool(v)
+        elif n == "lane_retry_s":
+            self.lane_defaults = (float(v), b, g)                        # áp cho bước kế tiếp
+        elif n == "lane_bypass_after_s":
+            self.lane_defaults = (r, float(v), g)
+        elif n == "lane_give_up_s":
+            self.lane_defaults = (r, b, float(v))
+        elif n == "lane_corner_speed_mps":
+            self.corner_speed = float(v)
+        elif n == "lane_junction_fillet_m":
+            self.lane_fillet = float(v)
+        elif n == "dock_timeout_s":
+            self.dock_timeout_s = float(v)
+        self.get_logger().info(f"Đổi tham số {n} = {v}")
+
+    # ------------------------------------------------------------------
     # Instant actions
     # ------------------------------------------------------------------
     def _hmi_at_robot_ok(self, atype: str) -> bool:
@@ -530,6 +591,8 @@ class ExecutiveNode(Node):
         - RESUME khi chính HMI hoặc lớp an toàn đã tạm dừng (không mở được lần tạm dừng do ACS ra lệnh)."""
         if atype == "CONFIRM":
             return self._state == ST_CONFIRM and self._cur_action() == "CONFIRM"
+        if atype == "BYPASS_LANE":                       # 5.0: người tại xe nhìn thấy vật cản và chỗ trống để vòng
+            return self._lane_wait.since is not None
         if atype == "RESUME":
             by = str(getattr(self, "_paused_by", ""))
             return self._state == MissionState.STATE_PAUSED and (by.startswith("hmi") or by.startswith("safety"))
@@ -608,6 +671,13 @@ class ExecutiveNode(Node):
                 and self._cur_action() == "CONFIRM":
             self._complete_step(f"confirmed by {who}")
 
+        elif atype == "BYPASS_LANE" and self._order is not None and self._state == MissionState.STATE_EXECUTING \
+                and self._lane_wait.since is not None and not self._lane_bypass:
+            # 5.0: không đợi lane_bypass_after_s; planner tìm đường vòng quanh vật cản cho riêng bước này
+            self.get_logger().warning(f"Cho phép lách vật cản trên làn theo yêu cầu của {who}")
+            self._lane_wait.bypass_after_s = 0.001           # _lane_blocked_tick lần tới sẽ gửi goal cho planner
+            self._lane_wait.give_up_s = 0.0
+
         elif atype == "RETRY_STEP" and self._order is not None and self._state == MissionState.STATE_FAILED:
             self._cancel_active_subactions()
             self._state = MissionState.STATE_EXECUTING
@@ -671,6 +741,7 @@ class ExecutiveNode(Node):
                 st_id = str(params.get("station_id") or "ST_HOME_01")
             else:
                 px, py, pyaw, st_id = self._charge_target_pose(params)
+                self._charge_target = next((s["name"] for s in self._charge_stations if s["id"] == st_id and s.get("name")), st_id)   # 5.1
             steps = [{"step_id": "S1", "action": "NAVIGATE", "station_id": st_id, "pose": {"x": px, "y": py, "yaw": pyaw}, "released": True}]
             if atype == "GO_CHARGE":
                 steps.append({"step_id": "S2", "action": "CHARGE_START", "station_id": st_id, "released": True})
@@ -1021,6 +1092,7 @@ class ExecutiveNode(Node):
             in_charge_step=is_charge and self._state == MissionState.STATE_CHARGING,
             at_boundary=self._at_boundary(),
             stations_available=bool(self._charge_stations) or self._charge_fallback,
+            acs_manages=self._authority == ModeState.AUTHORITY_ACS_AUTO and not self._isolated,
         )
         cmds = self._charge.update(inp)
         if cmds:
@@ -1089,6 +1161,12 @@ class ExecutiveNode(Node):
         if st is not None:
             return st["x"], st["y"], st["yaw"], st["id"] or "ST_CHG_01"
         return (*self.charger_pose, want or "ST_CHG_01")
+
+    def _charge_target_name(self) -> str:
+        """5.1: tên trạm đang tới, lấy từ chính lệnh đang chạy (lệnh tay từ HMI, lệnh ACS, lệnh khôi phục sau khởi động lại)."""
+        o = self._order if self._last_order_type == "CHARGE" else None
+        sid = next((str(s.get("station_id") or "") for s in (o or {}).get("steps", []) if s.get("station_id")), "") or self._charge_target
+        return next((s["name"] for s in self._charge_stations if s["id"] == sid and s.get("name")), sid)
 
     def _charge_go(self) -> None:
         if self._program.running and self._order is None:       # chế độ "hết lộ trình": chu kỳ tự chủ đã xong
@@ -1161,7 +1239,7 @@ class ExecutiveNode(Node):
             "emergency": c.emergency, "attempts": c.attempts, "blocked": blocked,
             "charging": c.charging, "contact": c.contact, "contact_source": cfg.contact_source,
             "pct": None if pct is None else round(pct, 1), "current_a": None if cur is None else round(cur, 2),
-            "target": self._charge_target if c.state in (cc.GOING, cc.CHARGING) else "",
+            "target": self._charge_target_name() if c.state in (cc.GOING, cc.CHARGING) else "",
             "stations": len(self._charge_stations), "saved": saved, "standalone_hold": self._standalone_hold,
             "warnings": list(self._charge_warns),
             "cfg": cfg.to_dict(),
