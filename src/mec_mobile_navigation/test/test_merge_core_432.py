@@ -66,3 +66,10 @@ def test_noisy_wall_seen_by_both_lidars_is_not_tilted():
         k = np.flatnonzero(np.isfinite(r)); t = a0 + da * k
         ang.append(math.degrees(math.atan(np.polyfit(r[k] * np.cos(t), r[k] * np.sin(t), 1)[0])))
     assert abs(np.mean(ang)) < 0.25, np.mean(ang)          # bản luôn giữ điểm gần hơn: -0,48°
+
+
+def test_beyond_range_from_the_robot_centre_counts_as_free():
+    """5.5.5: lidar sau thấy tường ở 19,5 m, tính từ tâm xe là 20,4 m > range_max: phải là inf (được xoá vật cản cũ), không phải số bị bỏ qua."""
+    a0, da, r, _ = merge([scan(F, []), scan(R, [(-20.4, -0.35)])], INC, 0.1, 20.0)
+    i = int(round((math.atan2(-0.35, -20.4) - a0) / da)) % len(r)
+    assert np.isinf(r[i]) and not np.any(r[np.isfinite(r)] > 20.0)

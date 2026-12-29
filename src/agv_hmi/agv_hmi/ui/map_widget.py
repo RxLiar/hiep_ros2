@@ -46,6 +46,17 @@ C_GRID_MINOR  = qn(0, 0, 0, 22)
 C_GRID_MAJOR  = qn(0, 0, 0, 55)
 C_MEASURE     = qn(255, 196, 61)
 
+LIVE = {"path": ""}                 # 5.5.5: bản đồ xe đang chạy (LiveMap ghi)
+
+
+def off_live(path: str) -> bool:
+    """Bản đồ đang hiện KHÁC bản đồ xe đang chạy. Chưa biết một trong hai thì coi là không khác."""
+    if not path or not LIVE["path"]:
+        return False
+    from agv_hmi.core.map_match import same_file
+    return not same_file(path, LIVE["path"])
+
+
 MODE_GOAL = "goal"
 MODE_POSE = "pose"
 MODE_MEASURE = "measure"
@@ -76,6 +87,7 @@ class MapWidget(QWidget):
         self._map_h      = 0
         self._pixmap: QPixmap | None = None
 
+        self.map_path  = ""                 # 5.5.5: tệp đang hiện; "" = vẽ từ /map
         self.robot_x   = 0.0
         self.robot_y   = 0.0
         self.robot_yaw = 0.0
@@ -324,6 +336,7 @@ class MapWidget(QWidget):
         if w <= 0 or h <= 0:
             return
 
+        self.map_path = ""
         self._origin_x   = float(msg.info.origin.position.x)
         self._origin_y   = float(msg.info.origin.position.y)
         self._resolution = float(msg.info.resolution)
@@ -373,6 +386,7 @@ class MapWidget(QWidget):
         grid[p_occ > occ_t] = 100
         grid = np.ascontiguousarray(np.flipud(grid))
 
+        self.map_path = str(yaml_path)
         from agv_hmi.core.map_io import load_walls
         from agv_hmi.core.zones import load_zones
         segs, thick = load_walls(yaml_path)
@@ -404,7 +418,7 @@ class MapWidget(QWidget):
         self.robot_x   = float(x)
         self.robot_y   = float(y)
         self.robot_yaw = float(yaw)
-        if self._follow and self._drag_start is None:
+        if self._follow and self._drag_start is None and not off_live(self.map_path):
             self._center_on_robot()
         self.update()
 
@@ -432,6 +446,32 @@ class MapWidget(QWidget):
     def set_waypoint_headings(self, items):
         self._wp_headings = list(items or [])
         self.update()
+
+    # 5.5 — điểm nhận hàng: đường vào (xanh), đường ra (tím), thân xe lúc đỗ, gương (cam)
+    _stn_shapes: list = []
+
+    def set_station_paths(self, items):
+        self._stn_shapes = list(items or [])
+        self.update()
+
+    def _draw_stations(self, painter):
+        if not self._stn_shapes:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        k = 1.0 / max(self._zoom, 1e-6)
+        P = lambda q: QPointF(*self._w2px(*q))  # noqa: E731
+        for s in self._stn_shapes:
+            pen = QPen(qc("#1475BC"), 1.6); pen.setCosmetic(True); painter.setPen(pen); painter.setBrush(QColor(20, 117, 188, 46))
+            painter.drawPolygon(*[P(q) for q in s["body"]]); painter.setBrush(Qt.BrushStyle.NoBrush)
+            for key, col in (("exit", "#8A63D2"), ("entry", "#1475BC")):
+                pen = QPen(qc(col), 3.2); pen.setCosmetic(True); painter.setPen(pen)
+                painter.drawPolyline(*[P(q) for q in s[key]])
+            painter.setBrush(QColor("#FFFFFF")); painter.drawEllipse(P(s["entry"][0]), 5 * k, 5 * k)
+            painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(QColor("#FFB020"))
+            for q in s["mirrors"]:
+                painter.drawEllipse(P(q), 3.4 * k, 3.4 * k)
+        painter.restore()
 
     def _draw_headings(self, painter):
         if not self._wp_headings:
@@ -665,13 +705,17 @@ class MapWidget(QWidget):
         self._draw_grid_lines(painter, bs)
         self._draw_wall_vectors(painter, bs)
         self._draw_zones(painter)
-        self._draw_scan(painter)
+        off = off_live(self.map_path)     # 5.5.5: xe đang ở bản đồ khác (tầng khác): toạ độ xe không có nghĩa trên bản đồ này
+        if not off:
+            self._draw_scan(painter)
         self._draw_nav_path(painter)      # vẽ path trước waypoints để WP nằm trên
         self._draw_acs_overlay(painter)   # 4.19: đồ thị chung ACS (mờ, dưới lộ trình)
         self._draw_waypoints(painter)
+        self._draw_stations(painter)                          # 5.5
         self._draw_headings(painter)          # 4.23
         self._draw_pose_estimate(painter)
-        self._draw_robot(painter, bs)
+        if not off:
+            self._draw_robot(painter, bs)
 
         self._draw_measure(painter)
         self._draw_edit_overlay(painter, bs)
@@ -679,8 +723,10 @@ class MapWidget(QWidget):
         self._draw_cursor_readout(painter)
 
         self._draw_scale_bar(painter, bs)
-        if self._show_minimap:
+        if self._show_minimap and not off:
             self._draw_minimap(painter)
+        if off:
+            self._draw_off_banner(painter)
         if self._mode == MODE_POSE:
             self._draw_pose_mode_banner(painter)
 
@@ -1186,6 +1232,13 @@ class MapWidget(QWidget):
         painter.drawPolygon(QPolygon(pts))
 
         painter.restore()
+
+    def _draw_off_banner(self, painter: QPainter):
+        fnt = QFont(); fnt.setPixelSize(14); painter.setFont(fnt)
+        t = T("Xe đang ở bản đồ khác nên không hiện trên bản đồ này")
+        r = QRectF(12, 12, painter.fontMetrics().horizontalAdvance(t) + 24, 34)
+        painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(qn(40, 20, 0, 215)); painter.drawRoundedRect(r, 6, 6)
+        painter.setPen(QPen(C_POSE_EST)); painter.drawText(r, Qt.AlignmentFlag.AlignCenter, t)
 
     def _draw_pose_mode_banner(self, painter: QPainter):
         banner_h = 32

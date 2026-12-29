@@ -27,6 +27,8 @@ def view(s: dict) -> dict:
     if g("bumper"):
         side = T("bên trái") if g("bumper") == "left" else T("bên phải")
         return _v("bumper", HALT, "octagon-x", T("Xe chạm vật {}", side), T("Kéo vật ra khỏi thân xe"), T("Xe chỉ chạy lại khi cạnh xe không còn bị chạm."))
+    if g("soft_stop") == "acs":                              # 5.5.6
+        return _v("soft", HALT, "octagon-x", T("Đang dừng khẩn"), T("Giữ nút Bật motor để cho chạy lại"), T("Kiểm tra quanh xe không có người trước khi cho chạy lại."))
     if g("soft_stop"):
         return _v("soft", HALT, "octagon-x", T("Đã dừng xe"), T("Bật lại motor để chạy tiếp"), T("Bạn vừa bấm DỪNG. Nhiệm vụ cũ đã huỷ."))
     if not g("ros", True):

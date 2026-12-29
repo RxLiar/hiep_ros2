@@ -32,3 +32,20 @@ def test_change_host_reconnects_once_with_new_values(monkeypatch, tmp_path):
         assert len(B.FakeMqttClient.instances) == k + 1 and n._client is not old and old.on_message is None
     finally:
         C.tearDownClass()
+
+
+def test_clean_stop_says_offline(monkeypatch, tmp_path):
+    """5.5.3: tắt êm thì broker không gửi lời báo mất, nên phải tự báo OFFLINE, nếu không ACS cứ tưởng xe còn nối."""
+    import json
+    C = B.BridgeNodeMapSyncTests
+    C.setUpClass()
+    try:
+        monkeypatch.setattr(B._Node, "overrides", {"fleet_map_root": str(tmp_path / "f"), "map_library_dir": str(tmp_path / "m"), "acs_outbox_path": str(tmp_path / "o.json"), "acs_graph_dir": str(tmp_path / "g")})
+        monkeypatch.setattr(B._Node, "destroy_node", lambda s: True, raising=False)
+        n = B.mbn.MqttBridgeNode(); sent, order = [], []
+        n._client.publish = lambda t, p, **k: sent.append((t, json.loads(p), k)) or types.SimpleNamespace(wait_for_publish=lambda s: order.append("đợi"))
+        n._client.disconnect = lambda: order.append("ngắt"); n._client.loop_stop = lambda: order.append("dừng")
+        n._mqtt_connected = True; n.destroy_node()
+        assert sent[-1][0] == n.topic_conn and sent[-1][1]["connection_state"] == "OFFLINE" and sent[-1][2]["retain"] and order == ["đợi", "ngắt", "dừng"]
+    finally:
+        C.tearDownClass()

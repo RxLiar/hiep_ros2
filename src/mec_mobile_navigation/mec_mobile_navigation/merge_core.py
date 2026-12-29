@@ -47,5 +47,8 @@ def merge(scans, increment: float, range_min: float, range_max: float):
         inten = np.zeros(n)
         np.maximum.at(inten, k[m], it[m])
     out[np.isnan(out) & seen_free] = np.inf
+    # 5.5.5: tâm xe cách vật xa hơn lidar gần 1 m. Vật lidar còn thấy mà tính từ tâm xe đã quá range_max thì nơi nhận bỏ cả tia,
+    # vật cản cũ trên hướng đó không được xoá (cửa thang máy đã mở mà costmap vẫn còn cánh cửa). Coi là trống tới hết tầm.
+    out[out > range_max] = np.inf
     # góc của tia = GIỮA ô. Bản cũ lấy đầu ô: cả scan xoay lệch nửa bước (0,42° với 320 tia / 270°), xe đỗ lệch góc theo
     return -np.pi + step / 2, step, out, inten

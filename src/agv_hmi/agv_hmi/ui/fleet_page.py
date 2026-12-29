@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from agv_hmi.ui.collapsible import CollapsiblePanel
+from agv_hmi.ui.collapsible import CollapsiblePanel, PanelFit
 from agv_hmi.ui.fleet_control import FleetControlPanel
 from agv_hmi.ui.fleet_map_widget import FleetMapWidget
 from agv_hmi.ui.i18n import tr
@@ -141,6 +141,7 @@ class FleetPage(QWidget):
         body.addWidget(self._build_map_panel(), 1)
         self._detail_panel = CollapsiblePanel(self._build_detail_panel(), 290, "right", "fleet.detail")
         body.addWidget(self._detail_panel)
+        self._panel_fit = PanelFit(self, self._detail_panel, self._table_panel, middle=340, right_min=290)      # 5.4.2
         for w in (self._table_panel, self._detail_panel):
             w.setMinimumHeight(360)
         root.addLayout(body, 1)

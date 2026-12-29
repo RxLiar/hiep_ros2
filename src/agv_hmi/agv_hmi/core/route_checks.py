@@ -3,6 +3,7 @@ Không phụ thuộc Qt."""
 from __future__ import annotations
 
 from agv_hmi.core import robot_model as RM
+from agv_hmi.core import station_model as SM
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 
@@ -29,6 +30,12 @@ def transfer_issues(waypoints: list, profile: dict | None) -> list[str]:
             dk = t.get("dock") or {}
             if dk.get("enabled") and side and dk.get("side") and dk["side"] != side:
                 out.append(T("điểm {}: docking phía {} khác phía chuyển hàng {}", label, dk['side'], side))
+            st = SM.of(wp)                                       # 5.5
+            if st and side and side != st["side"]:
+                out.append(T("điểm {}: cài đặt nhận hàng đặt giá ở phía {}, băng tải chuyển phía {}", label, RM.SIDE_VI.get(st["side"], st["side"]), RM.SIDE_VI.get(side, side)))
+        st = SM.of(wp)
+        if st and profile and SM.errors(st, profile):
+            out.append(T("điểm {}: cài đặt nhận hàng còn lỗi, mở lại để sửa", label))
     return out
 
 
@@ -64,7 +71,7 @@ def lane_obstacle_issues(wps: list, grid, clearance_m: float = 0.3, occ_thresh: 
     for k in range(len(wps) - 1):
         a, b = wps[k], wps[k + 1]
         try:
-            ax, ay, bx, by = float(a["x"]), float(a["y"]), float(b["x"]), float(b["y"])
+            (ax, ay), (bx, by) = SM.travel_points([a])[0][1], SM.travel_points([b])[0][0]      # 5.5: điểm nhận hàng: rời ở cuối đường ra, tới ở điểm chờ
         except (KeyError, TypeError, ValueError):
             continue
         L = math.hypot(bx - ax, by - ay)

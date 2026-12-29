@@ -37,6 +37,7 @@ class ModeManager:
         self._authority_owner = "boot"
         self._mission_active = False
         self._soft_estop = False
+        self._soft_local = False              # 5.5.6: người ở xe bấm dừng thì chỉ người ở xe nhả được
         self._hw_estop = False
         self._resume_pending = False
         self._blocking = {"auto": [], "manual": []}
@@ -129,11 +130,14 @@ class ModeManager:
     def soft_estop(self, engage: bool, who: str) -> tuple[bool, str]:
         if engage:
             self._soft_estop = True
+            self._soft_local = self._soft_local or not str(who or "").startswith("acs:")
             self._refresh()
             return True, ""
         if self._hw_estop:
             return self._refuse("E-stop cứng vẫn đang nhấn")
-        self._soft_estop = False
+        if self._soft_estop and self._soft_local and str(who or "").startswith("acs:"):
+            return self._refuse("stop_local")
+        self._soft_estop = self._soft_local = False
         self._refresh()
         return True, ("" if self._raw_effective() != ESTOP else "đã nhả E-stop mềm nhưng còn lỗi an toàn: " + ", ".join(self._safety))
 

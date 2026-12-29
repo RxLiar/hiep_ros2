@@ -11,6 +11,8 @@ import os
 
 import yaml
 
+from agv_hmi.core import nav_params as NV
+
 FILE = os.path.expanduser("~/.agv_hmi/node_params.yaml")
 EXEC, MQTT, CTRL = "agv_executive", "agv_comm_mqtt", "controller_server"
 
@@ -23,12 +25,13 @@ SPEC = {
            "dock_timeout_s": (120.0, 10.0, 600.0)},
     MQTT: {"broker_host": ("192.168.1.20", None, None), "broker_port": (8883, 1, 65535), "use_tls": (True, None, None),
            "ca_cert": ("~/.agv/gateway/certs/ca.crt", None, None), "username": ("", None, None), "password": ("", None, None),
-           "acs_heartbeat_timeout_s": (15.0, 3.0, 300.0)},
+           "acs_heartbeat_timeout_s": (15.0, 3.0, 300.0), "command_consent": ("ask", None, None)},          # 5.5.4
     CTRL: {"FollowPath.lookahead_time": (2.0, 0.5, 5.0), "FollowPath.min_lookahead_dist": (0.8, 0.3, 3.0), "FollowPath.max_lookahead_dist": (2.5, 0.5, 6.0),
            "FollowPath.regulated_linear_scaling_min_radius": (0.9, 0.1, 5.0), "FollowPath.regulated_linear_scaling_min_speed": (0.25, 0.05, 1.0),
            "FollowPath.approach_velocity_scaling_dist": (0.6, 0.1, 3.0), "FollowPath.rotate_to_heading_min_angle": (0.9, 0.2, 1.57),
            "general_goal_checker.xy_goal_tolerance": (0.08, 0.01, 0.5), "general_goal_checker.yaw_goal_tolerance": (0.1, 0.02, 0.5)},
 }
+SPEC[CTRL].update(NV.CTRL_EXTRA); SPEC.update(NV.SPEC)       # 5.3
 RELAUNCH = {"acs_heartbeat_timeout_s"}                 # chỉ có tác dụng sau khi khởi động lại phần mềm xe
 
 

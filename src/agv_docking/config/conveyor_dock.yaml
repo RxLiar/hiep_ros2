@@ -3,6 +3,7 @@
 conveyor_dock:
   ros__parameters:
     scan_topic: /scan                 # scan gộp trước+sau (laser_merger, khung base_footprint)
+    landmark_scans: [/front_lidar/scan, /rear_lidar/scan]   # 5.5: scan gốc có độ sáng (intensity) để nhận gương; không có thì dùng scan_topic
     odom_topic: /odom
     cmd_vel_topic: auto               # 4.32: có mode_manager nghe /cmd_vel_fork thì dùng kênh đó, không thì /cmd_vel
     io_state_topic: /agv/plc/io_state

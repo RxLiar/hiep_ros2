@@ -71,7 +71,7 @@ def test_navigation_page_heading_ui_and_dock_teach():
         assert len(heads) == 3 and heads[1][3] is True and abs(heads[1][2] - math.radians(45)) < 1e-6
         p._stop_combo.setCurrentIndex(1); p._on_stop_changed()
         assert p._waypoints[1]["stop"] is True and p.map_widget._wp_headings[1][4] is True
-        p.update_pose(0, 0, math.radians(-30))
+        p.update_pose(0, 0, 0.7); p.set_map_pose(0, 0, math.radians(-30))      # 5.5: hướng trên bản đồ, không phải odom
         p._heading_from_robot()
         assert p._waypoints[1]["heading"] == -30.0
         # docking trong task băng tải + dạy vị trí

@@ -19,6 +19,8 @@ import copy
 import math
 from typing import Optional
 
+from agv_hmi.core import station_model as SM
+
 JUNCTION, WORK, CHARGE, HOME, END = "junction", "work", "charge", "home", "end"
 ELEVATOR = "elevator"          # 4.19: cửa thang máy (điểm robot chờ trước thang; ACS điều phối thang ở 4.21)
 
@@ -29,7 +31,7 @@ ALL_TYPES = PICKABLE + (END,)
 DEFAULT_TYPE = WORK            # route cũ / điểm không khai báo => hành vi như trước (có thể gắn task)
 
 # khoá thuộc về NÚT (đồng bộ giữa các lượt ghé cùng node)
-NODE_KEYS = ("x", "y", "name", "type", "station_id")
+NODE_KEYS = ("x", "y", "name", "type", "station_id", "station")          # 5.5: "station" = cài đặt nhận hàng của nút
 
 
 def is_end(wp: dict) -> bool:
@@ -126,6 +128,8 @@ def make_visit(src: dict, label: str) -> dict:
          "type": type_of(src), "node": src["node"], "tasks": []}
     if src.get("station_id"):
         v["station_id"] = src["station_id"]
+    if src.get("station"):                       # 5.5: ghé lại giá hàng thì vẫn vào theo mốc, không để Nav2 lao thẳng tới giá
+        v["station"] = copy.deepcopy(src["station"])
     return v
 
 
@@ -313,6 +317,8 @@ def stops_at(wps: list[dict], i: int) -> bool:
     """Robot DỪNG ở điểm i? Mặc định: dừng nếu có task, là điểm cuối, hoặc loại sạc/home/cửa thang/kết thúc;
     điểm giao và điểm làm việc không có task thì ĐI QUA (không giảm tốc về 0)."""
     wp = wps[i]
+    if SM.of(wp):                            # 5.5: điểm nhận hàng luôn dừng ở điểm chờ
+        return True
     if wp.get("stop") is not None:
         return bool(wp["stop"])
     if i == len(wps) - 1 or (wp.get("tasks") or []) or type_of(wp) in STOP_TYPES:
@@ -341,8 +347,16 @@ def auto_yaw(wps: list[dict], i: int) -> float:
 
 def yaw_of(wps: list[dict], i: int) -> float:
     """Hướng gửi cho robot tại điểm i (rad, map frame)."""
+    if SM.of(wps[i]):                        # 5.5
+        return SM.stop_on_map(SM.of(wps[i]))[2]
     h = heading_deg(wps[i])
     return math.radians(h) if h is not None else auto_yaw(wps, i)
+
+
+def nav_pose(wps: list[dict], i: int) -> tuple[float, float, float]:
+    """5.5: chỗ Nav2 đưa xe tới. Điểm nhận hàng: điểm chờ của đường vào. Điểm khác: chính điểm đó."""
+    st = SM.of(wps[i])
+    return SM.wait_on_map(st) if st else (float(wps[i]["x"]), float(wps[i]["y"]), yaw_of(wps, i))
 
 
 def dock_task(wp: dict) -> Optional[dict]:

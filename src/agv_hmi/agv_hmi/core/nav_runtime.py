@@ -43,6 +43,8 @@ def mux_params_file(mux_listeners: int, root: str = "~/.agv/generated") -> str:
 def nav_args(clock_publishers: int, mux_listeners: int, root: str = "~/.agv/generated") -> list[str]:
     args = time_args(clock_publishers)
     p = mux_params_file(mux_listeners, root)
+    from agv_hmi.core import nav_params as NV
+    p = NV.merged_file(p) or p                             # 5.3: thông số Nav2 chỉnh trong Cài đặt
     return args + ([f"nav_params_file:={p}"] if p else [])
 
 
@@ -56,4 +58,8 @@ def safety_args(monitors: int, own: bool) -> list[str]:
 
 def same_map(a: list[str], b: list[str]) -> bool:
     pick = lambda x: [v for v in (x or []) if str(v).startswith("map:=")]      # noqa: E731
-    return pick(a) == pick(b)
+    x, y = pick(a), pick(b)
+    if x == y:
+        return True
+    from agv_hmi.core.map_match import same_file                               # 5.5.5: bản gốc và bản trong kho Fleet là một: không khởi động lại Nav2
+    return len(x) == len(y) == 1 and same_file(x[0][5:], y[0][5:])

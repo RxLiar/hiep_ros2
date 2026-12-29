@@ -146,7 +146,7 @@ def test_panels_and_splitters_are_resizable_and_remembered(qapp, monkeypatch):
     p._on_drag_start(); p._on_drag(-120); p._on_drag_end()          # kéo mép trái sang trái = rộng ra
     assert p.expanded_width() == 420 and mem["ui_panel_widths"]["t.panel"] == 420
     p._on_drag_start(); p._on_drag(5000)
-    assert p.expanded_width() == C.CollapsiblePanel.MIN_W          # không nhỏ hơn mức tối thiểu
+    assert p.expanded_width() == C.CollapsiblePanel.DRAG_MIN       # 5.4.2: kéo tay không hẹp hơn mức nội dung bắt đầu bị cắt
     q = C.CollapsiblePanel(QLabel("y"), 300, "right", "t.panel", parent=win)
     assert q.expanded_width() == 420                                 # nhớ độ rộng đã kéo
     sp = C.persistent_splitter("t.split", [QLabel("a"), QLabel("b")], [2, 3])

@@ -10,7 +10,15 @@ Nav2 -> ĐIỂM CHỜ (điểm trên HMI, ~1 m trước vị trí nhận hàng, 
      -> UNDOCK_CONVEYOR: tiến ra đúng quãng đã lùi
 ```
 
-## Dùng trên HMI
+## Điểm nhận hàng theo tấm phản quang (5.5, cách nên dùng)
+HMI → Bản đồ → chọn điểm → **Cài đặt nhận hàng**. Nav2 đưa xe tới điểm chờ, node này chạy đường vào, đo theo từng tấm, đạt sai số thì báo DONE,
+xong việc thì chạy đường ra. Hồ sơ nằm trong lộ trình (`wp["station"]`), gửi xuống qua `profile.station`.
+- `station_geom.py`: hình học và kiểm lỗi (HMI dùng bản chép giống hệt). `landmarks.py`: tìm và khớp tấm, gộp nhiều lần đo lúc xe đang chạy (`Window`), nhặt tấm chưa khai (`Extras`). `station_ctl.py`: bộ điều khiển.
+- Tấm (giấy phản quang loại cầu hoặc lăng kính, không dùng gương phẳng vì chỉ dội về lidar khi chiếu vuông góc): từ 2 tấm, nên 4 (mỗi đầu giá 2 tấm), rộng khoảng 8 cm, ngang tầm quét của lidar, khoảng cách không đều nhau.
+- Lệnh `leave` (5.5.1): ra khỏi giá từ bất cứ chỗ nào trên đường vào hoặc đường ra; không ở trong giá thì báo DONE ngay.
+- Tắt lại cách này cho một điểm: tắt "Dùng cài đặt này" ở mục Điểm và hướng.
+
+## Dùng trên HMI (cách cũ, docking trong việc băng tải)
 1. Đặt điểm chờ: điểm làm việc, **hướng cố định** = hướng song song băng tải (đầu xe nhìn ra phía ngược hướng lùi).
    Nút "Lấy hướng robot" lấy hướng robot đang đứng.
 2. Task băng tải -> tick **Docking**, chọn băng tải ở **trái/phải** robot, quãng lùi.

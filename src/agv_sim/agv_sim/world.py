@@ -24,6 +24,16 @@ def box(x0, y0, x1, y1):
 CONV = {"SA": (3.0, -3.8, 1), "SB": (11.0, -3.8, 1), "SC": (37.0, 19.8, -1), "SD": (29.0, 19.8, -1)}
 
 
+# 5.5: gương phản quang dán trên mặt băng tải (lệch so với tâm băng tải, m), mỗi đầu 2 gương, khoảng cách không đều
+GUONG = (-1.2, -1.0, 0.75, 1.05)
+GUONG_RONG = 0.08
+
+
+def guong():
+    """[(x0, y0, x1, y1)] nằm trước mặt băng tải 5 mm"""
+    return [(cx + g - GUONG_RONG / 2, fy + .005 * d, cx + g + GUONG_RONG / 2, fy + .005 * d) for cx, fy, d in CONV.values() for g in GUONG]
+
+
 def solids():
     """[(x0, y0, x1, y1, cao, loại)] — mọi vật trừ tường bao"""
     o = [(3, 3, 9, 6), (3, 9.5, 9, 13), (12, 3, 17, 6), (12.5, 9.5, 17, 13), (23, 3, 29, 6), (23, 10, 29, 13), (32, 3, 37, 7), (33, 10, 37, 13)]
@@ -42,7 +52,7 @@ def segments():
     return np.array([[a[0], a[1], b[0], b[1]] for a, b in s])
 
 
-def raycast(S, x, y, ang, rmax):
+def raycast(S, x, y, ang, rmax, idx=False):
     """khoảng cách từ (x, y) theo các góc ang tới đoạn gần nhất"""
     dx, dy = np.cos(ang)[:, None], np.sin(ang)[:, None]
     ex, ey = S[:, 2] - S[:, 0], S[:, 3] - S[:, 1]
@@ -53,7 +63,8 @@ def raycast(S, x, y, ang, rmax):
         u = (ax * dy - ay * dx) / den
     t = np.where((np.abs(den) > 1e-9) & (t > 0) & (u >= 0) & (u <= 1), t, np.inf)
     r = t.min(axis=1)
-    return np.where(r <= rmax, r, np.inf)
+    r = np.where(r <= rmax, r, np.inf)
+    return (r, t.argmin(axis=1)) if idx else r
 
 
 def write_map(path, res=0.05):
@@ -79,6 +90,9 @@ def write_sdf(path):
     C = {"ke": "0.45 0.5 0.58", "cot": "0.6 0.6 0.6", "bang_tai": "0.95 0.6 0.15", "tuong": "0.75 0.75 0.72"}
     x0, y0, x1, y1 = W
     t = 0.2
+    ret = "".join(f'  <model name="guong_{k}"><static>true</static><pose>{(a + c) / 2:.3f} {(b + d) / 2:.3f} 0.3 0 0 0</pose><link name="l"><visual name="v">'
+                  f'<geometry><box><size>{GUONG_RONG} 0.004 0.4</size></box></geometry><laser_retro>2000</laser_retro><material><ambient>1 1 1 1</ambient>'
+                  '<diffuse>1 1 1 1</diffuse></material></visual></link></model>\n' for k, (a, b, c, d) in enumerate(guong()))
     all_ = [(x0 - t, y0 - t, x1 + t, y0, 1.5, "tuong"), (x0 - t, y1, x1 + t, y1 + t, 1.5, "tuong"),
             (x0 - t, y0, x0, y1, 1.5, "tuong"), (x1, y0, x1 + t, y1, 1.5, "tuong")] + solids()
     m = ""
@@ -96,7 +110,7 @@ def write_sdf(path):
   <physics name="p" type="ignored"><max_step_size>0.002</max_step_size><real_time_factor>1</real_time_factor></physics>
 {P}  <light type="directional" name="sun"><cast_shadows>false</cast_shadows><pose>0 0 10 0 0 0</pose><diffuse>0.9 0.9 0.9 1</diffuse><direction>-0.4 0.2 -0.9</direction></light>
   <model name="nen"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>80 60</size></plane></geometry></collision><visual name="v"><geometry><plane><normal>0 0 1</normal><size>80 60</size></plane></geometry><material><ambient>0.85 0.85 0.85 1</ambient><diffuse>0.85 0.85 0.85 1</diffuse></material></visual></link></model>
-{m}</world></sdf>
+{m}{ret}</world></sdf>
 ''')
 
 

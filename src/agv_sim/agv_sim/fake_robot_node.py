@@ -34,7 +34,7 @@ class Xe(Node):
         self.gear, self.rad, self.sep = P("gear_ratio", 10.0), P("wheel_radius", 0.10), P("wheel_separation", 0.50)
         self.v = self.w = 0.0; self.cmd = (0.0, 0.0); self.cmd_t = -9.0
         self.ox = self.oy = self.oyaw = 0.0
-        self.S0 = G.segments(); self.obst = []; self.S = self.S0
+        self.GU = np.array(G.guong()); self.che = set(); self.S0 = G.segments(); self.obst = []; self.S = self.S0
         self.rng = np.random.default_rng(1)
         self.lid = {"front_lidar": (0.9, 0.35, 0.7854), "rear_lidar": (-0.9, -0.35, 3.927)}
         self.po = [self.create_publisher(Odometry, t, 20) for t in self.odom_topics]
@@ -62,6 +62,8 @@ class Xe(Node):
             for x, y, r in self.obst:
                 s.append(np.array([[a[0], a[1], b[0], b[1]] for a, b in G.box(x - r, y - r, x + r, y + r)]))
             self.S = np.concatenate(s)
+        if "che_guong" in d:                                     # 5.5: {"che_guong": [0, 5]} = che các gương này (số thứ tự trong world.guong())
+            self.che = {int(i) for i in d["che_guong"]}
         if self.keya and "keya_loi" in d:
             i, b = d["keya_loi"]; self.keya.fault[i] = 0 if b < 0 else 1 << b
         if self.keya and "keya_dut" in d:
@@ -112,12 +114,15 @@ class Xe(Node):
     def scan(self):
         n = 320; a = np.linspace(-2.35619, 2.35619, n); c, s = math.cos(self.yaw), math.sin(self.yaw); st = self.get_clock().now().to_msg()
         for k, (lx, ly, lw) in self.lid.items():
-            r = G.raycast(self.S, self.x + c * lx - s * ly, self.y + s * lx + c * ly, a + self.yaw + lw, 20.0)
+            gu = np.array([g for i, g in enumerate(self.GU) if i not in self.che]).reshape(-1, 4); th = a + self.yaw + lw
+            r, ix = G.raycast(np.concatenate([gu, self.S]), self.x + c * lx - s * ly, self.y + s * lx + c * ly, th, 20.0, idx=True)
+            sang = np.where(ix < len(gu), 900.0 * np.sin(th) ** 2, 40.0) * np.isfinite(r)      # gương phẳng: nhìn xiên thì tối (mọi mặt băng tải song song trục x)
             r = r + self.rng.normal(0, self.noise, n)
             m = LaserScan(); m.header.stamp = st; m.header.frame_id = k
             m.angle_min, m.angle_max, m.angle_increment = -2.35619, 2.35619, 4.71238 / (n - 1)
             m.scan_time, m.range_min, m.range_max = 0.05, 0.1, 20.0
-            m.ranges = np.where(np.isfinite(r), r, np.inf).astype(np.float32).tolist(); self.pl[k].publish(m)
+            m.ranges = np.where(np.isfinite(r), r, np.inf).astype(np.float32).tolist()
+            m.intensities = np.maximum(0.0, sang + self.rng.normal(0, 4.0, n)).astype(np.float32).tolist(); self.pl[k].publish(m)
 
 
 def main(args=None):

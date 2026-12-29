@@ -1,0 +1,2 @@
+# Cáp RS232 / RS485 của pin Tabos (4.30.1), nhận theo sê-ri. Phải đứng sau 99-tbd-amra.rules.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="23a3", ATTRS{serial}=="DMDAb2A7N11", SYMLINK="agv_bms", MODE="0666"

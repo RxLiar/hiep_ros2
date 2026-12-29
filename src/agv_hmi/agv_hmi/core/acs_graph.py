@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
+from agv_hmi.core import station_model as SM
 from agv_hmi.core import waypoint_model as WM
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
@@ -93,26 +94,56 @@ def snap_point(nodes: list[dict], x: float, y: float, radius: float = SNAP_M) ->
     return float(n["x"]), float(n["y"]), n
 
 
+def door_yaw(wps: list[dict], i: int) -> float:
+    """Hướng nhìn vào cabin tại điểm cửa thang: theo đường đi tới cửa; cửa là điểm đầu thì ngược hướng đi ra."""
+    xy = [(float(w["x"]), float(w["y"])) for w in wps]
+    for k in range(i - 1, -1, -1):
+        if math.dist(xy[k], xy[i]) > 0.05:
+            return math.atan2(xy[i][1] - xy[k][1], xy[i][0] - xy[k][0])
+    for k in range(i + 1, len(xy)):
+        if math.dist(xy[k], xy[i]) > 0.05:
+            return math.atan2(xy[i][1] - xy[k][1], xy[i][0] - xy[k][0])
+    return 0.0
+
+
 def build_proposal(map_id: str, waypoints: list[dict], *, route_name: str = "", route_id: str = "",
                    stations: Optional[list[dict]] = None, base_version: int = 0,
                    map_checksum: str = "") -> dict[str, Any]:
     """Đề xuất gửi ACS. Bỏ điểm E; giữ thứ tự lượt ghé (A→B→A là hai cạnh dùng chung)."""
     if not MAP_ID_RE.fullmatch(str(map_id or "")):
         raise ValueError(T("map chưa có mã Fleet/ACS (M….. hoặc AGV…_YYYYMMDD_…): đăng ký/chia sẻ map trước"))
-    visits = []
-    for w in waypoints or []:
-        if WM.is_end(w):
-            continue
+    visits, wps = [], [w for w in waypoints or [] if not WM.is_end(w)]
+    for k, w in enumerate(wps):
         try:
             v = {"x": round(float(w["x"]), 3), "y": round(float(w["y"]), 3), "type": WM.type_of(w),
                  "name": str(w.get("name", "") or "")[:40], "node": str(w.get("node", "") or "")[:12]}
         except (KeyError, TypeError, ValueError):
             continue
-        if w.get("yaw") is not None:
+        st = SM.of(w)                                        # 5.5.1: điểm nhận hàng = điểm chờ + chỗ ra khỏi giá, kèm cài đặt
+        if st:
+            q = SM.wait_on_map(st)
+            v.update(x=round(q[0], 3), y=round(q[1], 3), yaw=round(q[2], 4))
+        elif w.get("yaw") is not None:
             v["yaw"] = float(w["yaw"])
+        elif WM.heading_deg(w) is not None:                    # 5.5.5: hướng dừng đã đặt cho điểm; trước đây không gửi nên lệnh ACS dừng ở hướng 0°
+            v["yaw"] = round(math.radians(WM.heading_deg(w)), 4) or 0.0001      # 0 = không đặt
+        elif WM.type_of(w) == WM.ELEVATOR:                    # 5.5.5: ACS cần hướng nhìn VÀO cabin để tính chỗ đứng trong thang
+            try:
+                v["yaw"] = round(door_yaw(wps, k), 4) or 0.0001
+            except (KeyError, TypeError, ValueError):
+                pass
         if w.get("acs_node"):
             v["acs_node"] = str(w["acs_node"])[:16]
         visits.append(v)
+        if st:
+            conv = next((t for t in w.get("tasks") or [] if isinstance(t, dict) and t.get("type") == "conveyor"), {})
+            prof = {k: b for k, b in SM.for_robot(st).items() if k != "body"}      # kích thước thân xe: mỗi xe tự dùng của mình
+            v["station"] = {"profile": prof, "wait": [round(a, 4) for a in q], "conveyor_ids": list(conv.get("conveyor_ids") or [])}
+            e = SM.exit_on_map(st)
+            x = {"x": round(e[0], 3), "y": round(e[1], 3), "yaw": round(e[2], 4), "type": WM.JUNCTION, "name": "", "node": (v["node"] + "x") if v["node"] else "", "gap": True}
+            if w.get("acs_exit"):
+                x["acs_node"] = str(w["acs_exit"])[:16]
+            visits.append(x)
     sts = []
     for s in stations or []:
         if s.get("kind") in ("charge", "home"):
@@ -138,6 +169,9 @@ def apply_ack_mapping(waypoints: list[dict], ack: dict) -> int:
         if nid and w.get("acs_node") != nid:
             w["acs_node"] = str(nid)
             n += 1
+        ex = mapping.get(str(w.get("node", "") or "") + "x")
+        if ex and WM.SM.of(w):
+            w["acs_exit"] = str(ex)
     return n
 
 
@@ -158,6 +192,8 @@ def describe_ack(ack: dict) -> str:
         extra.append(T("+{} nút", ack['added_nodes']))
     if ack.get("added_edges"):
         extra.append(T("+{} cạnh", ack['added_edges']))
+    if ack.get("stations"):                                  # 5.5.1
+        extra.append(T("{} cài đặt nhận hàng đã dùng cho đơn ACS", ack["stations"]) if ack.get("stations_done") else T("{} cài đặt nhận hàng chờ phát hành", ack["stations"]))
     issues = list(ack.get("conflicts") or []) + list(ack.get("review") or [])
     if issues:
         extra.append("; ".join(str(i.get("detail", i.get("code", ""))) for i in issues[:3]))

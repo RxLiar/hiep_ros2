@@ -145,7 +145,7 @@ def test_banner_model():
     assert x["level"] == "error" and x["buttons"]["unisolate"] and x["buttons"]["set_auto"]
     x = b(exec_alive=True, authority="LOCAL_HMI", mode="MANUAL", acs="online", status={})
     assert x["key"] == "bn_local_manual" and x["buttons"]["set_auto"]
-    assert not b(exec_alive=True, authority="LOCAL_HMI", mode="AUTO", acs="online", status={})["visible"]
+    assert b(exec_alive=True, authority="LOCAL_HMI", mode="AUTO", acs="online", status={})["key"] == "bn_local_acs"      # 5.5.6: nói rõ vì sao ACS chưa giao việc được
 
 
 if __name__ == "__main__":

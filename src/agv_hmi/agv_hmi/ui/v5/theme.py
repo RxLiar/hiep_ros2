@@ -281,7 +281,6 @@ QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 QSplitter::handle { background-color: @line; }
 QSplitter::handle:hover { background-color: @blue; }
-QSplitter::handle:horizontal { width: 4px; }
 QSplitter::handle:vertical { height: 4px; }
 
 #V5Card { background-color: @card; border: 1px solid @line; border-radius: 12px; }

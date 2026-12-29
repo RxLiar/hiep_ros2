@@ -14,6 +14,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
+from agv_hmi.core import station_model as SM
 from agv_hmi.core import waypoint_model as WM      # 4.23: hướng tại điểm, điểm đi qua, docking
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
@@ -46,8 +47,9 @@ def _is_parallel(task: dict) -> bool:
 
 def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, name: str = "",
                    manual: bool = False, order_type: str = "HMI_ROUTE",
-                   prompt: Optional[Callable[[str, str], str]] = None) -> dict:
-    """waypoints: [{label, x, y, tasks:[...], name?, station_id?, type?, node?}]  ->  order dict (chưa json.dumps)."""
+                   prompt: Optional[Callable[[str, str], str]] = None, leave: Optional[dict] = None) -> dict:
+    """waypoints: [{label, x, y, tasks:[...], name?, station_id?, type?, node?}]  ->  order dict (chưa json.dumps).
+    leave (5.5): hồ sơ điểm nhận hàng mà xe đang nằm trong giá -> bước đầu tiên là chạy đường ra."""
     if not waypoints:
         raise ValueError(T("route rỗng"))
     prompt = prompt or _default_prompt
@@ -70,6 +72,8 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
         step.update(extra)
         steps.append(step)
 
+    if leave:
+        add("UNDOCK_CONVEYOR", 0, waypoints[0], K_DOCK, params={"profile": {"station": SM.for_robot(leave)}})
     lane = WM.lane_settings()                                   # 4.28: đi theo làn
     for i, wp in enumerate(waypoints):
         label = str(wp.get("label", i + 1))
@@ -84,13 +88,15 @@ def route_to_order(waypoints: list[dict], *, order_id: Optional[str] = None, nam
             lp.update(lane_bypass_after_s=lane["bypass_s"], lane_give_up_s=lane["give_up_s"])
         nav_extra["params"] = {**nav_extra.get("params", {}), **lp}
         # 4.23: hướng thật tại điểm (trước đây luôn 0 -> robot phải xoay nhìn sang phải ở mọi điểm)
-        add("NAVIGATE", i, wp, K_MOVE, pose={"x": float(wp["x"]), "y": float(wp["y"]),
-                                            "yaw": round(WM.yaw_of(waypoints, i), 4)}, **nav_extra)
+        add("NAVIGATE", i, wp, K_MOVE, pose=dict(zip(("x", "y", "yaw"), (round(v, 4) for v in WM.nav_pose(waypoints, i)))), **nav_extra)
         tasks = [t for t in (wp.get("tasks") or []) if isinstance(t, dict)]
         if manual:
             add("CONFIRM", i, wp, K_MANUAL_ARRIVE, params={"prompt": prompt(K_MANUAL_ARRIVE, label)})
         dock = WM.dock_task(wp)
         dock_prof = {k: v for k, v in (dock or {}).get("dock", {}).items() if k != "enabled" and v is not None}
+        st = SM.of(wp)                                             # 5.5: điểm nhận hàng cài trên màn hình riêng thay cho docking trong việc băng tải
+        if st:
+            dock, dock_prof = True, {"station": SM.for_robot(st)}
         if dock:
             add("DOCK_CONVEYOR", i, wp, K_DOCK, params={"profile": dock_prof})
 

@@ -17,6 +17,7 @@ from agv_bms_can import tabos_protocol as tp
 CAN_FMT = "=IB3x8s"
 FORBIDDEN_PORTS = ("/dev/keya_driver", "/dev/agv_plc_rs232")     # gửi khung lạ vào driver động cơ / PLC là nguy hiểm
 SLOW_EVERY = 60                                                  # số chu kỳ sạc-xả: hỏi thưa (lượt)
+REOPEN_AFTER = 4                                                 # số lượt hỏi liền không trả lời thì mở lại cổng
 
 
 class LinkError(Exception):
@@ -43,6 +44,8 @@ def can_problem(iface: str, run=subprocess.run) -> str:
 
 
 class _Link:
+    name = ""
+
     def __init__(self, on_raw=None):
         self.reading = tp.TabosReading()
         self.tx = self.rx = self.errors = 0
@@ -50,6 +53,7 @@ class _Link:
         self.bus_off = False
         self._n = 0
         self._ok = False
+        self._quiet = 0
         self._raw = on_raw or (lambda direction, data: None)
 
     def poll(self, wait_s: float = 0.35) -> bool:
@@ -68,6 +72,10 @@ class _Link:
             t = self.reading.t
             self._ok = t.get("vi", 0) >= now0 and t.get("soc", 0) >= now0
             self.problem = "" if self._ok else self._silent_reason()
+            self._quiet = 0 if self._ok else self._quiet + 1
+            if self._quiet >= REOPEN_AFTER and self.name == "serial":   # 5.4.1: cáp có thể đã rút cắm lại, tên cổng trỏ sang thiết bị mới
+                self._quiet = 0
+                self.close()
         return self._ok
 
 

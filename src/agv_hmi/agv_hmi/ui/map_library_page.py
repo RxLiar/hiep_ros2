@@ -20,6 +20,7 @@ from PyQt6.QtGui import QPixmap
 from agv_hmi.fleet.map_registry import HmiFleetMapRegistry
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.map_widget import MapWidget
+from agv_hmi.ui.v5.widgets import Tag
 from agv_hmi.ui.i18n import T  # 4.26: chuỗi tiếng Việt -> bản dịch theo câu gốc
 
 MAPS_DIR   = os.path.expanduser("~/maps")
@@ -38,6 +39,7 @@ class _MapCard(QFrame):
     """Card cho 1 map file."""
     use_clicked = pyqtSignal(str)   # path
     del_clicked = pyqtSignal(str)   # path
+    share_clicked = pyqtSignal(str)  # 5.5.4: path -> gửi lên ACS
 
     def __init__(self, yaml_path: str, fleet_info: dict | None = None):
         super().__init__()
@@ -100,6 +102,7 @@ class _MapCard(QFrame):
             line.setWordWrap(True)
             line.setStyleSheet(f"font-size:11px;color:{color};background:transparent;")
             info.addWidget(line)
+        self.acs_tag = Tag(); self.acs_tag.hide(); info.addWidget(self.acs_tag, 0, Qt.AlignmentFlag.AlignLeft)      # 5.5.4
         lay.addLayout(info)
         lay.addStretch()
 
@@ -113,7 +116,10 @@ class _MapCard(QFrame):
         del_btn = _btn(tr("maplib_delete"), "BtnDanger", h=28)
         del_btn.clicked.connect(lambda: self.del_clicked.emit(self._path))
 
+        share_btn = _btn(T("Gửi lên ACS"), "", h=28)
+        share_btn.clicked.connect(lambda: self.share_clicked.emit(self._path))
         btn_col.addWidget(use_btn)
+        btn_col.addWidget(share_btn)
         btn_col.addWidget(del_btn)
         lay.addLayout(btn_col)
 
@@ -155,6 +161,8 @@ class _MapCard(QFrame):
 
 class MapLibraryPage(QWidget):
     map_selected = pyqtSignal(str)   # yaml_path → NavigationPage
+    share_clicked = pyqtSignal(str)  # 5.5.4: yaml_path -> gửi lên ACS
+    acs_tag_fn = staticmethod(lambda _p: ("", "off"))      # MainWindow gắn
 
     def __init__(self):
         super().__init__()
@@ -241,8 +249,17 @@ class MapLibraryPage(QWidget):
             card = _MapCard(path, self._links.get(str(os.path.realpath(path))))
             card.use_clicked.connect(self.map_selected)
             card.del_clicked.connect(self._on_delete)
+            card.share_clicked.connect(self.share_clicked)
             self._cards_lay.insertWidget(
                 self._cards_lay.count() - 1, card)
+        self.refresh_acs()
+
+    def refresh_acs(self):
+        """5.5.4: ACS đã lưu bản đồ nào."""
+        for i in range(self._cards_lay.count()):
+            c = self._cards_lay.itemAt(i).widget()
+            if isinstance(c, _MapCard):
+                text, tone = self.acs_tag_fn(c._path); c.acs_tag.set(text if not text or "ACS" in text else f"ACS: {text}", tone)
 
     def _on_delete(self, path: str):
         name = os.path.basename(path)

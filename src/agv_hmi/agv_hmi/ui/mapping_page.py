@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, pyqtSignal
 
-from agv_hmi.ui.collapsible import CollapsiblePanel, make_groups_collapsible
+from agv_hmi.ui.collapsible import CollapsiblePanel, PanelFit, make_groups_collapsible
 from agv_hmi.ui.map_widget import MapWidget
 from agv_hmi.ui.error_header import ErrorHeader
 from agv_hmi.ui.joystick_widget import JoystickWidget
@@ -86,6 +86,7 @@ class MappingPage(QWidget):
         panel = self._build_panel()
         make_groups_collapsible(panel, "mapping")
         self._panel = CollapsiblePanel(panel, 340, "right", "mapping.panel")
+        self._panel_fit = PanelFit(self, self._panel, middle=400)            # 5.4.2
         body.addWidget(self._panel)
         root.addLayout(body, 1)
 

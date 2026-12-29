@@ -80,10 +80,13 @@ class AcsRouteSync:
         self.index: dict[str, Any] = _read_json(self.graph_dir / "index.json", {}) or {}
         self.t_proposal = f"acs/v1/{self.robot_id}/routes/proposal"
         self.t_ack = f"acs/v1/{self.robot_id}/routes/ack"
+        self.t_status = f"acs/v1/{self.robot_id}/routes/status"      # 5.5.4: retained, đủ cả khi lúc duyệt xe đang tắt
+        self.routes: Optional[list[dict]] = None                       # None = ACS bản cũ hoặc chưa nối lần nào
+        self.on_status: Callable[[], None] = lambda: None
 
     # ------------------------------------------------------------------ kết nối
     def subscriptions(self) -> list[tuple[str, int]]:
-        return [(self.t_ack, 1), (INDEX_TOPIC, 1), (MAP_TOPIC_PREFIX + "+", 1)]
+        return [(self.t_ack, 1), (self.t_status, 1), (INDEX_TOPIC, 1), (MAP_TOPIC_PREFIX + "+", 1)]
 
     def on_connect(self) -> None:
         with self._lock:
@@ -153,6 +156,9 @@ class AcsRouteSync:
             if topic == self.t_ack:
                 self._handle_ack(text)
                 return True
+            if topic == self.t_status:
+                self._handle_status(text)
+                return True
             if topic == INDEX_TOPIC:
                 self._handle_index(text)
                 return True
@@ -174,6 +180,22 @@ class AcsRouteSync:
             self._sent_at.pop(pid, None)
             _atomic_json(self.outbox_path, self.outbox)
         self._on_ack(a)
+
+    def _handle_status(self, text: str) -> None:
+        try:
+            d = json.loads(text)
+            if d.get("schema") != "acs_route_status_v1" or not isinstance(d.get("routes"), list):
+                return
+        except (ValueError, AttributeError):
+            return
+        self.routes = [r for r in d["routes"] if isinstance(r, dict)][:60]
+        self.on_status()
+
+    def share_view(self) -> dict:
+        """Cho HMI: đề xuất còn chờ gửi và tình trạng duyệt."""
+        with self._lock:
+            return {"routes": self.routes, "outbox": [{"proposal_id": p["proposal_id"], "map_id": p.get("map_id", ""),
+                    "route_id": str((p.get("route") or {}).get("id", "")), "route_name": str((p.get("route") or {}).get("name", ""))} for p in self.outbox]}
 
     def _handle_index(self, text: str) -> None:
         if not text:

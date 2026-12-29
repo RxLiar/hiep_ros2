@@ -152,10 +152,10 @@ def install():
         sys.modules[name] = m
         return m
 
-    mod("rclpy", init=lambda *a, **k: None, spin=lambda *a, **k: None, shutdown=lambda *a, **k: None)
+    mod("rclpy", init=lambda *a, **k: None, spin=lambda *a, **k: None, shutdown=lambda *a, **k: None, ok=lambda *a, **k: True)
     mod("rclpy.node", Node=Node)
     mod("rclpy.qos", QoSProfile=QoSProfile, ReliabilityPolicy=_Obj(RELIABLE="reliable", BEST_EFFORT="best_effort"),
-        DurabilityPolicy=_Obj(TRANSIENT_LOCAL="transient_local", VOLATILE="volatile"))
+        DurabilityPolicy=_Obj(TRANSIENT_LOCAL="transient_local", VOLATILE="volatile"), qos_profile_sensor_data=10)
     mod("rosidl_runtime_py"); mod("rosidl_runtime_py.utilities", get_message=lambda n: MESSAGES.get(n, make(n.split("/")[-1], header=Header)))
     mod("builtin_interfaces"); mod("builtin_interfaces.msg", Time=Time)
     mod("std_msgs"); mod("std_msgs.msg", Bool=Bool, String=String, Header=Header)

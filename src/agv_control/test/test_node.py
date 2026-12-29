@@ -70,6 +70,14 @@ def test_starts_in_manual_and_publishes_zero_until_told_otherwise():
     assert n.pubs["/agv/heartbeat/mode_manager"].sent
 
 
+def test_soft_estop_brakes_hard_and_lets_go_when_released():
+    """5.5.6"""
+    n = make_node(); n.subs["/odometry/filtered"](odom()); run(n, 0.2); assert not n.pubs["/safety_brake"].sent
+    call(n, "/agv/estop/soft", engage=True, requested_by="hmi:local"); run(n, 0.5)
+    b = n.pubs["/safety_brake"].sent; assert len(b) >= 5 and all('"active": true' in m.data for m in b)
+    call(n, "/agv/estop/soft", engage=False, requested_by="hmi:local"); run(n, 1.0); assert '"active": false' in b[-1].data; k = len(b); run(n, 1.5); assert len(b) == k
+
+
 def test_auto_follows_nav_and_ignores_teleop_and_the_other_way_round():
     n = make_node()
     n.subs["/odometry/filtered"](odom())

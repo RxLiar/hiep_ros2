@@ -20,8 +20,8 @@ def _add(key, vi, en):
 
 
 _add("acsg_group", "ĐỒ THỊ CHUNG ACS", "ACS SHARED GRAPH")
-_add("acsg_no_map", "Map này chưa có mã Fleet/ACS — đăng ký hoặc chia sẻ map trước.",
-     "This map has no Fleet/ACS id — register or share it first.")
+_add("acsg_no_map", "Bản đồ này chưa gửi lên ACS. Lưu lộ trình rồi bấm Gửi lên ACS.",
+     "This map is not on ACS yet. Save the route, then press Send to ACS.")
 _add("acsg_none", "ACS chưa có đồ thị cho map {} (chưa phát hành).", "ACS has no graph for map {} yet.")
 _add("acsg_info", "Map {} · đồ thị v{} · {} nút, {} làn", "Map {} · graph v{} · {} nodes, {} lanes")
 _add("acsg_show", "Hiện nút và làn ACS trên map", "Show ACS nodes and lanes")
@@ -59,7 +59,7 @@ class AcsRoutePanel(QGroupBox):
         self._btn.setObjectName("BtnPrimary")
         self._btn.setFixedHeight(30)
         self._btn.clicked.connect(self.propose_clicked.emit)
-        self._btn.setVisible(role == "engineer")
+        self._btn.hide()                                       # 5.5.4: thay bằng nút Lưu và gửi lên ACS ngay trên khung này
         self._snap.setVisible(role == "engineer")
         lay.addWidget(self._btn)
         self._result = QLabel("")

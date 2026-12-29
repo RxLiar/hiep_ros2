@@ -21,6 +21,7 @@ DEFAULTS = {
     "joy_max_lin": 0.4,
     "joy_max_ang": 0.6,
     "operator_kiosk": False,
+    "station_auto_open": True,      # 5.5: đặt điểm làm việc mới thì mở màn hình cài đặt nhận hàng
     "exec_mode": "auto",            # 4.13: off | auto | on — mission cục bộ chạy qua agv_executive
     "schedule_enabled": False,      # allow routes to start by themselves from the schedule
     # 4.7.0 UI

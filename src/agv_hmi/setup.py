@@ -9,7 +9,7 @@ qss_files = glob.glob('agv_hmi/ui/*.qss')
 
 setup(
     name=package_name,
-    version='5.2.2',
+    version='5.5.6',
     # find_packages tự động tìm agv_hmi, agv_hmi.ui, agv_hmi.ros
     packages=find_packages(exclude=['test']),
     package_data={
@@ -25,7 +25,7 @@ setup(
     zip_safe=True,
     maintainer='hiep0247',
     maintainer_email='gaphan247@gmail.com',
-    description='Thai Binh Duong AMR HMI v5.2.2',
+    description='Thai Binh Duong AMR HMI v5.5.0',
     license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={

@@ -39,12 +39,12 @@ def use_executive(*, setting: str, exec_alive: bool, authority: Optional[str], m
 
 
 def banner_state(*, exec_alive: bool, authority: Optional[str], mode: Optional[str], acs: Optional[str],
-                 status: Optional[dict]) -> dict:
+                 status: Optional[dict], busy: bool = False) -> dict:
     """Mô hình hiển thị cho banner: level, key văn bản, và các nút cần hiện."""
     status = status or {}
     isolated = bool(status.get("isolated"))
     fo = str(status.get("failover", ""))
-    btn = {"take_local": False, "isolate": False, "unisolate": False, "handback": False, "set_auto": False}
+    btn = {"take_local": False, "isolate": False, "unisolate": False, "handback": False, "set_auto": False, "give_acs": False}
     if not exec_alive:
         return {"visible": False, "level": "none", "key": "", "buttons": btn}
     if isolated:
@@ -72,6 +72,10 @@ def banner_state(*, exec_alive: bool, authority: Optional[str], mode: Optional[s
         return {"visible": True, "level": "warn", "key": "bn_acs_lost_local", "buttons": {**btn, "isolate": True}}
     if authority == LOCAL and mode == "MANUAL":
         btn["set_auto"] = True
+        btn["give_acs"] = acs == "online" and not busy
         return {"visible": True, "level": "info", "key": "bn_local_manual", "buttons": btn}
+    if acs == "online" and authority == LOCAL and not busy:                    # 5.5.6: ACS nối được mà không giao việc được thì phải nói vì sao
+        btn["give_acs"] = True
+        return {"visible": True, "level": "ok", "key": "bn_local_acs", "buttons": btn}
     btn["isolate"] = acs is not None
     return {"visible": authority == LOCAL and acs == "lost", "level": "ok", "key": "bn_local", "buttons": btn}

@@ -6,6 +6,7 @@ Tên node và tên liên kết giữ nguyên như bms_can_node để agv_diagnos
 from __future__ import annotations
 
 import copy
+import os
 import threading
 import time
 
@@ -155,11 +156,19 @@ class TabosBmsNode(Node):
 
 
 def main(args=None) -> None:
+    from rclpy.executors import ExternalShutdownException
     rclpy.init(args=args)
     node = TabosBmsNode()
+    if os.environ.get("AGV_BMS_CHILD"):                          # 5.4.1: HMI mở; HMI đóng hoặc chết thì tự thoát, nhả cổng
+        parent = os.getppid()
+
+        def watch():
+            if os.getppid() != parent:
+                raise SystemExit(0)
+        node.create_timer(1.0, watch)
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

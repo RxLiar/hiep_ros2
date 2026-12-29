@@ -118,6 +118,12 @@ class Session:
         _safe_connect(ros, "dock_status_signal", window.on_dock_status)         # 4.23
         _safe_connect(ros, "loc_quality_signal", window.on_loc_quality)         # 4.25
         _safe_connect(ros, "acs_graph_signal", window.on_acs_graph)             # 4.19
+        _safe_connect(ros, "acs_share_signal", window.acs_share.on_status)      # 5.5.4
+        _safe_connect(ros, "nav_map_signal", window.live_map.on_probe)           # 5.5.4, 5.5.5
+        _safe_connect(ros, "map_context_signal", window.live_map.on_context)     # 5.5.5
+        if hasattr(ros, "publish_command_reply"):                                # 5.5.4: nối chiều trả lời trước, bản tin latched tới là trả lời được ngay
+            window.acs_commands.reply_out.connect(ros.publish_command_reply)
+        _safe_connect(ros, "acs_commands_signal", window.acs_commands.on_view)
 
         _safe_connect(ros, "plc_state_signal", window.on_plc_state)              # 4.29
         _safe_connect(ros, "plc_cmd_result_signal", window.on_plc_cmd_result)    # 4.29
@@ -152,11 +158,21 @@ class Session:
         window.charge_ctl_signal.connect(ros.publish_charge_ctl)
         if hasattr(ros, "publish_acs_route_proposal"):
             window.acs_proposal_signal.connect(ros.publish_acs_route_proposal)   # 4.19
+        if hasattr(ros, "publish_acs_map_share"):
+            window.acs_share.map_out.connect(ros.publish_acs_map_share)         # 5.5.4
         if hasattr(ros, "publish_dock_command"):
             window.dock_cmd_signal.connect(ros.publish_dock_command)            # 4.23
         window.light_mask_signal.connect(ros.publish_light_mask)
         window.pose_estimate_signal.connect(ros.publish_initial_pose)
         window.switch_user_signal.connect(self._on_switch_user)
+        window.battery_prog.enable(ros.battery_readers)                           # 5.4.1: chưa ai mở node đọc pin thì HMI mở
+        if hasattr(ros, "dock_readers"):
+            window.dock_prog.enable(ros.dock_readers)                             # 5.5: chỉ mở khi có việc cần
+        if hasattr(ros, "acs_readers"):
+            window.control.jobs.enable(ros.modes_readers, ros.exec_readers)       # 5.5.6: chưa ai mở phần nhận việc thì HMI mở
+            window.control.nav_kind = ros.nav_kind; window.control.sim = lambda: ros._clock_publishers() > 0
+            ros.jobs_coming = window.control.jobs.coming
+            window.acs_prog.enable(ros.acs_readers); window.modes_alive_fn = ros._has_mux      # 5.5.3: chưa ai mở chương trình nối ACS thì HMI mở
         window.gamepad_prog.enable()                                              # 5.2.1: chưa ai mở chương trình tay cầm thì HMI mở
         return window
 

@@ -1,6 +1,8 @@
 """mode_manager_node - chế độ vận hành, phân xử quyền ACS_AUTO/LOCAL_HMI & mux vận tốc duy nhất."""
 from __future__ import annotations
 
+import os
+
 from agv_control import mode_core as M
 from agv_control import mux_core as X
 from agv_control.report_util import ReportThrottle
@@ -11,7 +13,7 @@ def build_node_class():
     from nav_msgs.msg import Odometry
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-    from std_msgs.msg import Bool
+    from std_msgs.msg import Bool, String
     from agv_interfaces.msg import ActiveErrors, ErrorEvent, Heartbeat, MissionState, ModeState
     from agv_interfaces.srv import SetAuthority, SetMode, SoftEstop
 
@@ -74,6 +76,7 @@ def build_node_class():
             self.mode_pub = self.create_publisher(ModeState, "/agv/mode", latched)
             self.report_pub = self.create_publisher(ErrorEvent, "/agv/errors/report", 50)
             self.hb_pub = self.create_publisher(Heartbeat, "/agv/heartbeat/mode_manager", 10)
+            self.brake_pub = self.create_publisher(String, "/safety_brake", 10); self._braking = False
             self.create_service(SetMode, "/agv/mode/set", self._on_set_mode)
             self.create_service(SetAuthority, "/agv/authority/set", self._on_set_authority)
             self.create_service(SoftEstop, "/agv/estop/soft", self._on_soft_estop)
@@ -157,6 +160,10 @@ def build_node_class():
             cmd = Twist()
             cmd.linear.x, cmd.angular.z = float(out.vx), float(out.wz)
             self.out_pub.publish(cmd)
+            stop = mode == M.ESTOP
+            if stop or self._braking:                    # 5.5.6: dừng khẩn thì hãm ở mức phanh, không giảm tốc êm như lúc chở hàng
+                self._braking = stop
+                self.brake_pub.publish(String(data='{"id": "estop", "active": %s, "ttl": 0.4}' % ("true" if stop else "false")))
             self._publish_mode()
             self._report("E008", self.modes.hw_estop_pressed, "E-stop cứng đang nhấn" if self.modes.hw_estop_pressed else "", stamp)
             self._report("E018", self.modes.soft_estop_engaged, "E-stop mềm" if self.modes.soft_estop_engaged else "", stamp)
@@ -175,9 +182,17 @@ def main(args=None) -> None:
     import rclpy
     rclpy.init(args=args)
     node = build_node_class()()
+    if os.environ.get("AGV_JOBS_CHILD"):                       # 5.5.6: HMI mở; HMI đóng hoặc chết thì tự thoát, xe dừng
+        from rclpy.clock import Clock                          # giờ thật: Gazebo tắt thì /clock đứng, đồng hồ mô phỏng không gọi nữa
+        parent = os.getppid()
+
+        def watch():
+            if os.getppid() != parent:
+                raise SystemExit(0)
+        node.create_timer(1.0, watch, clock=Clock())
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         pass
     finally:
         node.destroy_node()

@@ -10,6 +10,14 @@ POSE_FILE = os.path.expanduser("~/.agv_hmi/last_pose.json")
 MAX_AGE_S = 7 * 24 * 3600
 
 
+def _same_map(a: str, b: str) -> bool:
+    """5.5.5: bản đồ trong kho Fleet đều tên active.yaml, so tên tệp thì tầng nào cũng như nhau."""
+    if a == b:
+        return True
+    from agv_hmi.core.stations import map_key
+    return map_key(a).upper() == map_key(b).upper()
+
+
 class PoseMemory:
     def __init__(self, path: str | None = None, min_interval_s: float = 3.0, min_move_m: float = 0.05):
         self.path = path or POSE_FILE
@@ -46,6 +54,6 @@ class PoseMemory:
         now = time.time() if now is None else now
         if not d or now - float(d.get("t", 0)) > MAX_AGE_S:
             return None
-        if current_map and d.get("map") and os.path.basename(d["map"]) != os.path.basename(current_map):
+        if current_map and d.get("map") and not _same_map(d["map"], current_map):
             return None
         return d

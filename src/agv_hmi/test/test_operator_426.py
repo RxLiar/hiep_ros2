@@ -16,7 +16,9 @@ def test_factsheet_from_profile():
                                                                                    "sides": ["rear"]}]}})
     f = FS.build(p, {"max_linear_mps": 1.5}, "4.26.0")
     assert f["model"] == "M-rear" and f["size_m"]["length"] == 1.4
-    assert f["transfer"]["devices"] == [{"id": 1, "name": "BT đuôi", "kind": "conveyor", "sides": ["rear"]}]
+    assert f["transfer"]["devices"] == [{"id": 1, "name": "BT đuôi", "kind": "conveyor", "sides": ["rear"],
+                                         "flow": "x", "sensors": 3, "pins": f["transfer"]["devices"][0]["pins"]}]   # 5.4
+    assert len(f["transfer"]["devices"][0]["pins"]) == 3
     assert f["transfer"]["sides"] == ["rear"] and f["speed"]["max_linear_mps"] == 1.5
     assert abs(f["speed"]["safety_ceiling_mps"] - 1.221) < 1e-3
     off = FS.build(RP.normalize({"speed_guard": {"enabled": False}}))

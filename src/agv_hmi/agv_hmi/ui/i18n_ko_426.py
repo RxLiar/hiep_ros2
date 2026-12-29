@@ -227,7 +227,7 @@ KO = {
 }
 ACS_GRAPH_KO = {
     "acsg_group": "ACS 공용 그래프",
-    "acsg_no_map": "이 맵에 Fleet/ACS ID가 없습니다 — 먼저 등록하거나 공유하세요.",
+    "acsg_no_map": "이 지도는 아직 ACS에 없습니다. 경로를 저장한 뒤 ACS로 보내기를 누르세요.",
     "acsg_none": "ACS에 아직 맵 {}의 그래프가 없습니다 (미배포).",
     "acsg_info": "맵 {} · 그래프 v{} · 노드 {}개, 차선 {}개",
     "acsg_show": "맵에 ACS 노드와 차선 표시",

@@ -217,6 +217,8 @@ class TaskEditor(QWidget):
         self._conv_mode = QComboBox()
         self._conv_mode.addItems([tr("conv_receive"), tr("conv_send")])
         mode_row.addWidget(self._conv_mode)
+        cfl.addLayout(mode_row)
+        mode_row = QHBoxLayout()                          # 5.4.2: hai ô chọn chồng hàng, để vừa khung hẹp
         mode_row.addWidget(QLabel(T("phía")))
         self._conv_side = QComboBox()
         self._conv_side.currentIndexChanged.connect(self._on_side_changed)
@@ -250,7 +252,7 @@ class TaskEditor(QWidget):
         cfl.addLayout(dur_row)
 
         # 4.23 — docking: robot đỗ SONG SONG băng tải, LÙI vào vị trí trước khi chuyển hàng, xong thì tiến ra
-        self._dock_cb = QCheckBox(T("Docking vào băng tải (chính xác 2 cm)"))
+        self._dock_cb = QCheckBox(T("Docking (chính xác 2 cm)"))
         self._dock_cb.setToolTip(T("Điểm này là ĐIỂM CHỜ (trước vị trí nhận hàng ~1 m, cùng hướng băng tải).\n"
                                  "Robot tới điểm chờ -> chờ băng tải sẵn sàng (PIO) -> lùi thẳng vào, tự sửa lệch\n"
                                  "theo mặt băng tải (lidar) -> chuyển hàng -> tiến ra lại điểm chờ."))
@@ -273,7 +275,7 @@ class TaskEditor(QWidget):
         dk_row.addWidget(self._dock_dist)
         cfl.addLayout(dk_row)
         tch_row = QHBoxLayout()
-        self._dock_teach_btn = QPushButton(T("📐 Dạy vị trí (robot đang đứng ĐÚNG chỗ nhận hàng)"))
+        self._dock_teach_btn = QPushButton(T("📐 Dạy vị trí đang đứng")); self._dock_teach_btn.setToolTip(T("📐 Dạy vị trí (robot đang đứng ĐÚNG chỗ nhận hàng)"))
         self._dock_teach_btn.clicked.connect(self._teach_dock)
         tch_row.addWidget(self._dock_teach_btn, 1)
         cfl.addLayout(tch_row)
@@ -282,7 +284,7 @@ class TaskEditor(QWidget):
         off_row.setHorizontalSpacing(6)
         off_row.setVerticalSpacing(2)
         self._dock_off_lbl = QLabel(T("Bù sai số:"))
-        off_row.addWidget(self._dock_off_lbl, 1, 0)
+        off_row.addWidget(self._dock_off_lbl, 0, 0, 1, 2); off_row.setColumnStretch(0, 1); off_row.setColumnStretch(1, 1)      # 5.4.2: mỗi số một hàng, ba ô ngang hàng làm khung rộng quá bị cắt
         self._dock_off, self._dock_off_names = {}, {}
         for key, lo, hi, step, suf, tip in (
                 ("offset_long_m", -10.0, 10.0, 0.5, " cm", T("Dọc: + = đi vào SÂU hơn theo hướng vào; − = dừng sớm hơn.")),
@@ -295,12 +297,12 @@ class TaskEditor(QWidget):
             sp.setSuffix(suf)
             sp.setToolTip(tip)
             sp.setMinimumWidth(78)
-            col = len(self._dock_off) + 1
+            r = len(self._dock_off) + 1
             name = QLabel("")
             name.setStyleSheet("font-size:11px;color:#8B949E;")
             self._dock_off[key], self._dock_off_names[key] = sp, name
-            off_row.addWidget(name, 0, col)
-            off_row.addWidget(sp, 1, col)
+            off_row.addWidget(name, r, 0)
+            off_row.addWidget(sp, r, 1)
         cfl.addLayout(off_row)
         self._dock_off_hint = self._dock_off_lbl          # (giữ tên cũ cho _dock_enable_ui)
         self._dock_info = QLabel("")
@@ -600,6 +602,12 @@ class TaskEditor(QWidget):
                   *self._dock_off.values(), self._dock_off_lbl, self._dock_off_hint):
             w.setEnabled(bool(on))
         self._dock_offset_hint()
+
+    def hide_docking(self, on: bool = True):
+        """5.5: điểm đã có cài đặt nhận hàng riêng thì ẩn phần docking cũ của việc băng tải (không xoá dữ liệu)."""
+        for w in (self._dock_cb, self._dock_appr_lbl, self._dock_dist, self._dock_teach_btn, self._dock_info, self._dock_off_lbl,
+                  *self._dock_off.values(), *self._dock_off_names.values()):
+            w.setVisible(not on)
 
     def _teach_dock(self):
         self._dock_info.setText(T("Đang đo mặt băng tải…"))

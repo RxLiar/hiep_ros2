@@ -20,7 +20,8 @@ def build(profile: dict, speed_cfg: dict | None = None, hmi_version: str = "") -
         "robot_type": p.get("robot_type", "agv"),
         "size_m": {"length": p["length_m"], "width": p["width_m"]},
         "transfer": {
-            "devices": [{"id": d["id"], "name": d["name"], "kind": d["kind"], "sides": list(d["sides"])}
+            "devices": [{"id": d["id"], "name": d["name"], "kind": d["kind"], "sides": list(d["sides"]),
+                         "flow": d.get("flow", "y"), "sensors": d.get("sensors", 3), "pins": list(d.get("pins") or [])}   # 5.4: ACS vẽ đúng băng, cảm biến
                         for d in t["devices"]],
             "sides": [s for s in RM.SIDES if any(s in d["sides"] for d in t["devices"])],
         },

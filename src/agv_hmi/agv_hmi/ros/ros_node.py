@@ -185,6 +185,10 @@ class RosInterface(QObject):
     dock_status_signal = pyqtSignal(str)            # 4.23: JSON /agv/dock/status (docking băng tải)
     loc_quality_signal = pyqtSignal(str)            # 4.25: JSON /localization/quality
     param_result_signal = pyqtSignal(str)          # 4.24.2: JSON {"node","ok","reason","tag"} kết quả SetParameters
+    acs_share_signal = pyqtSignal(str)              # 5.5.4: JSON /agv/acs/share_status (bản đồ, lộ trình đã lên ACS tới đâu)
+    acs_commands_signal = pyqtSignal(str)           # 5.5.4: JSON /agv/acs/commands (lệnh ACS đang chờ trả lời + lệnh gần đây)
+    map_context_signal = pyqtSignal(str)           # 5.5.5: /fleet/map_context (executive đổi bản đồ trong thang máy)
+    nav_map_signal = pyqtSignal(str)                # 5.5.4: tệp yaml mà map_server của Nav2 đang dùng ("" = đã tắt)
     acs_graph_signal = pyqtSignal(str)              # 4.19: JSON /agv/acs/graph (đồ thị chung ACS đã cache)
 
     def __init__(self, args=None):
@@ -322,6 +326,7 @@ class RosInterface(QObject):
             "/fleet/map_context",
             fleet_context_qos,
         )
+        self.node.create_subscription(String, "/fleet/map_context", lambda m: self.map_context_signal.emit(m.data), fleet_context_qos)
 
         # ── Publishers ────────────────────────────────────────────
         self._cmd_pub = self.node.create_publisher(
@@ -361,10 +366,17 @@ class RosInterface(QObject):
                                                  history=HistoryPolicy.KEEP_LAST, depth=1))
         self.node.create_subscription(String, "/agv/dock/status",
                                       lambda m: self.dock_status_signal.emit(m.data), 10)
+        self.node.create_subscription(String, "/agv/dock/watch",                                   # 5.5: gương đang thấy, kết quả quét
+                                      lambda m: self.dock_status_signal.emit(m.data), 10)
         self.node.create_subscription(String, "/agv/acs/route_ack",
                                       lambda m: self.acs_route_ack_signal.emit(m.data), 10)
         self.node.create_subscription(String, "/agv/acs/graph",
                                       lambda m: self.acs_graph_signal.emit(m.data), latched_qos)
+        self._acs_share_pub = self.node.create_publisher(String, "/agv/acs/map_share", 10)          # 5.5.4
+        self.node.create_subscription(String, "/agv/acs/share_status", lambda m: self.acs_share_signal.emit(m.data), latched_qos)
+        self._cmd_reply_pub = self.node.create_publisher(String, "/agv/hmi/command_reply", 10)
+        self.node.create_subscription(String, "/agv/acs/commands", lambda m: self.acs_commands_signal.emit(m.data), latched_qos)
+        self._map_srv = self._make_map_probe()
         self._plc_io_last = None
         if _PlcIoState is not None:
             self.node.create_subscription(_PlcIoState, "/agv/plc/io_state", self._plc_io_cb, best_effort)
@@ -846,11 +858,54 @@ class RosInterface(QObject):
         except Exception:
             return 0
 
+    def battery_readers(self) -> int:
+        """Số node đọc pin đang chạy, kể cả bản HMI tự mở (5.4.1)."""
+        try:
+            return int(self.node.count_publishers("/agv/bms/state"))
+        except Exception:
+            return 0
+
+    def acs_readers(self) -> int:
+        """5.5.3: số chương trình nối ACS (agv_comm_mqtt) đang chạy."""
+        try:
+            return int(self.node.count_publishers("/agv/acs/link"))
+        except Exception:
+            return 0
+
+    def dock_readers(self) -> int:
+        """5.5: số chương trình vào giá (conveyor_dock) đang chạy."""
+        try:
+            return int(self.node.count_publishers("/agv/dock/status"))
+        except Exception:
+            return 0
+
     def time_args(self) -> list:
         return nav_runtime.time_args(self._clock_publishers())
 
+    jobs_coming = staticmethod(lambda: False)          # 5.5.6: HMI sắp mở mode_manager (control_desk)
+
     def nav_runtime_args(self) -> list:
-        return nav_runtime.nav_args(self._clock_publishers(), int(self._has_mux()))
+        return nav_runtime.nav_args(self._clock_publishers(), int(self._has_mux() or bool(self.jobs_coming())))
+
+    def _count_pub(self, topic: str) -> int:
+        try:
+            return int(self.node.count_publishers(topic))
+        except Exception:
+            return 0
+
+    def modes_readers(self) -> int: return self._count_pub("/agv/mode")
+
+    def exec_readers(self) -> int: return self._count_pub("/agv/mission/state")
+
+    def nav_kind(self) -> str:
+        """5.5.6: Nav2 đang phát lệnh tốc độ vào đâu: "mux" qua mode_manager | "direct" thẳng /cmd_vel | "" Nav2 không chạy."""
+        try:
+            for topic, kind in (("/cmd_vel_auto", "mux"), ("/cmd_vel", "direct")):
+                if any(i.node_name == "collision_monitor" for i in self.node.get_publishers_info_by_topic(topic)):
+                    return kind
+        except Exception:
+            pass
+        return ""
 
     def set_motor_enable(self, enable: bool):
         """Call std_srvs/SetBool /motor_enable on the KEYA bridge (non-blocking)."""
@@ -1024,6 +1079,46 @@ class RosInterface(QObject):
     def publish_plc_stop_all(self):
         if self._ros_context_alive():
             self._safe_publish(self._plc_stop_pub, Bool(data=True))
+
+    def _make_map_probe(self):
+        """5.5.4: hỏi map_server của Nav2 đang dùng tệp nào (3 s một lần). Đúng cả khi Nav2 do nơi khác mở hoặc HMI mở lại giữa chừng."""
+        try:
+            from rcl_interfaces.srv import GetParameters
+            cli = self.node.create_client(GetParameters, "/map_server/get_parameters")
+            self._map_req = GetParameters.Request(names=["yaml_filename"]); self._map_busy = 0
+            self.node.create_timer(3.0, self._map_probe_tick)
+            return cli
+        except Exception:
+            return None
+
+    def _map_probe_tick(self):
+        if self._map_srv is None or not self._ros_context_alive():
+            return
+        if not self._map_srv.service_is_ready():
+            self._map_busy = 0; self.nav_map_signal.emit(""); return
+        if self._map_busy > 0:                        # câu hỏi trước chưa trả lời: chờ tối đa 3 nhịp
+            self._map_busy -= 1; return
+        self._map_busy = 3
+
+        def done(f):
+            self._map_busy = 0
+            try:
+                v = f.result().values
+                if v and v[0].string_value:
+                    self.nav_map_signal.emit(v[0].string_value)
+            except Exception:
+                pass
+        self._map_srv.call_async(self._map_req).add_done_callback(done)
+
+    def publish_command_reply(self, payload: str):
+        """5.5.4: đồng ý / không đồng ý lệnh của ACS."""
+        if self._ros_context_alive():
+            self._safe_publish(self._cmd_reply_pub, String(data=payload))
+
+    def publish_acs_map_share(self, payload: str):
+        """5.5.4: người dùng bấm Gửi lên ACS -> cầu MQTT."""
+        if self._ros_context_alive():
+            self._safe_publish(self._acs_share_pub, String(data=payload))
 
     def publish_acs_route_proposal(self, payload: str):
         """4.19: đề xuất route (JSON) -> cầu MQTT -> ACS."""

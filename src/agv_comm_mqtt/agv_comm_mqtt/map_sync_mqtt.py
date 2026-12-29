@@ -13,6 +13,8 @@ Topic (robot = ``acs/v1/<robot_id>/...``):
   maps/fetch     robot -> ACS            xin tải xuống {map_id, sha256}
   maps/down      ACS -> robot            mảnh tải xuống
   maps/status    robot -> ACS  retained  synced / downloading x% / error + xung đột
+  maps/share     robot -> ACS            5.5.4: người ở xe bấm Gửi lên ACS {map_id, name, share_id}; gửi lại tới khi ACS ghi nhận
+  maps/known     ACS -> robot  retained  5.5.4: ACS đã lưu map nào của xe, đang ở tầng nào
 
 Nguyên tắc an toàn:
   * KHÔNG BAO GIỜ tự kích hoạt map cho Nav2 (như map_share). Chỉ làm map có sẵn trong kho.
@@ -26,6 +28,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import threading
 import time
 from pathlib import Path
@@ -65,6 +68,8 @@ def topics_for(robot_id: str) -> dict[str, str]:
         "fetch": f"{base}/fetch",
         "down": f"{base}/down",
         "status": f"{base}/status",
+        "share": f"{base}/share",
+        "known": f"{base}/known",
         "fleet_catalog": FLEET_CATALOG_TOPIC,
     }
 
@@ -152,7 +157,16 @@ class RobotMapSync:
         rescan_period_s: float = 10.0,
         clock: Callable[[], float] = time.monotonic,
         log: Optional[Logger] = None,
+        share_path: str | Path = "~/.agv_hmi/acs_map_shares.json",
+        on_share: Optional[Callable[[], None]] = None,
+        resend_s: float = 20.0,
     ) -> None:
+        self.share_path = Path(share_path).expanduser()          # 5.5.4: bản đồ đã bấm gửi mà ACS chưa ghi nhận
+        saved = _read_json(self.share_path)
+        self.shares: dict[str, dict[str, Any]] = {k: v for k, v in saved.items() if isinstance(v, dict) and MAP_ID_RE.fullmatch(k)}
+        self.acs_known: Optional[dict[str, Any]] = None          # None = ACS bản cũ (trước 5.5.4) hoặc chưa nối lần nào
+        self._on_share = on_share or (lambda: None)
+        self.resend_s, self._share_at = float(resend_s), -1e9
         self.robot_id = str(robot_id)
         self.t = topics_for(self.robot_id)
         self._publish = publish
@@ -186,7 +200,7 @@ class RobotMapSync:
 
     # ------------------------------------------------------------------ kết nối / định kỳ
     def subscriptions(self) -> list[tuple[str, int]]:
-        subs = [(self.t["request"], 1)]
+        subs = [(self.t["request"], 1), (self.t["known"], 1)]
         if self.download_enabled:
             subs += [(self.t["fleet_catalog"], 1), (self.t["down"], 1)]
         return subs
@@ -196,6 +210,67 @@ class RobotMapSync:
             self.connected = True
             self._rescan(force_publish=True)
             self._publish_status(force=True)
+            self._send_shares()
+
+    # ------------------------------------------------------------------ 5.5.4: chủ động gửi map lên ACS
+    def share(self, map_id: str, name: str = "", share_id: str = "") -> str:
+        """HMI bấm Gửi lên ACS. Trả "" hoặc lý do không gửi được. Mất mạng / tắt máy vẫn nhớ, nối lại thì gửi."""
+        with self._lock:
+            mid = str(map_id or "").strip().upper()
+            if not MAP_ID_RE.fullmatch(mid):
+                return "map_id"
+            self._rescan()
+            if mid not in self.local:
+                return "unknown_map"
+            if not self.upload_enabled:
+                return "upload_disabled"
+            self.shares[mid] = {"map_id": mid, "name": str(name or self.local[mid]["name"])[:120], "share_id": str(share_id or time.time())[:40]}
+            if self.acs_known is not None and mid in self.acs_known:
+                self.acs_known[mid] = {**self.acs_known[mid], "shared": False}      # chờ ACS trả lời cho lần gửi này
+            self._save_shares()
+            self._send_shares()
+            self._on_share()
+            return ""
+
+    def _save_shares(self) -> None:
+        try:
+            self.share_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.share_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.shares, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.share_path)
+        except OSError as exc:
+            self._log(f"Không lưu được {self.share_path}: {exc}")
+
+    def _send_shares(self) -> None:
+        self._share_at = self._clock()
+        if self.connected:
+            for s in self.shares.values():
+                self._publish(self.t["share"], json.dumps({"schema": "acs_map_share_v1", "robot_id": self.robot_id, **s}, ensure_ascii=False,
+                                                          separators=(",", ":")), 1, False)
+
+    def _on_known(self, text: str) -> None:
+        try:
+            d = json.loads(text)
+            maps = d.get("maps")
+            if d.get("schema") != "acs_maps_known_v1" or not isinstance(maps, dict):
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            return
+        self.acs_known = {k: v for k, v in maps.items() if isinstance(v, dict)}
+        done = [m for m in self.shares if self.acs_known.get(m, {}).get("shared")]
+        if done:
+            for m in done:
+                del self.shares[m]
+            self._save_shares()
+        self._on_share()
+
+    def share_view(self) -> dict[str, Any]:
+        """Cho HMI: từng map đã tới đâu."""
+        with self._lock:
+            up = self._uploads[0] if self._uploads else None
+            return {"active": self.active_map_id, "local": sorted(self.local), "pending": sorted(self.shares),
+                    "known": self.acs_known, "conflicts": dict(self.conflicts),
+                    "upload": {"map_id": up["map_id"], "percent": int(100 * up["next"] / max(1, up["total"]))} if up else None}
 
     def on_disconnect(self) -> None:
         with self._lock:
@@ -223,6 +298,8 @@ class RobotMapSync:
             if not self.connected:
                 return
             self._pump_uploads()
+            if self.shares and now - self._share_at >= self.resend_s:
+                self._send_shares()
             if self.download_enabled:
                 self._client.tick()
             self._publish_status()
@@ -233,6 +310,9 @@ class RobotMapSync:
         with self._lock:
             if topic == self.t["request"]:
                 self._on_request(text)
+                return True
+            if topic == self.t["known"]:
+                self._on_known(text)
                 return True
             if self.download_enabled and topic == self.t["fleet_catalog"]:
                 self._on_fleet_catalog(text)

@@ -7,7 +7,7 @@ from agv_hmi.ui import exec_i18n  # noqa: F401
 
 _COLORS = {"ok": "#1A7F37", "info": "#1F6FEB", "warn": "#9A6700", "error": "#B62324", "none": "#444"}
 _BUTTONS = (("take_local", "bn_btn_take_local"), ("isolate", "bn_btn_isolate"), ("unisolate", "bn_btn_unisolate"),
-            ("handback", "bn_btn_handback"), ("set_auto", "bn_btn_set_auto"))
+            ("handback", "bn_btn_handback"), ("set_auto", "bn_btn_set_auto"), ("give_acs", "bn_btn_give_acs"))
 
 
 class AuthorityBanner(QFrame):
@@ -15,6 +15,7 @@ class AuthorityBanner(QFrame):
     isolate = pyqtSignal(bool)        # True = cô lập, False = bỏ cô lập
     handback = pyqtSignal()
     set_auto = pyqtSignal()
+    give_acs = pyqtSignal()           # 5.5.6
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -42,6 +43,7 @@ class AuthorityBanner(QFrame):
         self._btns["unisolate"].clicked.connect(lambda: self.isolate.emit(False))
         self._btns["handback"].clicked.connect(self.handback.emit)
         self._btns["set_auto"].clicked.connect(self.set_auto.emit)
+        self._btns["give_acs"].clicked.connect(self.give_acs.emit)
         self._model: dict = {"visible": False}
         self._args: tuple = ()
         self.setVisible(False)

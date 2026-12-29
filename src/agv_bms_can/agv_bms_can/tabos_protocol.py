@@ -109,7 +109,8 @@ class CanCodec:
 
 
 def _ascii(b: bytes) -> str:
-    return "".join(chr(c) for c in b if 32 <= c < 127).strip()
+    s = "".join(chr(c) for c in b if 32 <= c < 127).strip()
+    return "" if "NO=DATA" in s else s                          # 5.4.1: pin thật chưa lưu mã hàng trả về "==NO=DATA="
 
 
 # ──────────────────────────────────────── Serial ───────────────────────────────────────
@@ -165,7 +166,7 @@ class SerialCodec:
 
     @staticmethod
     def decode_info(data: bytes, r: TabosReading, now: float) -> None:
-        """Bố cục giả định giống CAN (10 ký tự mã hàng, số cell, phiên bản) — cần đối chiếu trên pin thật."""
+        """10 ký tự mã hàng, số cell, phiên bản (đã đối chiếu với khung của pin thật 25/12/2026)."""
         r.part_number = _ascii(data[:10])
         if len(data) >= 12:
             r.cells, r.fw_version = data[10], data[11]
@@ -203,7 +204,7 @@ class SerialParser:
                 self._reject(2)
                 continue
             del self.buf[:total]
-            if f[2] == self.addr and f[5] == 0x60:
+            if f[2] == self.addr and (f[5] == 0x60 or f[4] == CMD_INFO_REPLY):   # 5.4.1: pin thật để 00 ở khung mã hàng
                 out.append((f[4], f[6:-3]))
 
     def _reject(self, n: int):

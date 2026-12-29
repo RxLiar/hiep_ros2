@@ -225,3 +225,14 @@ if __name__ == "__main__":
             except Exception as exc:                                  # noqa: BLE001
                 failed += 1; print("FAIL", name, "->", repr(exc)[:400])
     sys.exit(1 if failed else 0)
+
+
+def test_a_stop_pressed_at_the_robot_is_only_released_at_the_robot():
+    """5.5.6"""
+    from agv_control import mode_core as MC
+    m = MC.ModeManager()
+    m.soft_estop(True, "hmi:local"); m.soft_estop(True, "acs:engineer:an")
+    assert m.soft_estop(False, "acs:engineer:an") == (False, "stop_local") and m.effective() == MC.ESTOP
+    assert m.soft_estop(False, "hmi:local")[0] and m.effective() == MC.MANUAL
+    m.soft_estop(True, "acs:engineer:an"); assert m.soft_estop(False, "acs:engineer:an")[0]      # ACS dừng thì ACS nhả được
+    m.soft_estop(True, "acs:engineer:an"); assert m.soft_estop(False, "hmi:local")[0]             # người ở xe cũng nhả được

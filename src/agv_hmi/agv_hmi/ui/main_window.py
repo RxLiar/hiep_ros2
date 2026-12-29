@@ -81,6 +81,7 @@ from agv_hmi.core import order_builder as OB
 from agv_hmi.core import authority_policy as AP
 from agv_hmi.core import charge_cfg as CC
 from agv_hmi.core import stations as ST
+from agv_hmi.core import map_match as MM
 from agv_hmi.core.exec_mirror import ExecMirror
 from agv_hmi.core import exec_follow as EF
 from agv_hmi.ui.authority_banner import AuthorityBanner
@@ -104,6 +105,8 @@ from agv_hmi.ui import i18n_keya
 from agv_hmi.ui import anim
 from agv_hmi.ui.anim import AnimatedStack
 from agv_hmi.ui.collapsible import CollapsiblePanel, collapse_panels
+from agv_hmi.ui.acs_command import AcsCommands
+from agv_hmi.ui.acs_share import AcsShare                                   # 5.5.4
 from agv_hmi.ui.v5 import theme as TH
 from agv_hmi.ui.v5.chrome import Sidebar, SubTabBar, TitleBar
 from agv_hmi.ui.v5.resize import EdgeResizer
@@ -119,6 +122,11 @@ from agv_hmi.ui.routes_page import (
 )
 from agv_hmi.ui.conveyor_panel import ConveyorPage
 from agv_hmi.ui.map_library_page import MapLibraryPage
+from agv_hmi.core.battery_proc import BatteryProgram
+from agv_hmi.core.dock_proc import DockProgram                             # 5.5
+from agv_hmi.ui.station_run import StationRun, dock_help                              # 5.5
+from agv_hmi.core import acs_proc as ACSP                                   # 5.5.3
+from agv_hmi.core.acs_proc import AcsProgram
 from agv_hmi.core.gamepad_proc import GamepadProgram
 from agv_hmi.core.gamepad_view import GamepadView
 from agv_hmi.ui.settings_page import SettingsPage
@@ -216,7 +224,7 @@ class MainWindow(QMainWindow):
             SpeedController.instance().changed.connect(lambda _c: self.publish_robot_model())
         except Exception:
             pass
-        audit_log.set_user(user or role, self._level)
+        audit_log.set_user(user or role, self._level); self._user_name = user or role
         self._scan_seen = False
         self._scan_low_ticks = 0
         self._loc_bad_ticks = 0
@@ -226,7 +234,7 @@ class MainWindow(QMainWindow):
         self._bumpers: dict[str, bool] = {}
         self._ros_state = "offline"
         self._joy_active = False
-        self._pad_seen, self._pad_fix = False, ""; self.gamepad_prog = GamepadProgram(); self.gamepad = GamepadView(); self._pad_was = (False, False, "")         # 5.2: nối, đang lái, lý do
+        self._pad_seen, self._pad_fix = False, ""; self.gamepad_prog = GamepadProgram(); self.battery_prog = BatteryProgram(); self.dock_prog = DockProgram(); self.acs_prog = AcsProgram(); self.modes_alive_fn = lambda: False; self._acs_reason = ""; self.gamepad = GamepadView(); self._pad_was = (False, False, "")         # 5.2: nối, đang lái, lý do
         self._last_tower_mask = None
         self._skip_preflight_once = False
         self._queue_run_active = False
@@ -294,7 +302,7 @@ class MainWindow(QMainWindow):
         self._mode_why = ""
         self._exec_authority: str | None = None
         self._acs_state: str | None = None
-        self._acs_seen = 0.0
+        self._acs_seen = 0.0; self._acs_shown = None
         self._standalone: dict = {}
 
         # [D] Stuck-handling state
@@ -384,6 +392,7 @@ class MainWindow(QMainWindow):
         self._auth_banner.isolate.connect(self._banner_isolate)
         self._auth_banner.handback.connect(self._banner_handback)
         self._auth_banner.set_auto.connect(self._banner_set_auto)
+        self._auth_banner.give_acs.connect(lambda: self.control.give())           # 5.5.6
         root.addWidget(self._auth_banner)
 
         # 4.17: tự về sạc khi pin yếu
@@ -428,6 +437,10 @@ class MainWindow(QMainWindow):
         self._nav.acs_propose_signal.connect(
             lambda d: self.acs_proposal_signal.emit(json.dumps(d, ensure_ascii=False)))   # 4.19
         self._nav.dock_teach_signal.connect(self.dock_cmd_signal.emit)                      # 4.23
+        self._stn_run = StationRun(self.dock_cmd_signal.emit, lambda: self.dock_prog.problem, parent=self)      # 5.5
+        self._nav.dock_needed.connect(self.dock_prog.want); self._nav.dock_problem_fn = lambda: self.dock_prog.problem
+        self._nav.profile_fn = lambda: self._safety.active_profile()
+        self._nav.leave_rack.connect(self._leave_rack)                                      # 5.5.1
         self._routes   = RoutesPage(role=self._role)
         self._conveyor = ConveyorPage()
         self._maplib   = MapLibraryPage()
@@ -539,6 +552,17 @@ class MainWindow(QMainWindow):
         self._settings.charge_now.connect(self._stations._goto_charge)
         self._schedule.run_queue_requested.connect(lambda: self._try_run_queue(manual=True))
         self._settings.gamepad_changed.connect(self.gamepad_config_signal)       # 5.2
+        self._settings.busy_fn = lambda: bool(self._mission_running or (self._exec_alive() and (self._exec_ms or {}).get("state") in (1, 3)))
+        self._settings.acs_wanted.connect(lambda: (self.acs_prog.want(), self._acs_watch()))      # 5.5.3
+        from agv_hmi.ui.live_map import LiveMap
+        self.live_map = LiveMap(self); self.live_map.changed.connect(self._on_live_map)      # 5.5.5: đi thang máy thì bản đồ đổi mà HMI không ra lệnh
+        from agv_hmi.ui.control_desk import ControlDesk
+        self.control = ControlDesk(self); self._settings.jobs_toggled.connect(lambda on: (self.control.set_on(on), self._acs_watch(), self._settings.show_jobs_on()))      # 5.5.6
+        self.acs_share = sh = AcsShare(self); sh.route_out.connect(self.acs_proposal_signal.emit)          # 5.5.4: gửi bản đồ + lộ trình lên ACS
+        self.acs_commands = AcsCommands(self, self._user_name)                                        # 5.5.4: lệnh từ ACS
+        self._routes.acs_tag_fn, self._maplib.acs_tag_fn = sh.route_tag, sh.map_tag
+        self._routes.share_signal.connect(sh.share_route); self._maplib.share_clicked.connect(sh.share_map); self._nav.share_saved.connect(self._save_and_share)
+        sh.changed.connect(self._routes.refresh_acs); sh.changed.connect(self._maplib.refresh_acs)
         self._settings.touch_mode_changed.connect(self.apply_touch_mode)
         self._settings.fullscreen_changed.connect(self.set_fullscreen)
         self._settings.toast.connect(lambda t, k: self._toasts.show_toast(t, k))
@@ -740,6 +764,8 @@ class MainWindow(QMainWindow):
         fn = getattr(self, "nav_runtime_fn", None)               # 4.32: giờ thật / giờ mô phỏng, có bộ phân xử lệnh hay không
         if fn is not None:
             extra_args = extra_args + list(fn())
+            if self.modes_alive_fn() and not NR.mux_params_file(1):      # 5.5.3: hai nơi cùng phát /cmd_vel, xe nhích rồi đứng
+                self._toasts.show_toast(T("Chưa sinh cấu hình cho mode_manager, xe sẽ chạy giật hoặc đứng yên. Chạy: ros2 run agv_config agv_config generate {}, rồi mở lại Nav2.", ACSP.robot_id()), "error", 12000)
         extra_args = extra_args + safety
         try:
             ok, msg = self._nav_launcher.start(extra_args=extra_args)
@@ -764,6 +790,8 @@ class MainWindow(QMainWindow):
         Auto/Manual KHÔNG áp dụng cho luồng này, giữ nguyên hành vi cũ.
         """
         self._mission_source = "navigation"
+        if self.control.hold(lambda: self._run_navigation_mission(wps, map_path), lambda: self._nav.set_mission_running(False)):
+            return
         if not self._robot_type_ok(wps):
             return
         if not self._preflight():
@@ -839,6 +867,14 @@ class MainWindow(QMainWindow):
             print(f"[Shutdown] Gamepad stop failed: {e}")
 
         try:
+            self.control.jobs.stop()                                     # 5.5.6: trước Nav2, để xe dừng có thứ tự
+            self.battery_prog.stop()                                     # 5.4.1
+            self.dock_prog.stop()                                        # 5.5
+            self.acs_prog.stop()                                         # 5.5.3
+        except Exception as e:
+            print(f"[Shutdown] Battery stop failed: {e}")
+
+        try:
             self._stop_mission()
         except Exception as e:
             print(f"[Shutdown] Stop mission failed: {e}")
@@ -862,6 +898,7 @@ class MainWindow(QMainWindow):
 
     def on_mapping_pose_update(self, x: float, y: float, yaw: float):
         self._mapping.update_pose(x, y, yaw)
+        self._nav.set_map_pose(x, y, yaw)                          # 5.5: TF map -> xe, mới hơn /amcl_pose
         self._mapping.update_pose_on_map(x, y, yaw)
 
     def on_pose_update(self, x: float, y: float, yaw: float):
@@ -886,6 +923,7 @@ class MainWindow(QMainWindow):
         self._home.set_speed(linear, angular)
 
     def on_map_update(self, msg):
+        self.live_map.on_grid(msg)                             # 5.5.5
         self._map_msg = msg                                    # 4.28: kiểm làn cắt qua vật cản trước khi chạy
         self._mapping.update_map(msg)
         if not self._nav._selected_map_path:
@@ -919,14 +957,30 @@ class MainWindow(QMainWindow):
 
     def on_bms_state(self, d: dict):
         """4.30: /agv/bms/state"""
-        self._diag.battery_view.feed_bms(d)
+        view = self._diag.battery_view; view.feed_bms(d)
+        b = view.live()
+        if b is not None and b is not view.bat:                              # 5.4.1: không có battery_monitor, lấy thẳng từ BMU
+            self.on_battery_update(-1 if b["pct"] is None else b["pct"])
         active = {k: (t, lv) for k, t, lv in battery_view.status_items(d["status_bits"] if d["online"] else 0)}
         for k in battery_view.ALL_STATUS:
             text, lv = active.get(k, ("", "warn"))
             self.alarms.set_condition(f"battery.{k}", k in active, lv, text, "Battery")
 
+    def _acs_watch(self):
+        """5.5.3: mở / tắt chương trình nối ACS và cho biết vì sao chưa nối được."""
+        self.control.tick()                                          # 5.5.6
+        self.acs_prog.tick(); on, st = ACSP.enabled(), self._acs_effective()
+        if st == "lost" and _time.monotonic() - self._acs_seen > 6.0 and (not on or not self.acs_prog.running()):
+            st = self._acs_state = None                              # chương trình nối đã tắt hẳn, không còn là "mất kết nối"
+        if st != self._acs_shown:
+            self._acs_shown = st; self._titlebar.set_acs(st); self._refresh_banner()
+        self._settings.set_live(acs=st, acs_note=ACSP.note(on, self.acs_prog.problem, st, self._acs_reason, self._exec_alive(), bool(self.modes_alive_fn())), jobs_note=self.control.note())
+
     def _battery_watch(self):
         view = self._diag.battery_view
+        self.dock_prog.tick()                                                                                        # 5.5
+        self._acs_watch()                                                                                            # 5.5.3
+        self.battery_prog.tick(); view.own, view.program = self.battery_prog.running(), self.battery_prog.problem   # 5.4.1
         lost = view.lost()
         self.alarms.set_condition("battery.lost", lost, "error", T("Mất dữ liệu pin"), "Battery")
         if lost and self.health.battery_pct is not None:
@@ -1005,10 +1059,15 @@ class MainWindow(QMainWindow):
         self.alarms.set_condition("driver.gear", online and d.get("gear_ratio") == 0, "warn", tr("al_driver_gear"), "KEYA")
 
     def on_motor_enable_result(self, requested: bool, success: bool, message: str):
+        if message == "__no_service__" and self._exec_alive():      # 5.5.6: chạy Gazebo không có driver motor: dừng và nhả dừng qua mode_manager
+            if requested:
+                self.control.release(); self._soft_stop = False; self.alarms.clear_alarm("estop.soft")
+            return
         self._home.motor_request_done()
         audit_log.audit("motor_enable" if requested else "motor_disable", "ok" if success else message)
         if success:
             if requested:
+                self.control.release()                               # 5.5.6
                 self._soft_stop = False
                 self.alarms.clear_alarm("estop.soft")
             return
@@ -1189,7 +1248,7 @@ class MainWindow(QMainWindow):
         ex_run = st in (1, 3)
         if run or ex_run:
             self._run_seen_t = _time.monotonic()
-        return {"pad": "brake" if self.gamepad.braking() else "drive" if self.gamepad.driving() else "", "estop": self._estop_active, "bumper": next((k for k, v in self._bumpers.items() if v), None), "soft_stop": self._soft_stop,
+        return {"pad": "brake" if self.gamepad.braking() else "drive" if self.gamepad.driving() else "", "estop": self._estop_active, "bumper": next((k for k, v in self._bumpers.items() if v), None), "soft_stop": "local" if self._soft_stop else "acs" if self.control.stopped() else "",
                 "ros": self._link_alive(), "driver_lost": self.health.driver_ever and not self.health.driver_fresh(), "override": OVERRIDE.is_on(), "fault": fault, "mission": run, "stuck": self._mission_stuck, "target": target,
                 "loc": self.health.loc_quality_state(), "safety": saf, "blocked": "lane blocked" in str(ms.get("detail") or "") and st == 1, "near": (self._safety._node_state or {}).get("nearest_m"),
                 "confirm": confirm, "paused": self._mission_paused or st == 2, "paused_by": T("ACS đã tạm dừng xe") if "by acs" in str(ms.get("detail") or "").lower() else "", "exec_run": ex_run, "transfer": st == 3,
@@ -1206,7 +1265,7 @@ class MainWindow(QMainWindow):
             return {"can_cancel": False, "items": [], "name": "", "can_bypass": "lane blocked" in str(ms.get("detail") or ""), "can_pause": False, "can_resume": True}
         out = {"can_cancel": self._mission_running or st in (1, 2, 3, 8), "items": [], "name": "",
                "can_bypass": "lane blocked" in str(ms.get("detail") or ""), "can_pause": self._mission_phase == "moving" or (not self._mission_running and st in (1, 3)),
-               "can_resume": not (st == 2 and "by acs" in str(ms.get("detail") or "").lower())}
+               "can_resume": True}                                      # 5.5.6: người ở xe cao hơn ACS, chạy tiếp được cả khi ACS tạm dừng
         if self._mission_running and not self._exec_parked:
             wps, cur = self._mission_wps, self._mission_idx
             keep = [i for i, w in enumerate(wps) if not w.get("pass_through") or i == cur or w.get("tasks")]
@@ -1428,6 +1487,7 @@ class MainWindow(QMainWindow):
         audit_log.audit("soft_estop")
         self._soft_stop = True
         self.soft_estop_signal.emit()
+        self.control.stop()                                              # 5.5.6: dừng cả việc do ACS giao
         self._abort_fork_wait(send_stop=True)
         if self._mission_running:
             self._stop_mission("cancelled")
@@ -1802,11 +1862,37 @@ class MainWindow(QMainWindow):
 
     def _active_map_path(self) -> str:
         """Bản đồ Nav2 đang chạy; Nav2 chưa chạy thì bản đồ đang chọn ở trang Bản đồ."""
+        if self.live_map.path:
+            return self.live_map.path                          # 5.5.5: tầng xe đang đứng, không phải tầng lúc mở Nav2
         if self._nav_launcher.is_running():
             for a in getattr(self._nav_launcher, "current_extra_args", None) or []:
                 if str(a).startswith("map:="):
                     return str(a)[5:]
         return getattr(self._nav, "_selected_map_path", "") or ""
+
+    def _on_live_map(self, path: str, old: str):
+        """5.5.5: Nav2 vừa chạy trên bản đồ khác (đi thang máy sang tầng khác, Nav2 mở / tắt)."""
+        self.acs_share.on_nav_map(path)
+        if not path:
+            return
+        a = getattr(self._nav_launcher, "current_extra_args", None)
+        if a and self._nav_launcher.is_running():              # lần chạy sau so với bản đồ THẬT: cùng tầng thì không khởi động lại Nav2, khác tầng thì không chạy nhầm
+            self._nav_launcher.current_extra_args = [f"map:={path}" if str(v).startswith("map:=") else v for v in a]
+        nav = self._nav
+        if old and nav._selected_map_path and not nav._waypoints and not nav.map_widget.is_editing() and MM.same_file(nav._selected_map_path, old):
+            nav.load_map_path(path)                            # đang xem bản đồ của xe: đi theo xe. Đang soạn lộ trình thì để yên
+        for m in (nav.map_widget, self._routes.map_widget):
+            m.update()
+        self._publish_charge_stations()
+        if old:
+            self._toasts.show_toast(T("Xe đã chuyển sang bản đồ {}", self._live_map_name(path)), "info", 6000)
+
+    def _live_map_name(self, path: str) -> str:
+        try:
+            r = next(r for r in self._fleet_map_registry.list_maps() if str(r.get("map_id")) == self.acs_share.nav_map_id)
+            return str(r.get("name") or r["map_id"])
+        except (StopIteration, KeyError, TypeError):
+            return os.path.splitext(os.path.basename(path))[0]
 
     def _schedule_tick(self):
         if not self._schedule.auto_enabled():
@@ -2029,6 +2115,14 @@ class MainWindow(QMainWindow):
 
     # ── Route save / edit ─────────────────────────────────────────────
 
+    def _save_and_share(self, name: str, map_path: str, wps: list, route_id: str = ""):
+        """5.5.4: nút Lưu và gửi lên ACS ở trang Xem và lái."""
+        had = {r["id"] for r in RM.load_all()}
+        self._save_route(name, map_path, wps, route_id)
+        rt = RM.get_route(route_id) if route_id else next((r for r in RM.load_all() if r["id"] not in had), None)
+        if rt is not None:
+            self.acs_share.share_route(rt)
+
     def _save_route(self, name: str, map_path: str,
                     wps: list, route_id: str = ""):
         mp = self._normalize_map_path(map_path)
@@ -2137,6 +2231,8 @@ class MainWindow(QMainWindow):
             self._toasts.show_toast(tr("st_busy"), "warn")
             return
         self._mission_source = "routes"
+        if self.control.hold(lambda: self._run_route_from_list(route), lambda: self._routes.set_mission_done()):
+            return                                                  # 5.5.6: hỏi trước khi đụng tới Nav2 đang chạy việc của ACS
         if not self._preflight():
             try:
                 self._routes.set_mission_done()
@@ -2396,6 +2492,10 @@ class MainWindow(QMainWindow):
                 except Exception as e:
                     print(f"[Mission] _start_logging failed: {e}")
 
+        self._stn_run.docked, self._stn_ran = False, -1
+        self._stn_leave = WM.SM.standing_in(self._mission_wps, self._nav._pose_now)      # xe đang nằm trong giá: ra trước đã
+        if any(WM.SM.of(w) for w in self._mission_wps):                        # 5.5: lộ trình có điểm vào giá theo mốc
+            self.dock_prog.want()
         if self._exec_start_if_enabled(token):
             return
         self._run_next(token=token)
@@ -2407,6 +2507,14 @@ class MainWindow(QMainWindow):
             self._on_mission_done()
             return
 
+        if self._stn_run.docked and self._stn_ran == self._mission_idx:        # 5.5: thử lại sau khi kẹt lúc RA khỏi giá: ra tiếp, không vào lại
+            self._advance(token=token)
+            return
+        if self._stn_leave:
+            def out():
+                self._stn_leave = None; self._run_next(token=self._mission_token)
+            self._station_go("leave", self._stn_leave, out)
+            return
         self._mission_phase = "moving"
         self._set_pause_controls(can_pause=True, paused=False)
 
@@ -2420,13 +2528,13 @@ class MainWindow(QMainWindow):
 
         t = self._mission_token
         try:                                     # 4.23: hướng thật tại điểm (trước đây luôn 0)
-            yaw = WM.yaw_of(self._mission_wps, idx)
+            gx, gy, yaw = WM.nav_pose(self._mission_wps, idx)      # 5.5: điểm nhận hàng -> Nav2 chỉ tới điểm chờ
         except (KeyError, TypeError, ValueError, IndexError):
-            yaw = 0.0
+            gx, gy, yaw = wp["x"], wp["y"], 0.0
         self._goal_seq += 1
         q = self._goal_seq
         self.nav_client.send_goal(
-            wp["x"], wp["y"], yaw,
+            gx, gy, yaw,
             on_result=lambda ok, t=t, q=q: q == self._goal_seq and self._nav_result_signal.emit(ok, t),
             on_feedback=lambda d, t=t, q=q: q == self._goal_seq and self._nav_feedback_signal.emit(
                 idx + 1, d, t),
@@ -2494,6 +2602,10 @@ class MainWindow(QMainWindow):
         self._set_pause_controls(can_pause=False, paused=False)
         if self._mission_source == "routes":
             self._routes.set_wp_status(idx, WP_TASK)
+        st = WM.SM.of(self._mission_wps[idx])                                  # 5.5: vào giá theo mốc rồi mới làm việc
+        if st and self._stn_ran != idx:
+            self._station_go("dock", st, lambda: self._on_wp_result(True, self._mission_token))
+            return
         tasks = self._mission_wps[idx].get("tasks", [])
 
         if self._mission_source == "routes" and self._manual_mode:
@@ -2620,12 +2732,56 @@ class MainWindow(QMainWindow):
         idx = self._mission_idx
         if not (0 <= idx < len(self._mission_wps)):
             return
+        if self._stn_run.docked and self._stn_ran == idx:                      # 5.5: xong việc -> ra khỏi giá theo đường ra rồi mới đi tiếp
+            self._station_go("undock", WM.SM.of(self._mission_wps[idx]), lambda: self._advance(token=self._mission_token))
+            return
+        self._stn_ran = -1
         if self._mission_source == "routes":
             self._routes.set_wp_status(idx, WP_DONE)
             self._routes.set_task_status("—")
         self._clear_route_confirm()
         self._mission_idx += 1
         self._run_next(token=token)
+
+    # ── 5.5: vào / ra giá theo mốc (bộ chạy dự phòng) ───────────────────────
+    _stn_ran = -1                 # điểm mà xe ĐÃ vào giá xong
+    _dock_told = None
+    _stn_leave = None             # lúc bấm Chạy, xe đang nằm trong giá của điểm này
+
+    def _leave_rack(self, st: dict):
+        """5.5.1: nút Ra khỏi giá. Bấm lần nữa khi đang ra thì dừng."""
+        if self._stn_run.busy():
+            self._stn_run.cancel(); self._nav.set_leaving(False); self._nav.set_status(tr("nav_stopped")); return
+        if self._mission_running:
+            self._stop_mission()
+
+        def done(ok: bool, text: str):
+            self._nav.set_leaving(False); msg = T("Xe đã ra khỏi giá.") if ok else T("Không ra được khỏi giá: {}", text)
+            self._nav.set_status(msg); self._toasts.show_toast(msg, "ok" if ok else "error", 8000)
+
+        def go():
+            self._nav.set_leaving(True); self._nav.set_status(T("Đang ra khỏi giá…")); self._stn_run.start("leave", st, done)
+        self.dock_prog.want(); self._to_auto(go)
+
+    def _station_go(self, cmd: str, st: dict, then):
+        tok, idx = self._mission_token, self._mission_idx
+        self._mission_phase = "task"; self._set_pause_controls(can_pause=False, paused=False)
+        msg = T("Đang vào giá theo mốc…") if cmd == "dock" else T("Đang ra khỏi giá…")
+        self._nav.set_status(msg)
+        if self._mission_source == "routes":
+            self._routes.set_status(msg)
+
+        def done(ok: bool, text: str):
+            if tok != self._mission_token or not self._mission_running:
+                return
+            if ok:
+                self._stn_ran = idx if cmd == "dock" else -1
+                then(); return
+            if cmd == "dock":
+                self._stn_run.docked, self._stn_leave = False, st               # vào hỏng: thử lại là ra khỏi giá, về điểm chờ rồi vào lại
+            self._toasts.show_toast((T("Không vào được giá: {}", text) if cmd == "dock" else T("Không ra được khỏi giá: {}", text)), "error", 10000)
+            self._on_wp_result(False, tok)
+        self._stn_run.start(cmd, st, done)
 
     # ── [E] Manual mode: xử lý task xong → chờ bước "di chuyển kế" ──────
 
@@ -2729,6 +2885,9 @@ class MainWindow(QMainWindow):
 
         self._routes.set_wp_status(idx, WP_DONE)
         self._mission_idx = idx + 1
+        if self._stn_run.docked:                                                # 5.5.1: bỏ qua điểm mà xe còn trong giá thì ra trước đã
+            self._stn_leave = WM.SM.of(self._mission_wps[idx])
+        self._stn_run.docked, self._stn_ran = False, -1                         # 5.5
 
         if self._exec_run and self._exec_order is not None:
             # bỏ qua trọn waypoint (kể cả task của nó) như bộ chạy cũ: executive bỏ N step liên tiếp
@@ -2838,6 +2997,7 @@ class MainWindow(QMainWindow):
             audit_log.audit("mission_stop", log_status)
         self._queue_run_active = False
         self._abort_fork_wait(send_stop=True)
+        self._stn_run.cancel(); self._stn_ran, self._stn_leave = -1, None        # 5.5
         self._cancel_reason = "stop"
         self._new_mission_token()
         self._stop_nav_retry()
@@ -2928,7 +3088,7 @@ class MainWindow(QMainWindow):
         cur = getattr(self._routes, "_current_route", None) if routes else None
         name = str(cur.get("name", "")) if isinstance(cur, dict) else ""
         try:
-            order = OB.route_to_order(self._mission_wps, name=name, manual=bool(routes and self._manual_mode))
+            order = OB.route_to_order(self._mission_wps, name=name, manual=bool(routes and self._manual_mode), leave=self._stn_leave)
         except (ValueError, KeyError, TypeError) as exc:
             print(f"[Mission] order build failed, dùng bộ chạy cũ: {exc}")
             return False
@@ -2965,7 +3125,11 @@ class MainWindow(QMainWindow):
         self._run_next(token=token if token is not None else self._mission_token)
 
     def on_exec_mode(self, mode: str, authority: str):
+        was = self._exec_mode
         self._exec_mode, self._exec_authority = mode, authority
+        if was == "ESTOP" and mode != "ESTOP" and self._soft_stop:             # 5.5.6: đã nhả dừng
+            self._soft_stop = False; self.alarms.clear_alarm("estop.soft")
+        self.control.on_authority()
         if mode == "AUTO" and self._auto_wait is not None:
             then = self._auto_wait[0]; self._auto_wait = None
             if then:
@@ -2974,7 +3138,7 @@ class MainWindow(QMainWindow):
 
     def on_acs_link(self, payload: str):
         try:
-            st = str(json.loads(payload).get("state", ""))
+            d = json.loads(payload); st = str(d.get("state", "")); self._acs_reason = str(d.get("reason", ""))
         except (ValueError, AttributeError):
             return
         self._acs_state = "online" if st == "online" else "lost"
@@ -3226,6 +3390,14 @@ class MainWindow(QMainWindow):
     def on_dock_status(self, payload: str):
         """4.23: /agv/dock/status -> trang Navigation (kết quả dạy vị trí)."""
         self._nav.on_dock_status(payload)
+        try:                                                                   # 5.5: bộ chạy dự phòng chờ kết quả vào / ra giá
+            d = json.loads(payload)
+            if d.get("state") == "FAILED" and d.get("cmd") in ("dock", "undock", "leave") and not str(d.get("id", "")).startswith("hmi-") and d.get("id") != self._dock_told:
+                self._dock_told = d.get("id")                                  # 5.5.1: executive đang chạy: nói cho người đứng cạnh xe biết phải làm gì
+                self._toasts.show_toast(dock_help(str(d.get("error_code") or ""), str(d.get("detail") or "")), "error", 12000)
+            self._stn_run.on_status(d)
+        except (ValueError, AttributeError):
+            pass
 
     def on_acs_route_ack(self, payload: str):
         try:
@@ -3320,11 +3492,11 @@ class MainWindow(QMainWindow):
         alive = self._exec_alive()
         self._nav.set_exec_alive(alive)
         model = AP.banner_state(exec_alive=alive, authority=self._exec_authority, mode=self._exec_mode,
-                                acs=self._acs_effective(), status=self._standalone)
+                                acs=self._acs_effective(), status=self._standalone, busy=self._mission_running)
         self._auth_banner.apply(model, (self._standalone.get("program", ""), self._standalone.get("cycles", 0)))
 
     def _banner_take_local(self):
-        self._exec_send("SET_AUTHORITY", authority="LOCAL_HMI")
+        self.control.take()
 
     def _banner_isolate(self, on: bool):
         if on:
@@ -3393,6 +3565,8 @@ class MainWindow(QMainWindow):
         super().resizeEvent(ev)
         if hasattr(self, "_toasts"):
             self._toasts.reposition()
+        if hasattr(self, "acs_commands"):
+            self.acs_commands.card.place()
 
     def changeEvent(self, ev):
         super().changeEvent(ev)
@@ -3445,7 +3619,7 @@ class MainWindow(QMainWindow):
         from agv_hmi.ui.v5 import relang
         old, new = getattr(self, "_shown_lang", get_lang()), get_lang(); self._shown_lang = new
         TH.relang()                                              # chữ Hàn / Nhật / Trung cần thứ tự phông khác
-        self._retranslate_pages()
+        self._retranslate_pages(); self.acs_commands.retranslate()
         relang.refresh(self, old, new)
         for w in (self._safety, self._home):
             if hasattr(w, "relang_dynamic"):

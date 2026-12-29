@@ -20,7 +20,9 @@ from agv_interfaces.msg import (
     ActiveErrors, CommLink, ConfigInfo, ErrorEvent, Heartbeat, MissionState, ModeState, PioState, PlcIoState,
 )
 
+from agv_comm_mqtt import msg_check as MC
 from agv_comm_mqtt.acs_link_core import AcsLinkTracker
+from agv_comm_mqtt.command_desk import CommandDesk, load                       # 5.5.4
 
 MODE_STR = {
     ModeState.MODE_AUTO: "AUTO",
@@ -95,6 +97,7 @@ class MqttBridgeNode(Node):
             ("fleet_map_root", ""),              # mặc định ~/.agv_hmi/fleet_maps (chung kho với Fleet DDS)
             ("map_library_dir", ""),             # mặc định ~/maps (thư viện map của HMI)
             ("map_chunks_per_tick", 2),          # mảnh 24 KB mỗi 0,1 s (~480 KB/s)
+            ("command_consent", "ask"),          # 5.5.4: lệnh đổi quyền / chế độ từ ACS: ask = hỏi người ở xe | auto = làm luôn
             ("fleet_robot_id", ""),              # lọc /fleet/map_context theo robot_id Fleet; rỗng = nhận mọi
             # --- 4.19: đề xuất route lên ACS + đồ thị làn chung ---
             ("acs_routes_enabled", True),
@@ -136,7 +139,7 @@ class MqttBridgeNode(Node):
         self._mode = "MANUAL"
         self._authority = "LOCAL_HMI"
         self._config_hash = ""
-        self._pose = {"map_id": self.map_id, "x": 0.0, "y": 0.0, "yaw": 0.0}
+        self._pose = {"map_id": self.map_id, "x": 0.0, "y": 0.0, "yaw": 0.0, "localized": False}     # localized: 5.5.4, chưa có /amcl_pose thì (0; 0) không phải vị trí thật
         self._vel = {"vx": 0.0, "wz": 0.0}
         self._battery = {"percentage": None, "voltage_v": None, "current_a": None, "charging": False}
         self._mission = {"order_id": "", "state": "IDLE", "current_station": "", "step_index": 0, "progress_pct": 0.0}
@@ -170,6 +173,7 @@ class MqttBridgeNode(Node):
         self.create_subscription(ActiveErrors, "/agv/errors/active", self._on_errors, latched)
         self.create_subscription(MissionState, "/agv/mission/state", self._on_mission, 10)
         self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_pose, 10)
+        self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_pose, latched)   # 5.5.4: AMCL chỉ phát khi xe chạy; cầu mở sau vẫn lấy được vị trí cuối
         self.create_subscription(Odometry, "/odometry/filtered", self._on_odom, 10)
         self.create_subscription(BatteryState, "/agv/battery", self._on_battery, 10)
         self.create_subscription(PlcIoState, "/agv/plc/io_state", self._on_plc_io, 10)
@@ -194,6 +198,20 @@ class MqttBridgeNode(Node):
         self._map_sync = self._make_map_sync(gp) if bool(gp("map_sync_enabled")) else None
         self._routes = self._make_routes(gp, latched) if bool(gp("acs_routes_enabled")) else None
 
+        # 5.5.4: lệnh của ACS: hỏi người ở xe, báo lại ACS từng lệnh (command_desk.py)
+        self.topic_action_ack = f"acs/v1/{self.robot_id}/instant_actions/ack"
+        self.topic_order_ack = f"acs/v1/{self.robot_id}/order/ack"
+        self.cmd_pub = self.create_publisher(String, "/agv/acs/commands", latched)
+        self._holding = {"own": False, "paused_by_hmi": False}        # 5.5.6
+        self._desk = CommandDesk(self.robot_id, lambda a: self.action_pub.publish(String(data=json.dumps(a, ensure_ascii=False))),
+                                 lambda a: self._mqtt_publish(self.topic_action_ack, json.dumps(a, ensure_ascii=False, separators=(",", ":")), 1, False),
+                                 self._publish_commands, consent=str(gp("command_consent")), state=lambda: {"mode": self._mode, "authority": self._authority, **self._holding})
+        self.create_subscription(String, "/agv/hmi/command_reply", lambda m: self._desk.on_reply(load(m.data) or {}), 10)
+        self.create_subscription(String, "/agv/acs/action_result", lambda m: self._desk.on_result(load(m.data) or {}), 10)
+        # 5.5.4: HMI bấm Gửi lên ACS; trả tình trạng bản đồ + lộ trình trong một bản tin latched
+        self._share_sig = ""
+        self.share_pub = self.create_publisher(String, "/agv/acs/share_status", latched)
+        self.create_subscription(String, "/agv/acs/map_share", self._on_map_share, 10)
         self._setup_mqtt(
             os.path.expanduser(str(gp("ca_cert"))),
             os.path.expanduser(str(gp("client_cert"))) if str(gp("client_cert")) else "",
@@ -208,6 +226,9 @@ class MqttBridgeNode(Node):
         self.create_timer(0.2, self._reconnect_tick)
         self.create_timer(0.05, self._teleop_watchdog)
         self.create_timer(1.0, self._publish_health)
+        self.create_timer(0.5, self._publish_share)
+        self.create_timer(0.2, self._desk.tick)
+        self._publish_commands()
         if self._map_sync is not None:
             self.create_timer(0.1, self._map_sync.tick)
         if self._routes is not None:
@@ -221,6 +242,10 @@ class MqttBridgeNode(Node):
         for p in params:
             if p.name == "broker_port" and not 1 <= int(p.value) <= 65535:
                 return SetParametersResult(successful=False, reason="broker_port 1..65535")
+            if p.name == "command_consent":
+                if str(p.value) not in ("ask", "auto"):
+                    return SetParametersResult(successful=False, reason="command_consent: ask | auto")
+                self._desk.consent = str(p.value); self._publish_commands()
             if p.name == "broker_host" and not str(p.value).strip():
                 return SetParametersResult(successful=False, reason="broker_host trống")
         if any(p.name in self.LINK_PARAMS for p in params):
@@ -271,6 +296,47 @@ class MqttBridgeNode(Node):
             self.route_ack_pub.publish(String(data=json.dumps(
                 {"schema": "acs_route_ack_v1", "proposal_id": res["proposal_id"], "status": "queued"})))
 
+    def _publish_commands(self) -> None:
+        self.cmd_pub.publish(String(data=json.dumps(self._desk.view(), ensure_ascii=False)))
+
+    def _on_order_text(self, text: str) -> None:
+        """5.5.4: order hỏng (checksum sai) thì bỏ và báo lại, ACS tự gửi lại."""
+        d = load(text)
+        if d is None:
+            self.order_pub.publish(String(data=text)); return            # executive tự báo lỗi như trước
+        ok = MC.verify(d)
+        if ok is not None:
+            self._mqtt_publish(self.topic_order_ack, json.dumps(MC.seal({"schema": "acs_order_ack_v1", "robot_id": self.robot_id, "order_id": str(d.get("order_id", ""))[:80],
+                               "status": "BAD_CHECKSUM" if ok is False else "RECEIVED", "command_checksum": str(d.get("checksum", "")), "at": round(time.time(), 3)}), ensure_ascii=False), 1, False)
+        if ok is False:
+            self.get_logger().error(f"Bỏ order {d.get('order_id')}: checksum không khớp")
+            return
+        d.pop(MC.KEY, None)
+        self.order_pub.publish(String(data=json.dumps(d, ensure_ascii=False)))
+
+    def _on_action_text(self, text: str) -> None:
+        d = load(text)
+        if d is None or not self._desk.on_command(d):
+            self.action_pub.publish(String(data=text))
+
+    def _on_map_share(self, m: String) -> None:
+        try:
+            d = json.loads(m.data)
+            err = self._map_sync.share(d.get("map_id", ""), str(d.get("name", "")), str(d.get("share_id", ""))) if self._map_sync is not None else "map_sync_off"
+        except (ValueError, AttributeError, OSError) as exc:
+            err = str(exc)
+        self._share_error = err
+        self._publish_share()
+
+    def _publish_share(self) -> None:
+        d = {"connected": self._mqtt_connected, "error": getattr(self, "_share_error", ""), "robot_id": self.robot_id,
+             "maps": self._map_sync.share_view() if self._map_sync is not None else None,
+             **(self._routes.share_view() if self._routes is not None else {"routes": None, "outbox": []})}
+        text = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if text != self._share_sig:
+            self._share_sig = text
+            self.share_pub.publish(String(data=text))
+
     def _make_map_sync(self, gp):
         try:
             from agv_comm_mqtt.map_sync_mqtt import RobotMapSync
@@ -293,7 +359,7 @@ class MqttBridgeNode(Node):
 
     def _mqtt_publish(self, topic: str, payload: str, qos: int, retain: bool) -> None:
         if self._mqtt_connected and self._client is not None:
-            self._client.publish(topic, payload, qos=qos, retain=retain)
+            self._client.publish(topic, MC.seal_text(payload), qos=qos, retain=retain)      # 5.5.4: mọi bản tin lên ACS đều có checksum
             self._tx_count += 1
 
     def _current_map_id(self) -> str:
@@ -380,14 +446,18 @@ class MqttBridgeNode(Node):
             self._acs_link.on_heartbeat(self._last_rx)
             return
         text = msg.payload.decode("utf-8", errors="ignore")
+        if msg.topic not in (self.topic_order, self.topic_actions) and MC.broken(text):      # hai loại kia tự báo lại ACS (bên dưới)
+            self._err_count += 1
+            self.get_logger().warning(f"Bỏ bản tin hỏng checksum: {msg.topic}")
+            return
         if self._map_sync is not None and self._map_sync.handle(msg.topic, text):
             return
         if self._routes is not None and self._routes.handle(msg.topic, text):
             return
         if msg.topic == self.topic_order:
-            self.order_pub.publish(String(data=text))
+            self._on_order_text(text)
         elif msg.topic == self.topic_actions:
-            self.action_pub.publish(String(data=text))
+            self._on_action_text(text)
         elif msg.topic == self.topic_teleop:
             self._handle_teleop_mqtt(text)
 
@@ -460,6 +530,10 @@ class MqttBridgeNode(Node):
             "step_index": int(m.current_step_index),
             "progress_pct": round(float(m.progress_pct), 1),
         }
+        det = str(getattr(m, "detail", "") or "")
+        if int(m.state) == 7 and det.startswith(("local_takeover", "cancelled by hmi")):
+            self._mission["ended_by"] = "local"                  # 5.5.6: ACS biết là người ở xe lấy lại xe, không phải việc hỏng
+        self._holding = {"own": str(getattr(m, "source", "")) == "ACS", "paused_by_hmi": int(m.state) == 2 and det.startswith(("paused by hmi", "paused: manual"))}
 
     def _on_pose(self, m: PoseWithCovarianceStamped) -> None:
         p = m.pose.pose
@@ -468,6 +542,7 @@ class MqttBridgeNode(Node):
             "x": round(float(p.position.x), 3),
             "y": round(float(p.position.y), 3),
             "yaw": round(_yaw(p.orientation), 4),
+            "localized": True,
         }
 
     def _on_odom(self, m: Odometry) -> None:
@@ -532,6 +607,8 @@ class MqttBridgeNode(Node):
             return
         if not mid or len(mid) > 64:
             return
+        if self._active_map_id and mid != self._active_map_id:
+            self._pose["localized"] = False              # 5.5.4: đổi bản đồ, toạ độ cũ thuộc bản đồ trước
         self._active_map_id = mid
         self._pose["map_id"] = mid
         if self._map_sync is not None:
@@ -539,7 +616,7 @@ class MqttBridgeNode(Node):
 
     def _publish_history(self) -> None:
         if self._mqtt_connected and self._client is not None and self._history_json:
-            self._client.publish(self.topic_history, self._history_json, qos=1, retain=False)
+            self._client.publish(self.topic_history, MC.seal_text(self._history_json), qos=1, retain=False)
             self._tx_count += 1
 
     # ── 4.26: model xe + sự cố người vận hành ─────────────────────────
@@ -589,7 +666,7 @@ class MqttBridgeNode(Node):
             "connection_state": conn_state,
             "config_hash": self._config_hash,
         })
-        self._client.publish(self.topic_conn, payload, qos=1, retain=True)
+        self._client.publish(self.topic_conn, MC.seal_text(payload), qos=1, retain=True)
         self._tx_count += 1
 
     def _publish_state(self) -> None:
@@ -614,9 +691,10 @@ class MqttBridgeNode(Node):
             "pio": self._pio,
             "active_errors": self._errors,
             "autonomy": self._autonomy,          # failover/tự chủ: ACS thấy robot đang chạy chương trình cục bộ
+            "cmd_ack": 1,                         # 5.5.4: xe báo lại từng lệnh (ACS được phép gửi lại khi chưa thấy trả lời)
             "graph_version": self._routes.graph_version if self._routes is not None else 0,   # 4.19
         }
-        self._client.publish(self.topic_state, json.dumps(payload), qos=0, retain=False)
+        self._client.publish(self.topic_state, json.dumps(MC.seal(payload)), qos=0, retain=False)
         self._tx_count += 1
 
     def _pose_with_floor(self) -> dict:
@@ -659,8 +737,12 @@ class MqttBridgeNode(Node):
         self._stop_teleop_if_active()
         if self._client is not None:
             try:
-                self._client.loop_stop()
+                if self._mqtt_connected:                       # 5.5.3: ngắt êm thì broker không gửi lời báo mất, phải tự báo OFFLINE
+                    self._client.publish(self.topic_conn, json.dumps({
+                        "schema_version": "1.0", "robot_id": self.robot_id, "timestamp": _iso_now(),
+                        "connection_state": "OFFLINE", "config_hash": self._config_hash}), qos=1, retain=True).wait_for_publish(1.0)
                 self._client.disconnect()
+                self._client.loop_stop()
             except Exception:
                 pass
         return super().destroy_node()
@@ -669,10 +751,20 @@ class MqttBridgeNode(Node):
 def main(args=None) -> None:
     rclpy.init(args=args)
     node = MqttBridgeNode()
+    if os.environ.get("AGV_ACS_CHILD"):                        # 5.5.3: HMI mở; HMI đóng hoặc chết thì tự thoát
+        parent = os.getppid()
+
+        def watch():
+            if os.getppid() != parent:
+                raise SystemExit(0)
+        node.create_timer(1.0, watch)
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         pass
+    except Exception as e:                                     # Ctrl-C của ros2 launch, hoặc HMI đóng: không in lỗi
+        if type(e).__name__ != "ExternalShutdownException":
+            raise
     finally:
         node.destroy_node()
         if rclpy.ok():

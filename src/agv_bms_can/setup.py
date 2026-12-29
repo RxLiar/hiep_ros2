@@ -19,7 +19,7 @@ setup(
             "bms_can_node = agv_bms_can.bms_can_node:main",
             "tabos_bms_node = agv_bms_can.tabos_bms_node:main",
             "tabos_check = agv_bms_can.tabos_check:main",
-            "dat_ten_cong_pin = agv_bms_can.dat_ten_cong_pin:main",
+            "dat_ten_cong_pin = agv_bms_can.dat_ten_cong_pin:cli",
         ],
     },
 )

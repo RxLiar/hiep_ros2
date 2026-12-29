@@ -248,3 +248,14 @@ def test_check_tool(tmp_path, monkeypatch, capsys):
     log = next(tmp_path.glob("tabos_check_*.log")).read_text(encoding="utf-8")
     assert "tx af fa 60 05 01 60 7f 00" in log and " rx " in log
     assert tabos_check.main(["--can", "can_khong_co", "--seconds", "0.6"]) == 1
+
+
+def test_borrow_plc_cable_only_when_asked(monkeypatch, tmp_path):
+    pytest.importorskip("serial"); monkeypatch.chdir(tmp_path)
+    from agv_bms_can import tabos_check
+    bat = SerialBattery(); plc = tmp_path / "plc"; plc.symlink_to(bat.port); keya = tmp_path / "keya"; keya.symlink_to(bat.port)
+    monkeypatch.setattr(L, "FORBIDDEN_PORTS", (str(plc),))
+    k = L.SerialLink(str(plc)); assert not k.poll()
+    k = L.SerialLink(str(plc), allow=(str(plc),)); assert k.poll(); k.close()
+    monkeypatch.setattr(L, "FORBIDDEN_PORTS", ("/dev/agv_plc_rs232", str(keya)))
+    assert tabos_check.main(["--serial", bat.port, "--dung-cap-plc", "--seconds", "0.6"]) == 1, "cổng driver động cơ luôn bị chặn"

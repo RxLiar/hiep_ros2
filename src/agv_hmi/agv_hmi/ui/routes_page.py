@@ -40,14 +40,14 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from PyQt6.QtGui import QPixmap, QColor
 
-from agv_hmi.ui.collapsible import CollapsiblePanel, make_groups_collapsible
+from agv_hmi.ui.collapsible import PanelFit, CollapsiblePanel, make_groups_collapsible
 from agv_hmi.ui.map_widget import MapWidget, MODE_GOAL, MODE_POSE
 from agv_hmi.ui.error_header import ErrorHeader
 from agv_hmi.ui.joystick_widget import JoystickWidget
 from agv_hmi.ui.i18n import tr
 from agv_hmi.ui.v5.fit import fit
 from agv_hmi.ui.v5.theme import qc
-from agv_hmi.ui.v5.widgets import Btn, Label
+from agv_hmi.ui.v5.widgets import Btn, Label, Tag
 from PyQt6.QtWidgets import QCheckBox, QGridLayout   # 4.28
 import agv_hmi.ui.route_manager as RM
 from agv_hmi.ui import route_style as RS
@@ -108,6 +108,7 @@ class _RouteCard(QFrame):
     run_clicked  = pyqtSignal(dict)
     edit_clicked = pyqtSignal(dict)
     del_clicked  = pyqtSignal(dict)
+    share_clicked = pyqtSignal(dict)                 # 5.5.4
 
     def __init__(self, route: dict, show_edit: bool = False, records: list | None = None):
         super().__init__()
@@ -129,6 +130,14 @@ class _RouteCard(QFrame):
         for b, m in ((sel, 106), (e, 58)) if show_edit else ((sel, 106),):       # 5.1: chữ dài vẫn không đẩy thẻ rộng hơn khung
             b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed); b.setMinimumWidth(m)
         v.addLayout(row)
+        self.acs_tag = Tag(); self.acs_tag.hide(); v.addWidget(self.acs_tag, 0, Qt.AlignmentFlag.AlignLeft)
+        self.share = None
+        if show_edit:                                # 5.5.4: kỹ sư gửi bản đồ + lộ trình này lên ACS
+            self.share = Btn(T("Gửi lên ACS"), "", "plain", 40, 15); self.share.clicked.connect(lambda: self.share_clicked.emit(copy.deepcopy(self._route)))
+            self.share.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed); v.addWidget(self.share)
+
+    def set_acs(self, text: str, tone: str):
+        self.acs_tag.set(text if not text or "ACS" in text else f"ACS: {text}", tone)
 
     def set_current(self, on: bool):
         self._sel.setText(T("Đang chọn") if on else T("Chọn")); self._sel.set_kind("plain" if on else "primary")
@@ -321,6 +330,7 @@ class RoutesPage(QWidget):
     stop_signal           = pyqtSignal()
     confirm_signal        = pyqtSignal()
     edit_route_signal     = pyqtSignal(dict)
+    share_signal          = pyqtSignal(dict)       # 5.5.4: gửi lên ACS
     wp_progress_signal    = pyqtSignal(int, str)   # 4.16: (chỉ số điểm, trạng thái) -> Fleet
     velocity_signal       = pyqtSignal(float, float)        # [1] joystick → /cmd_vel
     pose_estimate_signal  = pyqtSignal(float, float, float) # [2] → /initialpose
@@ -357,6 +367,7 @@ class RoutesPage(QWidget):
 
         self._build()
         fit(self._status_panel); fit(self._list_panel)                  # 5.0
+        self._panel_fit = PanelFit(self, self._status_panel, self._list_panel)      # 5.3
         self.refresh()
 
     # ── Build ─────────────────────────────────────────────────────────
@@ -617,8 +628,8 @@ class RoutesPage(QWidget):
         self._lane_giveup.valueChanged.connect(lambda v: _prefs.set("route_lane_giveup_s", int(v)))
         for sp in (self._lane_bypass, self._lane_giveup):
             sp.setSuffix(" s"); sp.setMinimumWidth(90)
-        grid.addWidget(self._lane_bypass_lbl, 0, 0); grid.addWidget(self._lane_bypass, 0, 1)
-        grid.addWidget(self._lane_giveup_lbl, 1, 0); grid.addWidget(self._lane_giveup, 1, 1)
+        grid.addWidget(self._lane_bypass_lbl, 0, 0); grid.addWidget(self._lane_bypass, 1, 0)      # 5.3: ô số nằm dưới chữ, đủ chỗ ở mọi ngôn ngữ
+        grid.addWidget(self._lane_giveup_lbl, 2, 0); grid.addWidget(self._lane_giveup, 3, 0)
         ll.addLayout(grid)
         self._lane_hint = QLabel(); self._lane_hint.setWordWrap(True); self._lane_hint.setObjectName("HintLabel")
         ll.addWidget(self._lane_hint)
@@ -847,6 +858,7 @@ class RoutesPage(QWidget):
             card.run_clicked.connect(self._on_run)
             card.edit_clicked.connect(self.edit_route_signal)
             card.del_clicked.connect(self._on_delete)
+            card.share_clicked.connect(self.share_signal)
             self._cards_lay.insertWidget(self._cards_lay.count() - 1, card)
         self._mark_current()
         if routes and self._current_route is None and not self._repeat_active:      # 5.0: mở trang là thấy đường đi
@@ -855,7 +867,14 @@ class RoutesPage(QWidget):
     def _cards(self) -> list:
         return [w for w in (self._cards_lay.itemAt(i).widget() for i in range(self._cards_lay.count())) if isinstance(w, _RouteCard)]
 
+    acs_tag_fn = staticmethod(lambda _r: ("", "off"))      # 5.5.4: MainWindow gắn
+
+    def refresh_acs(self):
+        for c in self._cards():
+            c.set_acs(*self.acs_tag_fn(c._route))
+
     def _mark_current(self):
+        self.refresh_acs()
         rid = (self._current_route or {}).get("id")
         for c in self._cards():
             c.set_current(rid is not None and c._route.get("id") == rid)

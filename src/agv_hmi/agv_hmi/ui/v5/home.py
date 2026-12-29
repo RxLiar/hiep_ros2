@@ -13,6 +13,7 @@ from agv_hmi.core import operator_view as OV
 from agv_hmi.core import robot_model as RM
 from agv_hmi.core import stations as ST
 from agv_hmi.ui import mission_logger as ML
+from agv_hmi.ui.collapsible import CollapsiblePanel, PanelFit
 from agv_hmi.ui import route_manager as RTM
 from agv_hmi.ui.i18n import T, tr
 from agv_hmi.ui.v5 import theme as TH
@@ -351,7 +352,8 @@ class HomePage(QWidget):
         st = QWidget(); sv = QVBoxLayout(st); sv.setContentsMargins(28, 20, 28, 20); sv.setSpacing(12)
         self.view = VehicleView(); sv.addWidget(self.view, 1)
         self._facts = QHBoxLayout(); self._facts.setSpacing(0); sv.addLayout(self._facts); lay.addWidget(st, 1)
-        self.side = OperatorSide(); lay.addWidget(self.side); self.side.setFixedWidth(400)
+        self.side = OperatorSide(); self._side_panel = CollapsiblePanel(self.side, 400, "right", "home.side", foldable=False)      # 5.4.2: kéo được
+        self._side_panel.DRAG_MIN = 320; self._panel_fit = PanelFit(self, self._side_panel, middle=380, right_min=320); lay.addWidget(self._side_panel)
         self._belts: list[dict] = []; self._cargo: dict[int, bool] = {}
         self._speed, self._pose, self._near = 0.0, None, ""
         self._motor_armed, self._driver_t, self.driver_seen = False, 0.0, False
@@ -427,7 +429,10 @@ class HomePage(QWidget):
             self._f_belt[d["id"]].set(T("Băng tải {}", d["id"]), T("Có khay") if has else T("Trống"), "ink")
 
     def resizeEvent(self, e):
-        self.side.setFixedWidth(max(320, min(460, int(self.width() * 0.335)))); super().resizeEvent(e)
+        w = max(320, min(460, int(self.width() * 0.335))); self._side_panel._default_w = w
+        if self._side_panel.user_width() is None:
+            self._side_panel.set_expanded_width(w)
+        super().resizeEvent(e)
 
     def add_dashboard(self, _w): pass
     def insert_operator_panel(self, _w): pass

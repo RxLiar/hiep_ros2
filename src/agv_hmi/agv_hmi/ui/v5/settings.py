@@ -17,10 +17,12 @@ from PyQt6.QtWidgets import (QAbstractButton, QComboBox, QFileDialog, QFrame, QG
                              QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from agv_hmi.core import accounts as ACC
-from agv_hmi.core import backup, net_test, prefs
+from agv_hmi.core import acs_proc as AP
+from agv_hmi.core import backup, net_cfg, net_test, prefs
 from agv_hmi.core import charge_cfg as CC
 from agv_hmi.core import nav_groups as NG
 from agv_hmi.core import mes_feed as MF
+from agv_hmi.core import nav_params as NV
 from agv_hmi.core import node_params as NP
 from agv_hmi.core import robot_model as RM
 from agv_hmi.core import robot_profile as RP
@@ -28,6 +30,7 @@ from agv_hmi.core import speed_config as SC
 from agv_hmi.ui import theme_manager as TM
 from agv_hmi.ui.accel_settings import AccelSettingsBox
 from agv_hmi.ui.charge_settings import ChargeSettingsBox
+from agv_hmi.ui.collapsible import CollapsiblePanel
 from agv_hmi.ui.i18n import LANGUAGES, T, get_lang, set_lang, tr
 from agv_hmi.ui.speed_control import SpeedController
 from agv_hmi.ui.v5 import theme as TH
@@ -137,32 +140,46 @@ class NodeCtl:
             ros.param_result_signal.connect(self._result)
 
     def ready(self, node: str) -> bool:
-        return bool(self.ros is not None and hasattr(self.ros, "node_params_ready") and self.ros.node_params_ready("/" + node))
+        return bool(self.ros is not None and hasattr(self.ros, "node_params_ready") and self.ros.node_params_ready("/" + NV.ros_node(node)))
 
     def set(self, node: str, values: dict):
         ok = NP.save(node, values)
+        nav = node in NV.SPEC or node == NP.CTRL
         if self.ready(node):
-            self.ros.set_node_parameters("/" + node, list(ok.items()), tag="v5")
-            if any(k in NP.RELAUNCH for k in ok):
+            self.send(node, ok)
+            if nav:
+                if any(k in NV.RELAUNCH for k in ok):
+                    self.notify(T("Đã lưu, có tác dụng từ lần mở Nav2 sau"), "ok")
+            elif any(k in NP.RELAUNCH for k in ok):
                 self.notify(T("Đã lưu, có tác dụng sau khi khởi động lại phần mềm xe"), "ok")
         else:
-            self.notify(T("Đã lưu, áp dụng khi phần mềm xe chạy"), "ok")
+            self.notify(T("Đã lưu, áp dụng khi mở Nav2") if nav else T("Đã lưu, áp dụng khi phần mềm xe chạy"), "ok")
         return ok
 
+    def send(self, node: str, values: dict, quiet: bool = False):
+        """5.3: nhóm nav_costmap gửi cho cả hai costmap; thông số Nav2 chỉ đọc lúc khởi động thì không gửi.
+        quiet (và costmap thứ hai): chỉ báo khi xe từ chối, để một lần bấm không ra nhiều thông báo."""
+        if node in NV.SPEC or node == NP.CTRL:
+            for i, (n, params) in enumerate(NV.targets(node, values)):
+                self.ros.set_node_parameters("/" + n, params, tag="v5q" if quiet or i else "v5")
+        else:
+            self.ros.set_node_parameters("/" + node, list(values.items()), tag="v5q" if quiet else "v5")
+
     def tick(self):
-        now = self.ready(NP.CTRL)
-        if now and not self._seen.get(NP.CTRL):
-            o = NP.overrides(NP.CTRL)
-            if o:
-                self.ros.set_node_parameters("/" + NP.CTRL, list(o.items()), tag="v5")
-        self._seen[NP.CTRL] = now
+        for node in (NP.CTRL, *NV.SPEC):                       # Nav2 mở bằng lệnh ngoài HMI: gửi lại giá trị đã chỉnh
+            now = self.ready(node)
+            if now and not self._seen.get(node):
+                o = NP.overrides(node)
+                if o:
+                    self.send(node, o, quiet=True)
+            self._seen[node] = now
 
     def _result(self, payload: str):
         try:
             d = json.loads(payload)
         except ValueError:
             return
-        if d.get("tag") == "v5":
+        if d.get("tag") == "v5" or (d.get("tag") == "v5q" and not d.get("ok")):
             self.notify(T("Đã áp dụng") if d.get("ok") else T("Xe không nhận: {}", d.get("reason") or "?"), "ok" if d.get("ok") else "error")
 
 
@@ -170,8 +187,11 @@ class NodeCtl:
 class SettingsPage(QWidget):
     language_changed = pyqtSignal(str); touch_mode_changed = pyqtSignal(bool); fullscreen_changed = pyqtSignal(bool)
     open_page = pyqtSignal(int); mes_changed = pyqtSignal(dict); toast = pyqtSignal(str, str); charge_now = pyqtSignal()
-    _link_done = pyqtSignal(bool, str)
+    _link_done = pyqtSignal(bool, str); _ip_done = pyqtSignal(str, object)       # 5.5.3
     gamepad_changed = pyqtSignal(dict)                        # 5.2
+    jobs_toggled = pyqtSignal(bool)                          # 5.5.6
+    acs_wanted = pyqtSignal()                                 # 5.5.3
+    busy_fn = staticmethod(lambda: False)                     # 5.5.3: xe đang chạy nhiệm vụ?
 
     def __init__(self, role: str = "operator", theme_mgr=None, level: str | None = None, embeds: dict | None = None):
         super().__init__()
@@ -180,7 +200,8 @@ class SettingsPage(QWidget):
         self.accel_box, self.charge_box = AccelSettingsBox(role), ChargeSettingsBox(role)
         self._live: dict = {}
         lay = QHBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
-        side = QWidget(); side.setFixedWidth(286); self._side = side
+        side = QWidget(); self._side = side; self._side_panel = CollapsiblePanel(side, 286, "left", "settings.side", foldable=False)      # 5.4.2: kéo được
+        self._side_panel.DRAG_MIN = 220
         sv = QVBoxLayout(side); sv.setContentsMargins(16, 18, 10, 14); sv.setSpacing(3)
         self._search = QLineEdit(); self._search.setMinimumHeight(44); self._search.setClearButtonEnabled(True); self._search.textChanged.connect(self._on_search); self._search.installEventFilter(self)
         sv.addWidget(self._search); sv.addSpacing(8)
@@ -189,7 +210,7 @@ class SettingsPage(QWidget):
         self.sections = [k for k in SECTIONS if (role == "engineer" or k in OPERATOR) and (k != "adv" or self._level == "expert")]
         for k in self.sections:
             b = _NavItem(ICONS[k]); b.clicked.connect(lambda _=False, s=k: self.open(s)); self._items[k] = b; sv.addWidget(b)
-        sv.addStretch(1); lay.addWidget(side)
+        sv.addStretch(1); lay.addWidget(self._side_panel)
         self._stack = QStackedWidget(); lay.addWidget(self._stack, 1)
         self._pages: dict[str, Page] = {}; self._parent: dict[str, str] = {}; self._cur = ""
         self._link_done.connect(self._on_link_done)
@@ -214,7 +235,7 @@ class SettingsPage(QWidget):
         small = self.width() < 1040                             # cửa sổ hẹp: mục bên trái chỉ còn biểu tượng
         if small != getattr(self, "_small", False):
             self._small = small
-            self._side.setFixedWidth(76 if small else 286); self._search.setVisible(not small)
+            self._side_panel._handle.setVisible(not small); self._side_panel._show_width(76 if small else self._side_panel.expanded_width()); self._search.setVisible(not small)
             if small and self._search.text():
                 self._search.clear()
             for k, b in self._items.items():
@@ -334,15 +355,25 @@ class SettingsPage(QWidget):
         r = e.add(Row("", T("Địa chỉ IP"), sub=True)); self._r_ip = r
         r = e.add(Row("", "ROS_DOMAIN_ID", sub=True)); r.set_value(os.environ.get("ROS_DOMAIN_ID", "0"))
         e.add(self._btns((T("Lưu"), "save", "primary", self._save_robot)))
+        self._b_ip(p)                                                                                                       # 5.5.3
         # ACS
         e = p.add(Expander("server", "ACS", T("Điều phối và giao việc"))); self._e_acs = e
         self._a = {"broker_host": Field("", 220), "broker_port": Stepper(8883, 1, 65535, 1, 0), "use_tls": Switch(True), "ca_cert": Field("", 330), "username": Field("", 220), "password": Field("", 220)}
         self._a["password"].setEchoMode(QLineEdit.EchoMode.Password)
-        for k, t, d in (("broker_host", T("Địa chỉ IP"), ""), ("broker_port", T("Cổng"), T("8883 có mã hoá, 1883 không mã hoá")), ("use_tls", T("Mã hoá TLS"), ""), ("ca_cert", T("File chứng chỉ"), ""),
+        self._acs_quiet = self._acs_tested = False; self._acs_on = Switch(False); self._acs_on.toggled.connect(self._acs_toggled)
+        e.add(Row("", T("Nối tới ACS"), T("HMI tự mở chương trình nối. Tắt nếu xe này không dùng ACS"), self._acs_on, sub=True))            # 5.5.3
+        self._jobs_on = Switch(False); self._jobs_on.toggled.connect(lambda on: self._acs_quiet or self.jobs_toggled.emit(bool(on)))      # 5.5.6
+        e.add(Row("", T("Nhận việc từ ACS"), T("HMI tự mở phần mềm nhận và chạy việc, không phải gõ lệnh. Người ở xe luôn lấy lại quyền được"), self._jobs_on, sub=True))
+        self._jobs_msg = Label("", 15, "mut", wrap=True); self._jobs_msg.setContentsMargins(58, 0, 16, 10); e.add(self._jobs_msg)
+        for k, t, d in (("broker_host", T("Địa chỉ IP"), ""), ("broker_port", T("Cổng"), T("8883 có mã hoá, 1883 không mã hoá. Không dùng 8443, đó là cổng màn hình ACS")), ("use_tls", T("Mã hoá TLS"), ""), ("ca_cert", T("File chứng chỉ"), ""),
                         ("username", T("Tài khoản MQTT"), T("Để trống nếu không dùng")), ("password", T("Mật khẩu MQTT"), "")):
             e.add(Row("", t, d, self._a[k], sub=True))
         self._acs_msg = Label("", 15, "mut", wrap=True)
         e.add(self._btns((T("Kiểm tra"), "activity", "plain", self._test_acs), (T("Lưu"), "save", "primary", self._save_acs), msg=self._acs_msg))
+        e = p.add(Expander("bell", T("Lệnh từ ACS"), T("Hỏi người ở xe trước khi đổi quyền, đổi chế độ"))); self._e_cmd = e        # 5.5.4
+        self._consent = Select([(T("Hỏi người ở xe"), "ask"), (T("Tự đồng ý"), "auto")], NP.get(NP.MQTT, "command_consent")); self._consent.activated.connect(lambda _i: self._param_set(NP.MQTT, "command_consent", self._consent.value()))
+        e.add(Row("", T("Khi ACS đổi quyền hoặc chế độ"), T("Hỏi mà không ai trả lời trong 60 giây thì xe giữ nguyên. Lệnh dừng khẩn không bao giờ hỏi"), self._consent, sub=True))
+        self._cmd_list = Label("", 15, "mut", wrap=True); self._cmd_list.setContentsMargins(58, 6, 16, 14); e.add(self._cmd_list)
         # MES
         e = p.add(Expander("factory", "MES", T("Nhận lệnh qua ACS. Có thể đọc thẳng trạng thái xe"))); self._e_mes = e
         self._m = {"enabled": Switch(False), "port": Stepper(8088, 1024, 65535, 1, 0), "allow_ip": Field("", 250, "192.168.1.0/24"), "api_key": Field("", 250), "plant": Field("", 180), "line": Field("", 180)}
@@ -373,12 +404,109 @@ class SettingsPage(QWidget):
         c = _cfg(); self._rid.setText(str(c.get("robot_id") or os.environ.get("AGV_ROBOT_ID") or "")); self._cid.setText(str(SC.config_robot_id() or ""))
         self._e_robot.head.set_value(self._cid.text() or self._rid.text()); self._r_ip.set_value(", ".join(_ips()) or T("Không có mạng"))
         o = {k: NP.get(NP.MQTT, k) for k in self._a}
+        self._show_acs_on(AP.enabled()); self._acs_tested = False; self.show_jobs_on()
         for k, w in self._a.items():
             w.setChecked(bool(o[k])) if isinstance(w, Switch) else w.setValue(o[k]) if isinstance(w, Stepper) else w.setText(str(o[k]))
         m = MF.normalize(prefs.get("mes"))
         for k, w in self._m.items():
             w.setChecked(m[k]) if isinstance(w, Switch) else w.setValue(m[k]) if isinstance(w, Stepper) else w.setText(m[k])
-        self._show_mes(); self._tick()
+        self._show_mes(); self._tick(); self._fill_ip()
+
+    # địa chỉ mạng của xe (5.5.3) ---------------------------------------------------------------------
+    IP_KEEP_S = 30
+
+    def _b_ip(self, p):
+        e = p.add(Expander("wifi", T("Mạng của xe"), T("Đặt địa chỉ IP nhà máy cấp"))); self._e_ip = e
+        self._ip_dev = Select(); self._ip_dev.setMinimumWidth(250); self._ip_dev.currentIndexChanged.connect(lambda _i: self._load_ip())
+        self._ip_auto = Switch(True); self._ip_auto.toggled.connect(lambda on: [w.setEnabled(not on) for w in self._ip_f.values()])
+        self._ip_f = {"ip": Field("", 220, "192.168.1.51"), "prefix": Stepper(24, 8, 30, 1, 0), "gateway": Field("", 220, "192.168.1.1"), "dns": Field("", 220)}
+        e.add(Row("", T("Cổng mạng"), "", self._ip_dev, sub=True)); e.add(Row("", T("Tự nhận địa chỉ"), T("DHCP. Tắt để nhập địa chỉ được cấp"), self._ip_auto, sub=True))
+        for k, t, d in (("ip", T("Địa chỉ IP"), ""), ("prefix", T("Độ dài mặt nạ mạng"), T("24 là 255.255.255.0, 16 là 255.255.0.0")), ("gateway", "Gateway", T("Để trống nếu không được cấp")), ("dns", "DNS", T("Để trống nếu không được cấp"))):
+            e.add(Row("", t, d, self._ip_f[k], sub=True))
+        self._ip_msg = Label("", 15, "mut", wrap=True); self._ip_old = None; self._ip_left = 0
+        self._ip_save = Btn(T("Đổi địa chỉ"), "save", "primary", 46); self._ip_keep = Btn(T("Giữ lại"), "check", "primary", 46); self._ip_undo = Btn(T("Quay lại cũ"), "undo-2", "plain", 46)
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(58, 6, 16, 14); h.setSpacing(10); h.addWidget(self._ip_msg, 1)
+        for b, f in ((self._ip_undo, lambda: self._ip_back()), (self._ip_keep, self._ip_ok), (self._ip_save, self._save_ip)):
+            b.clicked.connect(lambda _=False, f=f: f()); h.addWidget(b)
+        e.add(w); self._ip_keep.hide(); self._ip_undo.hide()
+        self._ip_timer = QTimer(self); self._ip_timer.setInterval(1000); self._ip_timer.timeout.connect(self._ip_tick); self._ip_done.connect(self._on_ip_done)
+
+    def _bg_ip(self, what, fn):
+        def go():
+            try:
+                self._ip_done.emit(what, fn())
+            except Exception as exc:                          # NetError có câu rõ; lỗi lạ cũng phải hiện, không để nút treo
+                self._ip_done.emit("err", str(exc))
+        threading.Thread(target=go, daemon=True).start()
+
+    def _fill_ip(self):
+        if self._ip_old is None:
+            self._bg_ip("cards", net_cfg.cards)
+
+    def _load_ip(self):
+        dev = self._ip_dev.value()
+        if dev and self._ip_old is None:
+            self._bg_ip("read", lambda: (dev, net_cfg.read(dev)))
+
+    def _ip_values(self) -> dict:
+        return {"auto": self._ip_auto.isChecked(), **{k: (w.value() if isinstance(w, Stepper) else w.text()) for k, w in self._ip_f.items()}}
+
+    def _ip_say(self, text, tok="mut"):
+        self._ip_msg.set_token(tok); self._ip_msg.setText(text)
+
+    def _save_ip(self):
+        dev = self._ip_dev.value()
+        if not dev:
+            return
+        if self.busy_fn():
+            self.toast.emit(T("Xe đang chạy nhiệm vụ. Dừng xong rồi hãy đổi địa chỉ."), "warn"); return
+        try:
+            c = net_cfg.check(self._ip_values())
+        except net_cfg.NetError as exc:
+            self._ip_say(str(exc), "stop"); return
+        what = T("Tự nhận địa chỉ") if c["auto"] else f"{c['ip']}/{c['prefix']}"
+        if QMessageBox.question(self, T("Mạng của xe"), T("Đổi {} sang {}? Mạng ngắt vài giây. Sau {} giây không bấm Giữ lại thì tự quay về địa chỉ cũ.", dev, what, self.IP_KEEP_S)) != QMessageBox.StandardButton.Yes:
+            return
+        self._ip_save.setEnabled(False); self._ip_say(T("Đang đổi địa chỉ…")); self._ip_new = (dev, c); self._bg_ip("applied", lambda: net_cfg.apply(dev, c))
+
+    def _on_ip_done(self, what: str, d):
+        if what == "cards":
+            cur = self._ip_dev.value(); self._ip_dev.blockSignals(True); self._ip_dev.clear()
+            for c in d:
+                self._ip_dev.addItem(f"{T('Mạng dây') if c['kind'] == 'ethernet' else 'Wi-Fi'} {c['dev']}" + ("" if c["plugged"] else f" ({T('chưa cắm')})"), c["dev"])
+            self._ip_dev.set_value(cur) if cur else None
+            self._ip_dev.blockSignals(False); self._e_ip.head.set_value(", ".join(c["ip"].split("/")[0] for c in d if c["ip"]) or T("Không có mạng")); self._ip_save.setEnabled(bool(d)); self._load_ip()
+        elif what == "read" and d[0] == self._ip_dev.value():
+            for k, w in self._ip_f.items():
+                w.setValue(d[1][k]) if isinstance(w, Stepper) else w.setText(d[1][k])
+            self._ip_auto.setChecked(d[1]["auto"]); [w.setEnabled(not d[1]["auto"]) for w in self._ip_f.values()]
+        elif what == "applied":
+            self._ip_old = d; self._ip_left = self.IP_KEEP_S; self._ip_save.hide(); self._ip_keep.show(); self._ip_undo.show(); self._ip_timer.start(); self._ip_tick()
+        elif what == "back":
+            self._ip_reset(T("Đã quay về địa chỉ cũ"))
+        elif what == "err":
+            self._ip_reset(str(d), "stop")
+
+    def _ip_tick(self):
+        if self._ip_old is None:
+            self._ip_timer.stop(); return
+        host = str(NP.get(NP.MQTT, "broker_host")); far = AP.enabled() and net_cfg.same_net(self._ip_new[1], host) is False and not self._ip_new[1]["gateway"]
+        self._ip_say(T("Đã đổi. Tự quay về địa chỉ cũ sau {} giây.", self._ip_left) + ((" " + T("ACS ({}) khác lớp mạng, cần có Gateway mới tới được.", host)) if far else ""), "warnink")
+        self._ip_left -= 1
+        if self._ip_left < 0:
+            self._ip_back()
+
+    def _ip_ok(self):
+        self._ip_reset(T("Đã giữ địa chỉ mới"), "ok")
+
+    def _ip_back(self):
+        if self._ip_old is None:
+            return
+        dev, old = self._ip_new[0], self._ip_old; self._ip_timer.stop(); self._ip_keep.hide(); self._ip_undo.hide(); self._ip_say(T("Đang quay về địa chỉ cũ…"))
+        self._bg_ip("back", lambda: net_cfg.apply(dev, old))
+
+    def _ip_reset(self, text, tok="mut"):
+        self._ip_timer.stop(); self._ip_old = None; self._ip_keep.hide(); self._ip_undo.hide(); self._ip_save.show(); self._ip_save.setEnabled(True); self._ip_say(text, tok); self._fill_ip(); self._r_ip.set_value(", ".join(_ips()) or T("Không có mạng"))
 
     def _save_robot(self):
         import re
@@ -395,11 +523,37 @@ class SettingsPage(QWidget):
         try:
             self.node.set(NP.MQTT, self._acs_values())
         except ValueError:
-            self.toast.emit(T("Địa chỉ IP chưa đúng"), "warn")
+            self.toast.emit(T("Địa chỉ IP chưa đúng"), "warn"); return
+        prefs.set("acs_on", True); self._show_acs_on(True)      # 5.5.3: đã lưu địa chỉ thì nối luôn
+        self.acs_wanted.emit(); self._test_acs()
+
+    def _show_acs_on(self, on: bool):
+        self._acs_quiet = True; self._acs_on.setChecked(on); self._acs_quiet = False          # chặn tín hiệu thì nút gạt không vẽ lại
+
+    def _acs_toggled(self, on: bool):
+        if self._acs_quiet:
+            return
+        prefs.set("acs_on", bool(on)); self._acs_tested = False; self.acs_wanted.emit(); self.show_jobs_on()
+
+    def show_jobs_on(self):
+        from agv_hmi.core import jobs_proc
+        self._acs_quiet = True; self._jobs_on.setChecked(jobs_proc.enabled()); self._jobs_on.setEnabled(AP.enabled()); self._acs_quiet = False
+        n = self._live.get("jobs_note")
+        if n:
+            self._jobs_msg.set_token(n[1]); self._jobs_msg.setText(n[0])
+
+    def _show_acs(self):
+        """Nhãn và câu giải thích (acs_proc.note). Kết quả nút Kiểm tra được giữ cho tới khi đóng trang."""
+        n = self._live.get("acs_note")
+        if n is None:
+            s = self._live.get("acs"); n = ({"online": T("Đã kết nối"), "lost": T("Mất kết nối")}.get(s, T("Chưa bật")), {"online": "ok", "lost": "stop"}.get(s, "off"), "", "mut")
+        self._e_acs.head.set_tag(n[0], n[1]); self.show_jobs_on()
+        if not self._acs_tested:
+            self._acs_msg.set_token({"warn": "warnink", "stop": "stop"}.get(n[3], "mut")); self._acs_msg.setText(n[2])
 
     def _test_acs(self):
-        v = self._acs_values(); self._acs_msg.set_token("mut"); self._acs_msg.setText(T("Đang thử…"))
-        threading.Thread(target=lambda: self._link_done.emit(*net_test.try_link(v["broker_host"].strip(), int(v["broker_port"]), v["use_tls"], v["ca_cert"])), daemon=True).start()
+        v = self._acs_values(); self._acs_tested = True; self._acs_msg.set_token("mut"); self._acs_msg.setText(T("Đang thử…"))
+        threading.Thread(target=lambda: self._link_done.emit(*net_test.try_link(v["broker_host"].strip(), int(v["broker_port"]), v["use_tls"], v["ca_cert"], user=v["username"].strip(), pwd=v["password"])), daemon=True).start()
 
     def _on_link_done(self, ok: bool, text: str):
         self._acs_msg.set_token("ok" if ok else "stop"); self._acs_msg.setText(text)
@@ -430,7 +584,7 @@ class SettingsPage(QWidget):
             self._speed_exp(p)
         p.add(Card(acc))
         if eng:
-            self._track_exp(p)
+            r = Row("spline", T("Dẫn đường"), T("Vào cua, cách tường, né vật cản, kích thước xe"), go=True); r.clicked.connect(lambda: self.open("ctl.nav")); p.add(Card(r))
             r = Row("crosshair", T("Cập trạm"), T("Quãng vào theo từng phía"), go=True); r.clicked.connect(lambda: self.open("ctl.dock")); p.add(Card(r))
             self._lost_exp(p)
             self._pad_exp(p)
@@ -442,7 +596,7 @@ class SettingsPage(QWidget):
         a = self._page("ctl.acc", lambda: T("Độ êm theo hàng"), "ctl"); a.add(self.accel_box); a.end()
         if eng:
             self.type_page = RobotTypePage(self); self._pages["ctl.type"] = self.type_page; self._parent["ctl.type"] = "ctl"; self.type_page.back.connect(lambda: self.open("ctl")); self._stack.addWidget(self.type_page)
-            self._dock_page()
+            self._dock_page(); self._nav_page()
         p.fill = self._fill_ctl
 
     def _speed_exp(self, p):
@@ -475,6 +629,8 @@ class SettingsPage(QWidget):
     def _speed_apply(self): self._sctl.apply({k: w.value() for k, w in self._sp.items()})
 
     def _param_row(self, node, name, title, desc="", step=0.1, dec=1, unit="", special="", scale=1.0) -> Row:
+        if unit == "°":
+            scale = 57.29577951
         """Dòng thiết lập gắn thẳng với một tham số node; đổi là lưu và gửi ngay (gom 0,6 s)."""
         d, lo, hi = NP.SPEC[node][name]
         if isinstance(d, bool):
@@ -487,21 +643,67 @@ class SettingsPage(QWidget):
     def _param_set(self, node, name, v):
         if NP.clean(node, name, v) != NP.get(node, name):
             self.node.set(node, {name: v})
+            if node == NV.COST:
+                self._nav_check()
 
-    def _track_exp(self, p):
-        e = p.add(Expander("spline", T("Bám đường"), T("Tầm nhìn trước, vào cua, sai số tới đích"))); C = NP.CTRL
-        for a in (("FollowPath.lookahead_time", T("Nhìn trước"), T("Lớn thì êm, nhỏ thì bám sát"), .1, 1, "s"), ("FollowPath.min_lookahead_dist", T("Nhìn trước ngắn nhất"), "", .05, 2, "m"), ("FollowPath.max_lookahead_dist", T("Nhìn trước xa nhất"), "", .1, 1, "m"),
-                  ("FollowPath.regulated_linear_scaling_min_radius", T("Bắt đầu giảm tốc khi cua gắt hơn"), T("Bán kính cua"), .1, 1, "m"), ("FollowPath.regulated_linear_scaling_min_speed", T("Tốc độ thấp nhất trong cua"), "", .05, 2, "m/s"),
-                  ("FollowPath.approach_velocity_scaling_dist", T("Chậm dần trước đích"), "", .1, 1, "m"), ("FollowPath.rotate_to_heading_min_angle", T("Xoay tại chỗ khi lệch quá"), "", .05, 2, "rad"),
-                  ("general_goal_checker.xy_goal_tolerance", T("Sai số vị trí tới đích"), "", .01, 2, "m"), ("general_goal_checker.yaw_goal_tolerance", T("Sai số góc tới đích"), "", .01, 2, "rad")):
-            n, t, d, st, dec, u = a; e.add(self._param_row(C, n, t, d, st, dec, u))
-        e.add(self._btns((T("Về mặc định"), "rotate-ccw", "plain", lambda: self._param_reset(C, e))))
+    def _nav_page(self):
+        """5.3: thông số Nav2 quyết định xe cua, cách tường, né vật thế nào. Mỗi dòng: tên, một câu giải thích, ô số."""
+        p = self._nav_p = self._page("ctl.nav", lambda: T("Dẫn đường"), "ctl"); C, K, P = NP.CTRL, NV.COST, "planner_server"; self._nav_cards = []
+        self._nav_info = Row("rotate-ccw", T("Khoảng trống để quay tại chỗ"), " "); self._nav_warn = Row("triangle-alert", T("Vùng đệm nhỏ hơn góc xe"), " "); p.add(Card(self._nav_info, self._nav_warn))
 
-    def _param_reset(self, node, e: Expander):
+        def group(title, icon, rows):
+            p.section(title); c = Card()
+            for node, n, t, d, st, dec, u in rows:
+                r = self._param_row(node, n, t, d + (" " + T("Có tác dụng từ lần mở Nav2 sau.") if n in NV.RELAUNCH else ""), st, dec, u); r.layout().setContentsMargins(18, 8, 16, 8); r.setToolTip(n); c.add(r)
+            p.add(c); self._nav_cards.append(c)
+        group(T("Kích thước xe"), "", (
+            (K, "footprint_padding", T("Lề quanh khung"), T("Khoảng hở thêm mỗi phía. Tăng thì an toàn hơn, khó qua chỗ hẹp hơn."), .01, 2, "m"),))
+        r = self._nav_size = Row("", T("Chiều dài × rộng"), T("Gồm cả phần nhô ra. Nhỏ hơn thật thì xe quẹt tường, lớn hơn thì không dám qua lối hẹp. Sửa ở Loại xe."), go=True); r.layout().setContentsMargins(18, 8, 16, 8); r.clicked.connect(lambda: self.open("ctl.type")); self._nav_cards[0].add(r)
+        group(T("Cách tường và né vật cản"), "", (
+            (K, "inflation_radius", T("Vùng đệm quanh vật cản"), T("Tăng: đi xa tường. Giảm: ôm sát tường hơn."), .05, 2, "m"),
+            (K, "cost_scaling_factor", T("Độ chịu đi gần tường"), T("Tăng: chịu đi gần tường. Giảm: cố né xa."), .5, 1, ""),
+            (P, "GridBased.cost_travel_multiplier", T("Ưu tiên đi giữa lối"), T("Tăng: đi giữa lối. Giảm: đi đường ngắn và thẳng hơn."), .5, 1, ""),
+            (C, "FollowPath.max_allowed_time_to_collision_up_to_carrot", T("Dừng trước khi va"), T("Dừng khi đoán sẽ va trong khoảng thời gian này. Tăng: dừng sớm hơn."), .1, 1, "s"),
+            ("collision_monitor", "FootprintApproach.time_before_collision", T("Giảm tốc trước khi va"), T("Tăng: chậm lại từ xa hơn."), .1, 1, "s"),
+            (K, "obstacle_max_range", T("Tầm ghi nhận vật cản"), T("Vật xa hơn khoảng này thì chưa tính tới."), 1, 0, "m")))
+        group(T("Vào cua"), "", (
+            (C, "FollowPath.lookahead_time", T("Nhìn trước"), T("Tăng: chạy êm nhưng cắt góc. Giảm: bám sát đường nhưng dễ lắc."), .1, 1, "s"),
+            (C, "FollowPath.min_lookahead_dist", T("Nhìn trước ngắn nhất"), T("Dùng khi chạy chậm. Giảm: cua sát hơn, dễ lắc hơn."), .05, 2, "m"),
+            (C, "FollowPath.max_lookahead_dist", T("Nhìn trước xa nhất"), T("Dùng khi chạy nhanh. Tăng: bớt lắc ở tốc độ cao."), .1, 1, "m"),
+            (C, "FollowPath.regulated_linear_scaling_min_radius", T("Bắt đầu giảm tốc khi cua gắt hơn"), T("Bán kính cua nhỏ hơn số này thì chạy chậm lại."), .1, 1, "m"),
+            (C, "FollowPath.regulated_linear_scaling_min_speed", T("Tốc độ thấp nhất trong cua"), T("Xe không chậm hơn mức này vì cua."), .05, 2, "m/s"),
+            (C, "FollowPath.rotate_to_heading_min_angle", T("Quay tại chỗ khi lệch quá"), T("Giảm: hay dừng để quay. Tăng: vừa đi vừa cua nhiều hơn."), 5, 0, "°"),
+            (C, "FollowPath.max_angular_accel", T("Độ gắt khi quay"), T("Giảm: quay êm, hàng ít xô. Tăng: quay nhanh hơn."), .1, 1, "rad/s²")))
+        group(T("Đường thẳng và tới đích"), "", (
+            (P, "GridBased.smoother.w_smooth", T("Làm mượt đường"), T("Tăng: đường mềm hơn, bớt gãy khúc."), .05, 2, ""),
+            (P, "GridBased.smoother.w_data", T("Giữ sát đường gốc"), T("Tăng: ít lệch khỏi đường tìm được."), .05, 2, ""),
+            (C, "FollowPath.approach_velocity_scaling_dist", T("Chậm dần trước đích"), T("Còn cách đích chừng này thì bắt đầu giảm tốc."), .1, 1, "m"),
+            (C, "general_goal_checker.xy_goal_tolerance", T("Sai số vị trí tới đích"), T("Nhỏ quá thì xe nhích mãi không xong."), .01, 2, "m"),
+            (C, "general_goal_checker.yaw_goal_tolerance", T("Sai số góc tới đích"), T("Nhỏ quá thì xe xoay qua xoay lại ở đích."), 1, 0, "°")))
+        r = Row("route", T("Đi thẳng theo làn, bo góc giao lộ"), T("Nằm ở mục Nhiệm vụ. Bật đi theo làn thì xe không tự tìm đường nên vùng đệm không đổi đường đi."), go=True); r.clicked.connect(lambda: self.open("task")); p.add(Card(r))
+        p.add(self._btns((T("Về mặc định"), "rotate-ccw", "plain", self._nav_reset))); p.end()
+        p.fill = lambda: (self._param_fill(p), self._nav_check())
+
+    def _nav_check(self):
+        c = {k: NP.get(NV.COST, k) for k in NP.SPEC[NV.COST]}; pr = RP.active_profile(RP.load_store()); r = NV.corner_m(RP.footprint_rect(pr), c["footprint_padding"])
+        self._nav_size.set_value("{:.2f} × {:.2f} m".format(pr["length_m"], pr["width_m"]))
+        self._nav_info.set_desc(T("Xe cần khoảng tròn {:.1f} m. Hẹp hơn thì xe không quay đầu được.", 2 * r)); bad = c["inflation_radius"] < r - 0.005
+        self._nav_warn.setVisible(bad); self._nav_warn.set_tag(T("Nên xem"), "warn"); self._nav_warn.set_desc(T("Từ tâm tới góc xe là {:.2f} m. Vùng đệm nhỏ hơn thì đuôi xe có thể quét vào tường khi cua. Tăng lên thì xe né tường rộng hơn, khó vào điểm sát tường.", r))
+
+    def _nav_reset(self):
+        for c in self._nav_cards:
+            for node in {r.param[0] for r in c.rows if getattr(r, "param", None)}:
+                self._param_reset(node, c, say=False)
+        self._nav_check(); self.toast.emit(T("Đã về mặc định"), "ok")
+
+    def _param_reset(self, node, e, say: bool = True):
         vals = {r.param[1]: NP.SPEC[node][r.param[1]][0] for r in e.rows if getattr(r, "param", None) and r.param[0] == node}
+        NP.reset(node, vals)
         if self.node.ready(node):
-            self.node.ros.set_node_parameters("/" + node, list(vals.items()), tag="v5")
-        NP.reset(node, vals); self._param_fill(e); self.toast.emit(T("Đã về mặc định"), "ok")
+            self.node.send(node, vals, quiet=True)
+        self._param_fill(e)
+        if say:
+            self.toast.emit(T("Đã về mặc định"), "ok")
 
     @staticmethod
     def _param_fill(host: QWidget):
@@ -827,7 +1029,10 @@ class SettingsPage(QWidget):
         if not self.isVisible():
             return
         if "net" in self._pages:
-            s = self._live.get("acs"); self._e_acs.head.set_tag({"online": T("Đã kết nối"), "lost": T("Mất kết nối")}.get(s, T("Chưa bật")), {"online": "ok", "lost": "stop"}.get(s, "off"))
+            self._show_acs()
+            if self._cur == "net":
+                from agv_hmi.ui.acs_command import recent_text
+                self._cmd_list.setText(recent_text(self._live.get("acs_cmds")))
             if self._cur == "net.dev":
                 self._fill_dev()
             if self._cur == "net":

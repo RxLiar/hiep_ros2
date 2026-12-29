@@ -31,3 +31,5 @@ agv_comm_mqtt:
     acs_routes_enabled: true
     acs_outbox_path: ""            # rỗng = ~/.agv_hmi/acs_outbox.json
     acs_graph_dir: ""              # rỗng = ~/.agv_hmi/acs_graph
+    # --- 5.5.4: lệnh đổi quyền, đổi chế độ từ ACS ---
+    command_consent: ask           # ask: hỏi người ở màn hình xe, không ai trả lời thì không làm; auto: làm luôn

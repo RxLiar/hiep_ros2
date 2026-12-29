@@ -54,25 +54,36 @@ class BatteryView:
     t_bat: float = 0.0
     bms: dict | None = None
     t_bms: float = 0.0
+    own: bool = False                           # 5.4.1: node đọc pin do HMI tự mở
+    seen: bool = False                          # đã từng có số liệu pin
+    program: str = ""                           # battery_proc.problem
 
     def feed_battery(self, d: dict, now: float | None = None):
+        self.seen = True
         self.bat, self.t_bat = d, time.monotonic() if now is None else now
 
     def feed_bms(self, d: dict, now: float | None = None):
+        self.seen = self.seen or d["online"]
         self.bms, self.t_bms = d, time.monotonic() if now is None else now
 
     def _fresh(self, t: float, now: float | None) -> bool:
         return (time.monotonic() if now is None else now) - t <= STALE_S
 
     def live(self, now=None) -> dict | None:
-        """Mức pin còn mới, hoặc None."""
-        return self.bat if self.bat is not None and self._fresh(self.t_bat, now) else None
+        """Mức pin còn mới, hoặc None. /agv/battery trước; không có battery_monitor thì lấy thẳng từ BMU (5.4.1)."""
+        if self.bat is not None and self._fresh(self.t_bat, now):
+            return self.bat
+        m = self.bms_live(now)
+        return None if m is None else {"pct": m["soc_pct"] if m["soc_pct"] >= 0 else None, "voltage_v": m["voltage_v"],
+                                       "current_a": m["current_a"], "charging": m["charging"]}
 
     def bms_live(self, now=None) -> dict | None:
         return self.bms if self.bms is not None and self._fresh(self.t_bms, now) and self.bms["online"] else None
 
     def lost(self, now=None) -> bool:
-        """Đã từng có node pin hoặc số liệu pin mà nay không còn."""
+        """Đã từng có node pin hoặc số liệu pin mà nay không còn. Node do HMI tự mở mà chưa từng thấy pin thì không tính."""
+        if self.own and not self.seen:
+            return False
         return (self.bat is not None or self.bms is not None) and self.live(now) is None
 
     def headline(self, now=None) -> tuple[str, str]:
@@ -96,6 +107,8 @@ class BatteryView:
                 out.append(T("Lý do: {}", self.bms["detail"]))
             elif self.bms is not None:
                 out.append(T("Node đọc pin đã dừng"))
+            elif self.program == "missing":
+                out.append(T("Chưa cài chương trình đọc pin (agv_bms_can)"))
             return out
         if m["charging"] and m["current_a"] < 2.0 and 0 <= m["soc_pct"] < 90:
             out.append(T("Dòng sạc chỉ còn {:.1f} A khi pin mới {}%: kiểm tra điện áp bộ sạc (pin này cần khoảng 29 V)",

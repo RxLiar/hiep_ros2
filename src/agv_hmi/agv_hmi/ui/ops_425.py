@@ -40,7 +40,7 @@ class Ops425(QObject):
     # ------------------------------------------------------------------ đầu vào
     def _map_id(self) -> str:
         try:
-            return getattr(self.win._nav, "_selected_map_path", "") or ""
+            return self.win._active_map_path()                 # 5.5.5: bản đồ xe đang chạy, không phải bản đồ đang xem
         except Exception:
             return ""
 

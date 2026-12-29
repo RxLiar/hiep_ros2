@@ -128,3 +128,62 @@ def test_executive_fails_cleanly_when_map_missing():
     run(n, 1)
     s = last_state(n)
     assert s.state == MS.STATE_FAILED and s.error_code == "E030"
+
+
+# ------------------------------------------------------------------------------------- 5.5.5
+class _Cli:
+    """action BackUp giả: ghi goal, trả kết quả khi được bảo"""
+    def __init__(self): self.goals = []; self.fb = []; self.gh = []
+    def server_is_ready(self): return True
+    def send_goal_async(self, goal, feedback_callback=None):
+        c = self
+        class F:
+            def __init__(s, v=None): s.v, s.cb = v, []
+            def add_done_callback(s, f): s.cb.append(f); (s.v is not None) and f(s)
+            def result(s): return s.v
+        class GH:
+            accepted = True
+            def __init__(s): s.res = F()
+            def get_result_async(s): return s.res
+            def cancel_goal_async(s): s.cancelled = True
+        g = GH(); self.goals.append(float(goal.target.x)); self.fb.append(feedback_callback); self.gh.append(g)
+        return F(g)
+    def finish(self, status):
+        from types import SimpleNamespace as NS
+        r = self.gh[-1].res; r.v = NS(status=status)
+        for f in list(r.cb): f(r)
+
+
+def _exit_node(monkeypatch):
+    from types import SimpleNamespace as NS
+    from agv_executive import executive_node as E
+    class G:
+        def __init__(s): s.target = NS(x=0.0); s.speed = 0.0; s.time_allowance = NS(sec=0)
+    monkeypatch.setattr(E, "BackUp", NS(Goal=G))
+    ck = Clock; n, _ = make_node(sim_mode=False); n.backup_cli = _Cli()
+    sent = []; monkeypatch.setattr(n, "_lane_enabled", lambda s: sent.append(s) or False)
+    n._order = osch.parse_order(lift_order()); n._order_source = "ACS"; n._step_idx = 3; n._state = MS.STATE_EXECUTING; n._pose = (11.6, 0.0, 0.0)
+    return n, ck, sent
+
+
+def test_backing_out_waits_and_never_turns_in_the_cabin(monkeypatch):
+    from types import SimpleNamespace as NS
+    n, ck, sent = _exit_node(monkeypatch); st, cli = n._order["steps"][3], n.backup_cli
+    n._start_step(st); assert cli.goals == [1.6] or abs(cli.goals[0] - 1.6) < 1e-6                 # theo chỗ xe đang đứng thật, không phải 1,5 của ACS
+    cli.fb[-1](NS(feedback=NS(distance_traveled=0.4))); cli.finish(6); assert n._nav_status == "FAILED"
+    n._lane_wait.on_fail(0.0); n._nav_status = "BLOCKED"; n._lane_blocked_tick(st, 100.0)            # có người đứng trước cửa: chờ rồi LÙI tiếp phần còn lại
+    assert abs(cli.goals[-1] - 1.2) < 1e-6 and not sent
+    cli.fb[-1](NS(feedback=NS(distance_traveled=0.7))); cli.finish(6)
+    n._step_started = False; n._start_step(st); assert abs(cli.goals[-1] - 0.5) < 1e-6               # tạm dừng rồi chạy tiếp cũng vậy
+    n._lane_wait.bypass_after_s = 0.001; n._lane_wait.on_fail(0.0); n._nav_status = "BLOCKED"; n._lane_blocked_tick(st, 200.0)
+    assert not n._lane_bypass and not sent                                                           # bấm Cho đi vòng trong thang: không lách
+    cli.fb[-1](NS(feedback=NS(distance_traveled=0.5))); n._send_nav2_goal(st); assert n._nav_status == "DONE"
+
+
+def test_order_is_refused_without_the_target_floor_map(monkeypatch):
+    n, _ = make_node(sim_mode=False); n._map_switch.roots = [_maproot()]
+    said = []; monkeypatch.setattr(n, "_ack", lambda oid, ok, why, src: said.append((ok, why)))
+    n._mode = 0; mode(n, 2)
+    n._accept_order(lift_order("L9"), "ACS"); assert said[-1] == (True, "accepted")
+    n._map_switch.roots = [Path(tempfile.mkdtemp())]; n._order = None
+    n._accept_order(lift_order("L10"), "ACS"); assert said[-1][0] is False and said[-1][1].startswith("no_map") and n._order is None

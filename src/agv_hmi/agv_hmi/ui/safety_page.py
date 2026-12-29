@@ -10,11 +10,12 @@ from PyQt6.QtCore import Qt, QPointF, QRectF, pyqtSignal
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QPolygonF
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout, QLabel, QDoubleSpinBox, QSpinBox,
-    QCheckBox, QPushButton, QComboBox, QLineEdit, QScrollArea, QInputDialog, QMessageBox, QSplitter, QGridLayout)
+    QCheckBox, QPushButton, QComboBox, QLineEdit, QScrollArea, QInputDialog, QMessageBox, QGridLayout)
 
 from agv_hmi.core import robot_profile as RP
 from agv_hmi.core import safety_diag as SD
 from agv_hmi.core import robot_model as RM                 # 4.24.1
+from agv_hmi.ui.collapsible import GripSplitter
 from agv_hmi.ui.model_transfer import TransferEditor
 from agv_hmi.ui.speed_guard_box import SpeedGuardBox      # 4.25
 import time as _time
@@ -258,7 +259,7 @@ class SafetyPage(QWidget):
     def _build(self):
         root = QHBoxLayout(self); root.setContentsMargins(10, 10, 10, 10)
         # 4.24.1: bản vẽ | bảng cài đặt chia bằng thanh kéo (nhớ kích thước theo máy)
-        self._split = QSplitter(Qt.Orientation.Horizontal); self._split.setChildrenCollapsible(False)
+        self._split = GripSplitter("safety", [3, 2])                       # 5.4.2
         root.addWidget(self._split)
         left_w = QWidget(); left = QVBoxLayout(left_w); left.setContentsMargins(0, 0, 0, 0)
         self._split.addWidget(left_w)
@@ -270,16 +271,7 @@ class SafetyPage(QWidget):
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setMinimumWidth(320)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         panel = QWidget(); v = QVBoxLayout(panel); scroll.setWidget(panel); self._split.addWidget(scroll)
-        self._split.setStretchFactor(0, 3); self._split.setStretchFactor(1, 2)
-        try:
-            from agv_hmi.core import prefs as _prefs
-            sz = (_prefs.get("ui_splitters") or {}).get("safety")
-            if sz:
-                self._split.setSizes([int(x) for x in sz])
-            self._split.splitterMoved.connect(
-                lambda *_: _prefs.set("ui_splitters", {**(_prefs.get("ui_splitters") or {}), "safety": self._split.sizes()}))
-        except Exception:
-            pass
+        self._split.restore()
 
         self._active_lbl = QLabel(); self._active_lbl.setStyleSheet("font-weight:700;")
         v.addWidget(self._active_lbl)

@@ -26,6 +26,8 @@ def lane_start(steps: list, idx: int, nav_actions) -> tuple[float, float] | None
         act = str(s.get("action", "NAVIGATE")).upper()
         if act in BREAK_ACTIONS:
             return None
+        if act == "UNDOCK_CONVEYOR" and ((s.get("params") or {}).get("profile") or {}).get("station"):
+            return None                           # 5.5.1: xe vừa tự chạy qua giá, ra ở chỗ khác điểm chờ: không vẽ làn từ điểm chờ xuyên qua giá
         if act in nav_actions:
             if (s.get("params") or {}).get("reverse"):
                 return None                       # vừa lùi ra khỏi cabin thang: vào làn lại bằng planner

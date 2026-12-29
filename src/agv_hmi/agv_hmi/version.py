@@ -1,5 +1,15 @@
 """version.py — Nguồn version duy nhất cho toàn app.
 
+v5.5.6: HMI tự mở phần nhận việc từ ACS (mode_manager, agv_executive), có công tắc; người ở xe cao hơn ACS: DỪNG, Huỷ, lấy quyền được cả khi xe đang chạy việc của ACS.
+v5.5.5: đi thang máy sang tầng khác thì HMI theo đúng bản đồ xe đang chạy (trước đây vẫn coi là tầng cũ); hướng cửa thang gửi lên ACS.
+v5.5.4: nút Gửi lên ACS cho bản đồ và lộ trình (trang Lộ trình, Kho bản đồ, Xem và lái), theo dõi tới khi ACS duyệt; ACS biết bản đồ xe đang chạy ngay khi mở Nav2.
+v5.5.3: tự mở chương trình nối ACS, công tắc Nối tới ACS, nút Kiểm tra thử đúng cổng MQTT.
+v5.5.1: báo khi quét còn thiếu tấm phản quang và thêm tấm còn sót sau một lần chạy thử; nút Ra khỏi giá, hướng dẫn khi vào giá bị lỗi; gửi cài đặt nhận hàng lên ACS cùng lộ trình.
+v5.5.0: màn hình cài đặt điểm nhận hàng dạng cây (gương phản quang, vị trí dừng tới mm, đường vào ra riêng, chạy thử); Nav2 chỉ đưa xe tới điểm chờ.
+v5.4.2: giữ và kéo vạch ↔ giữa hai khung để đổi độ rộng ở mọi trang; nội dung khung công cụ không còn bị cắt khi điểm có tác vụ băng tải.
+v5.4.1: cắm pin là HMI tự hiện mức pin: HMI tự mở node đọc pin khi chưa ai mở, rút cáp thì hiện "—", cắm lại thì tự hiện lại.
+v5.4.0: gửi ACS hướng lăn, số cảm biến, chân cảm biến của từng băng tải để ACS vẽ đúng hình xe.
+v5.3.0: Cài đặt có trang Dẫn đường (thông số Nav2: cách tường, né vật cản, vào cua, tới đích) kèm giải thích; khung hai bên trang Lộ trình không còn tràn khỏi cửa sổ.
 v5.2.2: nhận tay cầm USB phổ thông (Microntek / DragonRise 12 nút); lái tay luôn đi được kể cả khi sát vật, chạm bumper, mất lidar, chỉ chậm lại.
 v5.2.1: HMI tự mở chương trình tay cầm khi chưa ai mở (trước đây chỉ control.launch.py mở); báo rõ khi thiếu quyền đọc, sai driver;
         sửa lệnh lái tay (joystick màn hình và tay cầm) mất hút khi chạy Nav2 mà không có mode_manager.
@@ -51,7 +61,7 @@ v4.3.0: thêm Stuck-handling (Thử lại/Bỏ qua/Huỷ khi mission gặp sự 
         + chế độ Auto/Manual trên Routes screen.
 """
 
-APP_VERSION = "5.2.2"
+APP_VERSION = "5.5.6"
 ROS_DISTRO = "ROS2 Jazzy"
 
 

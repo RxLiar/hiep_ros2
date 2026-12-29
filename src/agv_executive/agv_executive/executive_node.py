@@ -22,7 +22,7 @@ Bộ chạy mission DUY NHẤT trên robot. Mọi nguồn dùng chung một đ�
 
 Tính năng đã có từ trước (giữ nguyên):
   - Phân xử quyền điều phối: ACS_AUTO vs LOCAL_HMI; tên service /agv/errors/acknowledge.
-  - instant_actions từ ACS: PAUSE, RESUME, CANCEL, SOFT_ESTOP, RELEASE_ESTOP, ACK_ERROR, SET_MODE, SET_AUTHORITY, GO_HOME, GO_CHARGE.
+  - instant_actions từ ACS: PAUSE, RESUME, CANCEL, SPEED_ADVICE (5.4: nhường đường), SOFT_ESTOP, RELEASE_ESTOP, ACK_ERROR, SET_MODE, SET_AUTHORITY, GO_HOME, GO_CHARGE.
   - Khớp order_id cho trạng thái băng tải (/agv/transfer/status) và càng nâng (/forklift/status).
 """
 from __future__ import annotations
@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import time
 import uuid
 
@@ -103,7 +104,11 @@ LOST_TEXT = "mất định vị (localization lost): đặt lại vị trí xe t
 ST_CONFIRM = getattr(MissionState, "STATE_WAITING_CONFIRM", MissionState.STATE_PAUSED)
 
 # HMI cục bộ luôn được dùng các lệnh an toàn này dù quyền đang ở ACS (người đứng cạnh xe)
-HMI_ALWAYS = frozenset({"PAUSE", "SOFT_ESTOP", "RELEASE_ESTOP", "ACK_ERROR", "SET_AUTHORITY"})
+# 5.5.6: người ở xe cao hơn ACS. Quyền đang ở ACS thì tại xe vẫn dừng, huỷ, chạy tiếp, thử lại được ngay; muốn giao việc khác thì lấy quyền trước
+HMI_ALWAYS = frozenset({"PAUSE", "RESUME", "CANCEL", "RETRY_STEP", "SOFT_ESTOP", "RELEASE_ESTOP", "ACK_ERROR", "SET_AUTHORITY", "SET_MODE"})
+# quyền đang ở xe thì ACS chỉ được những lệnh này (dừng, và những lệnh đã hỏi người ở xe)
+ACS_WHEN_LOCAL = frozenset({"PAUSE", "SOFT_ESTOP", "RELEASE_ESTOP", "SPEED_ADVICE", "ACK_ERROR", "SET_AUTHORITY", "SET_MODE"})
+TAKEOVER_S = 10.0
 STATE_NAMES = {
     MissionState.STATE_IDLE: "IDLE", MissionState.STATE_EXECUTING: "EXECUTING", MissionState.STATE_PAUSED: "PAUSED",
     MissionState.STATE_WAITING_TRANSFER: "WAITING_TRANSFER", MissionState.STATE_CHARGING: "CHARGING",
@@ -225,6 +230,7 @@ class ExecutiveNode(Node):
         ))
         self._program = fc.StandaloneProgram()
         self._isolated = bool(self._store.load_flags().get("acs_isolated", False))
+        self._takeover: list | None = None       # 5.5.6: người ở xe đang lấy quyền [ai, hạn chót, lần hỏi kế]
         self._acs_link_state: str | None = None
         self._acs_link_rx: float | None = None
         self._handback_ready = False
@@ -260,6 +266,7 @@ class ExecutiveNode(Node):
         self.create_subscription(String, "/agv/acs/order_raw", lambda m: self._accept_order(m.data, "ACS"), 10)
         self.create_subscription(String, "/agv/hmi/order_raw", lambda m: self._accept_order(m.data, "LOCAL_HMI"), 10)
         self.create_subscription(String, "/agv/acs/instant_action_raw", lambda m: self._on_instant_action(m, "ACS"), 10)
+        self.action_result_pub = self.create_publisher(String, "/agv/acs/action_result", 10)      # 5.5.4: kết quả thật của lệnh ACS
         self.create_subscription(String, "/agv/hmi/instant_action_raw", lambda m: self._on_instant_action(m, "LOCAL_HMI"), 10)
         self.create_subscription(String, "/agv/acs/link", self._on_acs_link, 10)
         self.create_subscription(String, "/agv/standalone/program", self._on_program, latched)
@@ -293,6 +300,8 @@ class ExecutiveNode(Node):
         self._paused_by = ""
         self.create_subscription(String, "/localization/quality", self._on_loc_quality, 10)
         self._dock_status: dict = {}
+        self._in_rack: dict | None = None                    # 5.5.1: hồ sơ điểm nhận hàng mà xe đã bắt đầu vào và chưa ra xong
+        self._leave_job = ""
         self._dock_job = ""
         self.dock_timeout_s = float(gp("dock_timeout_s"))
         self.pass_radius = float(gp("pass_through_radius_m"))
@@ -336,6 +345,7 @@ class ExecutiveNode(Node):
         self.lane_gc_id = str(gp("lane_goal_checker_id"))
         self.follow_cli = (ActionClient(self, FollowPath, str(gp("follow_path_action")))
                            if (FollowPath is not None and NavPath is not None and not self.sim_mode) else None)
+        self._bk = None                         # 5.5.5: quãng lùi ra khỏi thang
         self._nav_mode = "free"                 # "lane" (follow_path) | "free" (navigate_to_pose)
         self.lane_fillet = max(0.0, float(gp("lane_junction_fillet_m")))
         self.corner_speed = max(0.05, float(gp("lane_corner_speed_mps")))
@@ -351,6 +361,7 @@ class ExecutiveNode(Node):
         self._cruise_fixed = self.cruise > 0.0
         self._cruise_cli = (self.create_client(GetParameters, "/controller_server/get_parameters")
                             if (GetParameters is not None and not self._cruise_fixed and not self.sim_mode) else None)
+        self._acs_cap = None                    # 5.4: (m/s, hết hạn, vì xe nào) ACS bảo chạy chậm để nhường / theo xe trước
         self._corner_limit = None               # giới hạn tốc độ tuyệt đối đang áp ở giao lộ (m/s)
         self._speed_pct = None                  # % đang áp bởi _set_speed_limit (tự chủ / pin yếu)
         self._lane_wait = lane.BlockWait(*self.lane_defaults)
@@ -488,6 +499,8 @@ class ExecutiveNode(Node):
         # source "CHARGE" = order do chính executive tạo khi pin thấp: không phụ thuộc quyền điều phối (an toàn cho robot)
         if source == "ACS" and self._isolated:
             return reject("acs_isolated")
+        if source == "ACS" and self._takeover is not None:
+            return reject("local_control")
         if source == "ACS" and self._authority != ModeState.AUTHORITY_ACS_AUTO:
             return reject("authority=LOCAL_HMI")
         if source in ("LOCAL_HMI", "STANDALONE") and self._authority != ModeState.AUTHORITY_LOCAL_HMI:
@@ -502,6 +515,14 @@ class ExecutiveNode(Node):
         if source != "CHARGE" and str(order.get("order_type", "")) != "CHARGE" and self._charge.cfg.enabled \
                 and self._charge.state in (cc.GOING, cc.CHARGING):
             return reject("charging: robot đang về/đang sạc — huỷ sạc trước khi giao việc")
+
+        # 5.5.5: thiếu bản đồ tầng đến thì từ chối ngay ở đây, không để xe vào cabin rồi mới biết và giữ luôn thang
+        if not self.sim_mode and not (self._order is not None and self._order.get("order_id") == order["order_id"]):
+            miss = [m for m in (str((s.get("params") or {}).get("map_id") or "") for s in order["steps"]
+                             if s.get("action") == "SWITCH_MAP" and not (s.get("params") or {}).get("map_yaml"))
+                    if msc.find_map_yaml(m, self._map_switch.roots) is None]
+            if miss and any(osch.elevator_phase(s) == "ENTER" for s in order["steps"]):
+                return reject(f"no_map: xe chưa có bản đồ {', '.join(miss)}")
 
         # Hỗ trợ cập nhật horizon (cùng order_id, cùng nguồn, mở thêm cờ released=true)
         if self._order is not None and self._order.get("order_id") == order["order_id"] and self._order_source == source:
@@ -636,7 +657,20 @@ class ExecutiveNode(Node):
 
         if source == "ACS" and self._isolated:
             self.get_logger().warning(f"Bỏ qua instant action {atype} từ ACS (đang cô lập)")
+            self._acs_result(act, False, "isolated")
             return
+        if source == "ACS":
+            if atype != "SET_MODE":                       # SET_MODE: mode_manager cần đúng chữ "engineer:" cho chế độ bảo trì
+                who = f"acs:{who.removeprefix('acs:')}"
+            local = self._authority == ModeState.AUTHORITY_LOCAL_HMI or self._takeover is not None
+            own = atype == "CANCEL" and self._order_source == "ACS"          # việc cũ của chính ACS còn dở: huỷ được
+            if local and atype not in ACS_WHEN_LOCAL and not own:
+                self.get_logger().warning(f"Bỏ qua {atype} từ ACS: xe đang chạy theo lệnh tại xe")
+                self._acs_result(act, False, "local_control")
+                return
+            if atype == "RESUME" and self._state == MissionState.STATE_PAUSED and str(self._paused_by).startswith("hmi"):
+                self._acs_result(act, False, "held_local")                    # người ở xe tạm dừng thì người ở xe cho chạy tiếp
+                return
         if source == "LOCAL_HMI" and atype not in HMI_ALWAYS and self._authority != ModeState.AUTHORITY_LOCAL_HMI \
                 and not self._hmi_at_robot_ok(atype):
             self.get_logger().warning(f"Từ chối {atype} từ HMI vì quyền đang là ACS_AUTO")
@@ -697,7 +731,15 @@ class ExecutiveNode(Node):
             self._step_started = False
             self._error_code = ""
             self._logged_terminal = ""
+            if self._cur_action() == "DOCK_CONVEYOR" and self._station_profile(self._order["steps"][self._step_idx]):
+                # 5.5.1: vào giá hỏng thì phải làm lại từ điểm chờ: lùi về bước NAVIGATE ngay trước (bước đó tự cho xe ra khỏi giá trước)
+                k = self._step_idx - 1
+                if k >= 0 and str(self._order["steps"][k].get("action", "")).upper() in osch.NAV_ACTIONS:
+                    self._step_idx = k
             self._detail = f"retry step {self._step_idx} by {who}"
+
+        elif atype == "SPEED_ADVICE" and source == "ACS":
+            self._on_speed_advice(params)
 
         elif atype == "SKIP_STEP" and self._order is not None and self._state in (
                 MissionState.STATE_FAILED, MissionState.STATE_PAUSED, ST_CONFIRM):
@@ -721,7 +763,9 @@ class ExecutiveNode(Node):
                 req = SoftEstop.Request()
                 req.engage = atype == "SOFT_ESTOP"
                 req.requested_by = who
-                self.estop_cli.call_async(req)
+                self._watch_result(self.estop_cli.call_async(req), act)
+            else:
+                self._acs_result(act, False, "mode_manager_off")
 
         elif atype == "ACK_ERROR":
             if self.ack_cli.service_is_ready():
@@ -732,16 +776,23 @@ class ExecutiveNode(Node):
 
         elif atype == "SET_MODE":
             mode_val = MODE_MAP.get(str(params.get("mode", "")).upper())
-            if mode_val is not None and self.mode_cli.service_is_ready():
+            if mode_val is None or not self.mode_cli.service_is_ready():
+                self._acs_result(act, False, "bad_value" if mode_val is None else "mode_manager_off")
+            else:
                 req = SetMode.Request()
                 req.mode = int(mode_val)
                 req.requested_by = who
-                self.mode_cli.call_async(req)
+                self._watch_result(self.mode_cli.call_async(req), act)
 
         elif atype == "SET_AUTHORITY":
             auth_val = AUTH_MAP.get(str(params.get("authority", "")).upper())
-            if auth_val is not None:
-                self._request_authority(int(auth_val), who)
+            if auth_val is None or not self.auth_cli.service_is_ready():
+                self._acs_result(act, False, "bad_value" if auth_val is None else "mode_manager_off")
+            else:
+                if source == "LOCAL_HMI" and int(auth_val) == ModeState.AUTHORITY_LOCAL_HMI:
+                    self._take_over(who)
+                else:
+                    self._watch_result(self._request_authority(int(auth_val), who), act)
 
         elif atype in ("GO_HOME", "GO_CHARGE") and self._in_elevator():
             # 4.21: đang trong thang — toạ độ home/sạc có thể thuộc map tầng khác: không chạy
@@ -765,12 +816,54 @@ class ExecutiveNode(Node):
             }
             self._accept_order(json.dumps(quick), source)
 
-    def _request_authority(self, auth_val: int, who: str) -> None:
+    def _take_over(self, who: str) -> None:
+        """5.5.6: người ở xe lấy quyền. Đang chạy việc của ACS thì bỏ việc đó và dừng xe, rồi hỏi mode_manager tới khi được (nó chỉ nhận khi xe đã đứng)."""
+        if self._authority == ModeState.AUTHORITY_LOCAL_HMI:
+            return
+        if self._order is not None:
+            self._cancel_active_subactions()
+            self._finish_order(MissionState.STATE_CANCELLED, f"local_takeover: {who}")
+        now = time.monotonic()
+        self._takeover = [who, now + TAKEOVER_S, now]
+        self._takeover_tick(now)
+
+    def _takeover_tick(self, now: float) -> None:
+        t = self._takeover
+        if t is None:
+            return
+        if self._authority == ModeState.AUTHORITY_LOCAL_HMI:
+            self._takeover = None
+        elif now > t[1]:
+            self._takeover = None
+            self._ack("", False, "takeover_timeout", "LOCAL_HMI")
+        elif now >= t[2]:
+            t[2] = now + 0.4
+            self._request_authority(int(ModeState.AUTHORITY_LOCAL_HMI), t[0])
+
+    def _acs_result(self, act: dict, ok: bool, reason: str = "") -> None:
+        """5.5.4: báo cho cầu MQTT kết quả một lệnh có action_id (cầu báo lại ACS và HMI)."""
+        if act.get("action_id"):
+            self.action_result_pub.publish(String(data=json.dumps({"action_id": act["action_id"], "ok": ok, "reason": reason}, ensure_ascii=False)))
+
+    def _watch_result(self, future, act: dict) -> None:
+        if future is None or not act.get("action_id"):
+            return
+
+        def done(f):
+            try:
+                r = f.result()
+                self._acs_result(act, bool(getattr(r, "accepted", True)), str(getattr(r, "reason", "") or ""))
+            except Exception as exc:                                       # service bị tắt giữa chừng
+                self._acs_result(act, False, str(exc)[:120])
+        future.add_done_callback(done)
+
+    def _request_authority(self, auth_val: int, who: str):
         if self.auth_cli.service_is_ready():
             req = SetAuthority.Request()
             req.authority = int(auth_val)
             req.requested_by = who
-            self.auth_cli.call_async(req)
+            return self.auth_cli.call_async(req)
+        return None
 
     # ------------------------------------------------------------------
     # Tự chủ: chương trình, điều khiển từ HMI, cô lập
@@ -1357,6 +1450,32 @@ class ExecutiveNode(Node):
         if self._dock_job:                                   # 4.23
             self.dock_pub.publish(String(data=json.dumps({"id": self._dock_job, "cmd": "cancel"})))
             self._dock_job = ""
+        self._leave_job = ""
+
+    @staticmethod
+    def _station_profile(step: dict) -> bool:
+        """5.5.1: bước docking dùng hồ sơ điểm nhận hàng (agv_docking 5.5) chứ không phải docking cũ."""
+        p = (step.get("params") or {}).get("profile") if isinstance(step.get("params"), dict) else None
+        return isinstance(p, dict) and isinstance(p.get("station"), dict)
+
+    def _tick_leave(self, now: float) -> None:
+        """Chờ xe ra khỏi giá rồi mới bắt đầu bước NAVIGATE."""
+        ds = self._dock_status
+        st = ds.get("state") if ds.get("id") == self._leave_job else ""
+        if st == "DONE":
+            self._leave_job = self._dock_job = ""
+            self._in_rack = None
+            self._step_started = False                       # vòng sau gửi Nav2 như thường
+        elif st in ("FAILED", "CANCELLED") or now - self._step_started_s > self.dock_timeout_s:
+            why = f"{ds.get('error_code', '')}: {ds.get('detail', '')}" if st else "node agv_docking không trả lời"
+            if not st:
+                self.dock_pub.publish(String(data=json.dumps({"id": self._leave_job, "cmd": "cancel"})))
+            self._leave_job = self._dock_job = ""
+            self._state = MissionState.STATE_FAILED
+            self._error_code = "E040"
+            self._detail = f"docking ra khỏi giá {why}"
+        else:
+            self._detail = f"step {self._step_idx}: ra khỏi giá {ds.get('detail', '')}"
 
     def _lane_enabled(self, step: dict) -> bool:
         params = step.get("params") if isinstance(step.get("params"), dict) else {}
@@ -1475,7 +1594,7 @@ class ExecutiveNode(Node):
             v_cap = 9.9
         self._apply_cap(min(v_cap, self._stop_cap()))
         if lane.passed_corner(self._pose, c, u_in, u_out):
-            self._set_corner_limit(None)
+            self._apply_cap(9.9)                                             # 5.4: còn đang nhường thì giữ tốc độ nhường
             return True
         return False
 
@@ -1497,7 +1616,25 @@ class ExecutiveNode(Node):
             d -= self._speed * min(0.5, max(0.0, now - self._pose_t))
         return lane.corner_speed(max(0.0, d), self.stop_speed, self.stop_decel, 0.20)
 
+    def _on_speed_advice(self, p: dict) -> None:
+        """5.4: ACS điều phối nhường đường. Chỉ được làm xe CHẬM lại, tự hết hạn khi ACS ngừng gửi (mất mạng)."""
+        try:
+            v = p.get("v_mps")
+            v = None if v is None else float(v)
+            ttl = min(10.0, max(0.5, float(p.get("ttl_s", 3.0))))
+        except (TypeError, ValueError):
+            return
+        if v is None or not math.isfinite(v):
+            self._acs_cap = None
+        else:
+            self._acs_cap = (max(0.05, v), time.monotonic() + ttl, str(p.get("for", ""))[:40])
+
     def _apply_cap(self, v_cap: float) -> None:
+        if self._acs_cap is not None:
+            if time.monotonic() < self._acs_cap[1]:
+                v_cap = min(v_cap, self._acs_cap[0])
+            else:
+                self._acs_cap = None
         # 4.32: /speed_limit tuyệt đối THAY tốc độ hành trình của RPP chứ không chỉ chặn trên. Gửi số lớn hơn tốc độ hành trình
         # là xe TĂNG tốc trước khúc cua (đo được 1,16 m/s thay vì 0,8) -> chỉ gửi khi thực sự thấp hơn.
         top = (self.cruise or 0.8) * (self._speed_pct if self._speed_pct is not None else 100.0) / 100.0
@@ -1511,6 +1648,10 @@ class ExecutiveNode(Node):
             return self.corner_speed
 
     def _send_nav2_goal(self, step: dict) -> None:
+        if (step.get("params") or {}).get("reverse"):
+            # 5.5.5: gửi lại bước lùi ra khỏi thang cũng phải là LÙI. Trước đây gửi goal thường: Nav2 xoay gỡ kẹt ngay trong cabin
+            self._send_backup(step)
+            return
         if (self._chain and self._step_idx in self._chain["steps"] and self._step_idx != self._chain["steps"][0]
                 and self._chain_failed):
             # 4.28.1: goal của chuỗi vừa thất bại (vật cản) đúng lúc chuyển bước -> vào dừng chờ như thường
@@ -1609,6 +1750,8 @@ class ExecutiveNode(Node):
         w = self._lane_wait
         decision = w.decide(now)
         waited = int(w.waited(now))
+        if decision == "bypass" and osch.elevator_phase(step):     # 5.5.5: vào / ra thang thì không lách: planner sẽ xoay xe trong cửa cabin
+            decision = "retry" if now - w.last_try >= w.retry_s else "wait"
         if decision == "give_up":
             self._state = MissionState.STATE_FAILED
             self._error_code = "E043"
@@ -1660,11 +1803,35 @@ class ExecutiveNode(Node):
             d -= self._speed * min(1.0, max(0.0, now - self._pose_t))
         return max(0.0, d)
 
+    def _backup_left(self, step: dict) -> float:
+        """5.5.5: còn phải lùi bao xa. Lần đầu tính từ vị trí thật trong cabin; tạm dừng / vật cản rồi gửi lại thì trừ phần đã lùi
+        (trước đây gửi lại nguyên quãng: xe lùi quá nút cửa ra giữa đường)."""
+        key = (self._order["order_id"] if self._order else "", self._step_idx)
+        if self._bk is None or self._bk[0] != key:
+            nominal = max(0.0, float((step.get("params") or {}).get("backup_m", 1.0)))
+            d = nominal
+            if self._pose is not None and not self.sim_mode:
+                x, y, yaw = self._step_xy(step)
+                along = (self._pose[0] - x) * math.cos(yaw) + (self._pose[1] - y) * math.sin(yaw)
+                if abs(along - nominal) <= 0.5:              # lệch nhiều hơn: vị trí chưa đáng tin, theo số ACS
+                    d = along
+            self._bk = [key, d, 0.0, 0.0]                    # khoá, tổng, đã lùi ở các lần trước, đang lùi ở lần này
+        self._bk[2] += self._bk[3]
+        self._bk[3] = 0.0
+        return self._bk[1] - self._bk[2]
+
+    def _on_backup_feedback(self, fb, bk: list) -> None:
+        if bk is self._bk:
+            bk[3] = max(0.0, float(getattr(fb.feedback, "distance_traveled", 0.0)))
+
     def _send_backup(self, step: dict) -> None:
-        params = step.get("params") or {}
-        dist = float(params.get("backup_m", 1.0))
+        self._nav_mode = "free"
+        dist = self._backup_left(step)
         if self.sim_mode:
             self._nav_status = "RUNNING"
+            return
+        if dist < 0.05:
+            self._nav_status = "DONE"
             return
         if self.backup_cli is None or not self.backup_cli.server_is_ready():
             self._nav_status = "FAILED"
@@ -1679,8 +1846,10 @@ class ExecutiveNode(Node):
         except AttributeError:
             pass
         self._nav_status = "RUNNING"
-        fut = self.backup_cli.send_goal_async(goal)
-        fut.add_done_callback(self._on_nav_goal_response)
+        self._nav_seq += 1
+        seq = self._nav_seq
+        fut = self.backup_cli.send_goal_async(goal, feedback_callback=lambda fb, bk=self._bk: self._on_backup_feedback(fb, bk))
+        fut.add_done_callback(lambda f, q=seq: self._on_nav_goal_response(f, q))
 
     def _run_map_cmds(self, cmds: list) -> None:
         for c in cmds:
@@ -1805,6 +1974,12 @@ class ExecutiveNode(Node):
             self._state = MissionState.STATE_EXECUTING
             self._send_backup(step)                 # 4.21: lùi ra khỏi cabin thang
 
+        elif action in osch.NAV_ACTIONS and self._in_rack and not self.sim_mode:
+            self._state = MissionState.STATE_EXECUTING        # 5.5.1: xe còn nằm trong giá, Nav2 không quay đầu được ở đó
+            self._leave_job = self._dock_job = f"{self._order['order_id']}:{self._step_idx}:out"
+            self._dock_status = {}
+            self.dock_pub.publish(String(data=json.dumps({"id": self._leave_job, "cmd": "leave", "profile": self._in_rack}, ensure_ascii=False)))
+
         elif action in osch.NAV_ACTIONS:
             self._state = MissionState.STATE_EXECUTING
             self._send_nav2_goal(step)
@@ -1817,6 +1992,8 @@ class ExecutiveNode(Node):
             self._state = MissionState.STATE_EXECUTING
             self._dock_job = f"{self._order['order_id']}:{self._step_idx}"
             self._dock_status = {}
+            if action == "DOCK_CONVEYOR" and self._station_profile(step):
+                self._in_rack = params.get("profile")
             self.dock_pub.publish(String(data=json.dumps({
                 "id": self._dock_job, "cmd": "dock" if action == "DOCK_CONVEYOR" else "undock",
                 "profile": params.get("profile") or {}, "wait_pose": self._dock_wait_pose()}, ensure_ascii=False)))
@@ -1868,6 +2045,7 @@ class ExecutiveNode(Node):
         now = time.monotonic()
         stamp = self.get_clock().now().to_msg()
 
+        self._takeover_tick(now)
         self._charge_tick(now)
 
         # Chương trình tự chủ: tới giờ chạy vòng kế tiếp
@@ -1908,7 +2086,9 @@ class ExecutiveNode(Node):
                         self._start_step(cur)
 
                     step_done = False
-                    if self._state == MissionState.STATE_WAITING_TRANSFER:
+                    if self._leave_job:
+                        self._tick_leave(now)                # 5.5.1
+                    elif self._state == MissionState.STATE_WAITING_TRANSFER:
                         t_oid, t_state, t_err = self._transfer_status
                         if t_oid == self._order["order_id"] and t_state == "DONE":
                             step_done = True
@@ -1927,7 +2107,7 @@ class ExecutiveNode(Node):
                             step_done = True
                         elif self._nav_status == "DONE":
                             step_done = True
-                        elif self._nav_status == "FAILED" and self._nav_mode == "lane":
+                        elif self._nav_status == "FAILED" and (self._nav_mode == "lane" or (cur.get("params") or {}).get("reverse")):      # 5.5.5: có người đứng trước cửa thang: chờ rồi lùi tiếp
                             # 4.28: vật cản trên làn -> DỪNG CHỜ (không lách, không xoay gỡ kẹt), thử lại định kỳ
                             self._lane_wait.on_fail(now)
                             self._nav_status = "BLOCKED"
@@ -1964,6 +2144,8 @@ class ExecutiveNode(Node):
                         elif ds.get("id") == self._dock_job and ds.get("state") == "DONE":
                             step_done = True
                             self._dock_job = ""
+                            if action == "UNDOCK_CONVEYOR":
+                                self._in_rack = None
                         elif ds.get("id") == self._dock_job and ds.get("state") in ("FAILED", "CANCELLED"):
                             self._state = MissionState.STATE_FAILED
                             self._error_code = "E040"
@@ -2058,9 +2240,17 @@ class ExecutiveNode(Node):
 def main(args=None) -> None:
     rclpy.init(args=args)
     node = ExecutiveNode()
+    if os.environ.get("AGV_JOBS_CHILD"):                       # 5.5.6: HMI mở; HMI đóng hoặc chết thì tự thoát, xe dừng
+        from rclpy.clock import Clock                          # giờ thật: Gazebo tắt thì /clock đứng, đồng hồ mô phỏng không gọi nữa
+        parent = os.getppid()
+
+        def watch():
+            if os.getppid() != parent:
+                raise SystemExit(0)
+        node.create_timer(1.0, watch, clock=Clock())
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         pass
     finally:
         node.destroy_node()

@@ -87,12 +87,32 @@ def test_hmi_instant_actions_need_local_authority_except_safety():
     n, _ = make_node(); mode(n, 2)
     n.subs["/agv/acs/order_raw"](M.String(data=order("A3", [nav(1), nav(2)])))
     assert n._order is not None
-    hmi_action(n, "CANCEL")
-    assert n._order is not None                                       # HMI không huỷ được order của ACS
-    hmi_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED        # nhưng được tạm dừng (an toàn)
+    hmi_action(n, "SKIP_STEP"); hmi_action(n, "GO_HOME"); assert n._step_idx == 0 and n._order["order_id"] == "A3"      # giao việc khác: phải lấy quyền trước
+    hmi_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED
+    hmi_action(n, "CANCEL"); assert n._order is None and n._state == MS.STATE_CANCELLED      # 5.5.6: người ở xe cao hơn ACS
+
+
+def test_operator_takes_control_in_the_middle_of_an_acs_job_556():
+    n, _ = make_node(); mode(n, 2)
+    n.subs["/agv/acs/order_raw"](M.String(data=order("A4", [nav(1, x=30.0), nav(2, x=60.0)]))); run(n, 0.4)
     hmi_action(n, "SET_AUTHORITY", authority="LOCAL_HMI")
-    req = n.clients["/agv/authority/set"].calls[-1]; assert req.authority == 1
-    mode(n, 1); hmi_action(n, "CANCEL"); assert n._order is None and n._state == MS.STATE_CANCELLED
+    assert n._order is None and n._state == MS.STATE_CANCELLED and "local_takeover" in n._detail
+    calls = n.clients["/agv/authority/set"].calls; k = len(calls); assert calls[-1].authority == 1
+    n.subs["/agv/acs/order_raw"](M.String(data=order("A5", [nav(1)]))); assert n._order is None          # đang lấy quyền: không nhận việc mới
+    run(n, 1.2); assert len(calls) >= k + 2                              # xe còn trôi thì mode_manager từ chối: hỏi lại
+    mode(n, 1); run(n, 0.4); k = len(calls); run(n, 2); assert len(calls) == k and n._takeover is None
+
+
+def test_acs_cannot_touch_what_the_operator_holds_556():
+    n, _ = make_node(); mode(n, 1)
+    n.subs["/agv/hmi/order_raw"](M.String(data=order("L1", [nav(1, x=30.0), nav(2, x=60.0)]))); run(n, 0.4)
+    for a in ("CANCEL", "SKIP_STEP", "GO_HOME", "GO_CHARGE"):
+        acs_action(n, a); assert n._order and n._order["order_id"] == "L1" and n._step_idx == 0, a
+    acs_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED           # chiều an toàn thì được
+    acs_action(n, "RESUME"); assert n._state == MS.STATE_PAUSED
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING
+    acs_action(n, "SOFT_ESTOP"); assert n.clients["/agv/estop/soft"].calls[-1].requested_by.startswith("acs:")
+    hmi_action(n, "RELEASE_ESTOP"); assert not n.clients["/agv/estop/soft"].calls[-1].requested_by.startswith("acs:")
 
 
 def test_confirm_step_waits_for_operator():
@@ -313,14 +333,15 @@ def test_operator_at_robot_can_confirm_and_resume_own_pause_under_acs_426():
     hmi_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED
     hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING, "HMI tự tạm dừng thì tự tiếp tục được"
     acs_action(n, "PAUSE"); assert n._state == MS.STATE_PAUSED
-    hmi_action(n, "RESUME"); assert n._state == MS.STATE_PAUSED, "không mở được lần tạm dừng do ACS ra lệnh"
-    acs_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING
+    hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING, "5.5.6: người ở xe cho chạy tiếp được cả khi ACS tạm dừng"
+    hmi_action(n, "PAUSE"); acs_action(n, "RESUME"); assert n._state == MS.STATE_PAUSED, "người ở xe tạm dừng thì ACS không cho chạy lại được"
+    hmi_action(n, "RESUME"); acs_action(n, "PAUSE"); acs_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING
     n.subs["/localization/quality"](M.String(data=json.dumps({"state": "lost"})))
     assert n._state == MS.STATE_PAUSED
     n.subs["/localization/quality"](M.String(data=json.dumps({"state": "ok"})))
     hmi_action(n, "RESUME"); assert n._state == MS.STATE_EXECUTING, "sau khi đặt lại vị trí, người tại xe cho chạy tiếp"
     hmi_action(n, "CONFIRM"); assert n._step_idx == 0, "không ở bước xác nhận: không nhận"
-    hmi_action(n, "CANCEL"); assert n._order is not None, "HMI vẫn không huỷ được order của ACS"
+    hmi_action(n, "CANCEL"); assert n._order is None, "5.5.6: người ở xe huỷ được việc của ACS"
 
     m, _ = make_node(); mode(m, 2)
     m.subs["/agv/acs/order_raw"](M.String(data=order("A10", [{"action": "CONFIRM", "params": {"prompt": "Dỡ hàng"}},
